@@ -1,0 +1,16 @@
+[package]
+name = "reliq-logging"
+description = "Structured logging infrastructure for RELIQ"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+reliq-config = { workspace = true }
+reliq-core = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]

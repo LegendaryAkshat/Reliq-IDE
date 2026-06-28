@@ -1,0 +1,15 @@
+﻿[package]
+name = "reliq-datasets"
+description = "RELIQ datasets module"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+reliq-core = { workspace = true }
+reliq-config = { workspace = true }
+serde = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]

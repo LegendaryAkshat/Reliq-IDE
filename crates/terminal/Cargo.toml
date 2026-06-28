@@ -1,0 +1,15 @@
+﻿[package]
+name = "reliq-terminal"
+description = "RELIQ terminal module"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+reliq-core = { workspace = true }
+reliq-config = { workspace = true }
+serde = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]

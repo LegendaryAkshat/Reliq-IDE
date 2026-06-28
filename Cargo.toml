@@ -1,0 +1,55 @@
+[workspace]
+resolver = "2"
+members = [
+    "apps/desktop/src-tauri",
+    "crates/ai",
+    "crates/auth",
+    "crates/config",
+    "crates/core",
+    "crates/datasets",
+    "crates/graph",
+    "crates/jobs",
+    "crates/logging",
+    "crates/terminal",
+    "crates/updater",
+    "crates/utils",
+    "crates/workspace",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+authors = ["RELIQ Engineering"]
+license = "Proprietary"
+repository = "https://github.com/reliq-engineering/reliq"
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+tokio = { version = "1", features = ["full"] }
+tauri = { version = "2", features = [] }
+tauri-plugin-shell = "2"
+
+reliq-core = { path = "crates/core" }
+reliq-config = { path = "crates/config" }
+reliq-logging = { path = "crates/logging" }
+reliq-utils = { path = "crates/utils" }
+reliq-ai = { path = "crates/ai" }
+reliq-auth = { path = "crates/auth" }
+reliq-datasets = { path = "crates/datasets" }
+reliq-graph = { path = "crates/graph" }
+reliq-jobs = { path = "crates/jobs" }
+reliq-terminal = { path = "crates/terminal" }
+reliq-updater = { path = "crates/updater" }
+reliq-workspace = { path = "crates/workspace" }
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+
+[profile.dev]
+incremental = true

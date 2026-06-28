@@ -1,0 +1,31 @@
+@import 'tailwindcss';
+
+@layer base {
+  * {
+    @apply border-[rgb(var(--color-border-default))];
+  }
+
+  html,
+  body,
+  #root {
+    @apply h-full;
+  }
+
+  body {
+    @apply bg-[rgb(var(--color-background-primary))] font-[family-name:var(--font-family-sans)] text-[rgb(var(--color-foreground-primary))] antialiased;
+  }
+}
+
+@layer utilities {
+  .brand-gradient {
+    background: linear-gradient(
+      135deg,
+      rgb(var(--color-brand-gradient-start)),
+      rgb(var(--color-brand-gradient-end))
+    );
+  }
+
+  .glass-panel {
+    @apply border border-[rgb(var(--color-border-default))]/60 bg-[rgb(var(--color-background-secondary))]/80 backdrop-blur-xl;
+  }
+}

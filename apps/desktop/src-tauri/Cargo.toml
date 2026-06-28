@@ -1,0 +1,31 @@
+[package]
+name = "reliq-desktop"
+version = "0.1.0"
+description = "RELIQ Desktop Application"
+authors = ["RELIQ Engineering"]
+edition = "2024"
+
+[lib]
+name = "reliq_desktop_lib"
+crate-type = ["lib", "cdylib", "staticlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { workspace = true }
+tauri-plugin-shell = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tracing = { workspace = true }
+reliq-core = { workspace = true }
+reliq-config = { workspace = true }
+reliq-logging = { workspace = true }
+reliq-terminal = { workspace = true }
+reliq-jobs = { workspace = true }
+reliq-datasets = { workspace = true }
+reliq-workspace = { workspace = true }
+
+[features]
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]

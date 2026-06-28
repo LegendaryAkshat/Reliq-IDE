@@ -1,0 +1,15 @@
+* text=auto eol=lf
+
+*.rs linguist-language=Rust
+*.tsx linguist-language=TypeScript
+*.ts linguist-language=TypeScript
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+
+Cargo.lock merge=union
