@@ -1,4 +1,4 @@
-import { ReliqLogoIcon, SettingsIcon, TerminalIcon } from '@reliq/icons';
+import { ReliqLogo, SettingsIcon, TerminalIcon } from '@reliq/icons';
 import { APPLICATION_NAME } from '@reliq/shared';
 import { Button } from '@reliq/ui';
 import { Link } from '@tanstack/react-router';
@@ -15,9 +15,7 @@ export function IdeShellLayout({ explorer, editor, terminal }: IdeShellLayoutPro
     <div className="flex h-screen flex-col bg-[rgb(var(--color-background-primary))]">
       <header className="flex h-12 shrink-0 items-center justify-between border-b border-[rgb(var(--color-border-default))] bg-[rgb(var(--color-background-secondary))] px-4">
         <div className="flex items-center gap-3">
-          <div className="flex h-8 w-8 items-center justify-center rounded-[var(--radius-md)] brand-gradient text-white">
-            <ReliqLogoIcon size={16} />
-          </div>
+          <ReliqLogo size={28} />
           <span className="font-semibold text-[rgb(var(--color-foreground-primary))]">{APPLICATION_NAME}</span>
           <span className="text-[length:var(--font-size-sm)] text-[rgb(var(--color-foreground-muted))]">
             Mainframe Modernization

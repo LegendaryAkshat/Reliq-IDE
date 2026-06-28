@@ -1,5 +1,8 @@
 import type { SVGProps } from 'react';
 
+export { ReliqLogo } from './logo';
+export type { ReliqLogoProps } from './logo';
+
 export interface IconProps extends SVGProps<SVGSVGElement> {
   size?: number;
 }
@@ -28,11 +31,6 @@ function createIcon(path: string, displayName: string) {
   Icon.displayName = displayName;
   return Icon;
 }
-
-export const ReliqLogoIcon = createIcon(
-  'M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5',
-  'ReliqLogoIcon',
-);
 
 export const TerminalIcon = createIcon(
   'M4 17l6-6-6-6M12 19h8',

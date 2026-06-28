@@ -1,4 +1,4 @@
-import { ReliqLogoIcon } from '@reliq/icons';
+import { ReliqLogo } from '@reliq/icons';
 import { APPLICATION_NAME, APPLICATION_TAGLINE } from '@reliq/shared';
 import { motion } from 'framer-motion';
 import { useEffect } from 'react';
@@ -28,11 +28,11 @@ export function SplashPage() {
         className="relative z-10 flex flex-col items-center gap-6 text-center"
       >
         <motion.div
-          animate={{ scale: [1, 1.05, 1] }}
+          animate={{ scale: [1, 1.04, 1] }}
           transition={{ duration: 2, repeat: Infinity, ease: 'easeInOut' }}
-          className="flex h-20 w-20 items-center justify-center rounded-[var(--radius-xl)] brand-gradient text-white shadow-[var(--shadow-xl)]"
+          className="drop-shadow-[0_8px_32px_rgba(212,175,55,0.35)]"
         >
-          <ReliqLogoIcon size={40} />
+          <ReliqLogo size={128} />
         </motion.div>
 
         <div className="space-y-2">

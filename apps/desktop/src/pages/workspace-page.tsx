@@ -1,4 +1,4 @@
-import { ChevronRightIcon, ReliqLogoIcon, WorkspaceIcon } from '@reliq/icons';
+import { ChevronRightIcon, ReliqLogo, WorkspaceIcon } from '@reliq/icons';
 import { SUPPORTED_LANGUAGES } from '@reliq/shared';
 import { Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle } from '@reliq/ui';
 import { Link } from '@tanstack/react-router';
@@ -28,9 +28,7 @@ export function WorkspacePage() {
       <header className="border-b border-[rgb(var(--color-border-default))] bg-[rgb(var(--color-background-secondary))]/80 backdrop-blur-xl">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-[var(--radius-md)] brand-gradient text-white">
-              <ReliqLogoIcon size={20} />
-            </div>
+            <ReliqLogo size={36} />
             <div>
               <p className="font-semibold text-[rgb(var(--color-foreground-primary))]">Select Workspace</p>
               <p className="text-[length:var(--font-size-sm)] text-[rgb(var(--color-foreground-muted))]">

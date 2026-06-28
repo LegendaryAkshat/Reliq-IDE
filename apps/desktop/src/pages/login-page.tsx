@@ -1,4 +1,4 @@
-import { ReliqLogoIcon } from '@reliq/icons';
+import { ReliqLogo } from '@reliq/icons';
 import { APPLICATION_NAME, APPLICATION_TAGLINE } from '@reliq/shared';
 import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle } from '@reliq/ui';
 import { Link } from '@tanstack/react-router';
@@ -15,9 +15,7 @@ export function LoginPage() {
       >
         <Card className="glass-panel overflow-hidden">
           <CardHeader className="items-center text-center">
-            <div className="mb-2 flex h-14 w-14 items-center justify-center rounded-[var(--radius-lg)] brand-gradient text-white">
-              <ReliqLogoIcon size={28} />
-            </div>
+            <ReliqLogo size={72} className="mb-2" />
             <CardTitle>{APPLICATION_NAME}</CardTitle>
             <CardDescription>{APPLICATION_TAGLINE}</CardDescription>
           </CardHeader>
