@@ -1,7 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
 
-const BASE = import.meta.env.VITE_API_URL || "http://127.0.0.1:8787";
-
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -192,31 +190,11 @@ export const api = {
     history: { role: string; content: string }[],
     focus?: Record<string, string>,
   ): AsyncGenerator<{ token?: string; done?: boolean; sources?: ChatResponse["sources"]; actions?: { type: string; name: string }[] }> {
-    const res = await fetch(`${BASE}/v1/projects/${projectId}/chat/stream`, {
+    const res = await request<ChatResponse>(`/v1/projects/${projectId}/chat`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ message, history, focus }),
     });
-    if (!res.ok) throw new ApiError(await res.text(), res.status);
-    const reader = res.body?.getReader();
-    if (!reader) return;
-    const decoder = new TextDecoder();
-    let buffer = "";
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-      const lines = buffer.split("\n");
-      buffer = lines.pop() ?? "";
-      for (const line of lines) {
-        if (!line.startsWith("data: ")) continue;
-        try {
-          yield JSON.parse(line.slice(6)) as { token?: string; done?: boolean; sources?: ChatResponse["sources"]; actions?: { type: string; name: string }[] };
-        } catch {
-          /* skip */
-        }
-      }
-    }
+    yield { token: res.answer, done: true, sources: res.sources };
   },
 
   knowledgeInventory: (projectId: string) =>

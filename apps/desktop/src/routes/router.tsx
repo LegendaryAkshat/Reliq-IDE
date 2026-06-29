@@ -20,11 +20,11 @@ const rootRoute = createRootRoute({
 
 function RootComponent() {
   const location = useLocation();
-  const isSplashOrLogin = location.pathname === "/" || location.pathname === "/login";
+  const isSplash = location.pathname === "/";
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-[rgb(var(--color-background-primary))] text-white">
-      {!isSplashOrLogin && <TitleBar />}
+      {!isSplash && <TitleBar />}
       <div className="flex-1 min-h-0 relative">
         <Outlet />
       </div>

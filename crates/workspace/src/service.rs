@@ -1,3 +1,231 @@
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{OnceLock, RwLock};
+use crate::{RegisterResponse, WorkspaceResponse, ExtensionStat, TreeResponse, TreeGroup, TreeFile, FileResponse, SaveFileResponse, WorkspaceError};
+
+static PROJECTS: OnceLock<RwLock<HashMap<String, ProjectCache>>> = OnceLock::new();
+
+fn get_projects() -> &'static RwLock<HashMap<String, ProjectCache>> {
+    PROJECTS.get_or_init(|| RwLock::new(HashMap::new()))
+}
+
+#[derive(Debug, Clone)]
+pub struct FileEntry {
+    pub name: String,
+    pub relative_path: String,
+    pub extension: String,
+    pub size_bytes: u64,
+    pub modified_ts: f64,
+}
+
+#[derive(Debug, Clone)]
+pub struct IndexResult {
+    pub root: String,
+    pub files: Vec<FileEntry>,
+    pub by_extension: HashMap<String, Vec<FileEntry>>,
+    pub scan_seconds: f64,
+    pub skipped_dirs: usize,
+}
+
+#[allow(dead_code)]
+#[derive(Debug, Clone)]
+pub struct ProjectCache {
+    pub root: PathBuf,
+    pub name: String,
+    pub index: Option<IndexResult>,
+}
+
+const DEFAULT_IGNORE_DIRS: &[&str] = &[
+    ".git", ".cursor", ".vscode", ".idea", "__pycache__", "node_modules",
+    ".venv", "venv", "env", "dist", "build", ".mypy_cache", ".pytest_cache",
+    ".tox", "target", "bin", "obj", ".streamlit"
+];
+
+const COBOL_PRIORITY: &[&str] = &[
+    "cbl", "cob", "cobol", "cpy", "sqb", "sqi", "sql", "jcl", "prc", "proc",
+    "sh", "run", "bat", "py", "bms", "ddl", "dcl", "dbd", "psb", "csd", "mac", "asm"
+];
+
+fn get_extension_label(ext: &str) -> &'static str {
+    match ext {
+        "cpy" => "Copybook",
+        "cbl" | "cob" => "COBOL Module",
+        "cobol" => "COBOL Source",
+        "sqb" => "COBOL Module with SQL (DB2)",
+        "sqi" => "SQL Include (SQI)",
+        "sql" => "SQL Script",
+        "ddl" => "DB2 DDL",
+        "dcl" => "DB2 Include (DCLGEN)",
+        "jcl" => "JCL Job",
+        "prc" | "proc" => "JCL Procedure",
+        "bms" => "BMS Map",
+        "mac" => "Assembler Macro",
+        "asm" => "Assembler Module",
+        "csd" => "CICS Resource Definition",
+        "dbd" => "IMS DB Definition",
+        "psb" => "IMS PSB",
+        "ctl" => "Control File",
+        "dat" => "Data File",
+        "ps" => "Partitioned Sequential Data",
+        "init" => "Init / Setup Script",
+        "py" => "Python",
+        "go" => "Go",
+        "js" => "JavaScript",
+        "ts" => "TypeScript",
+        "json" => "JSON",
+        "yaml" | "yml" => "YAML",
+        "xml" => "XML",
+        "html" => "HTML",
+        "css" => "CSS",
+        "md" => "Markdown",
+        "sh" | "bash" => "Shell Script",
+        "run" => "Run Script",
+        "bat" => "Batch Script",
+        "clc" => "Compile Listing / CLC",
+        "prm" => "Parameter File",
+        "pro" => "Procedure / Profile",
+        "cfg" => "Configuration",
+        "ini" => "INI Configuration",
+        "vbs" => "VBScript",
+        "hta" => "HTML Application (HTA)",
+        "nmf" => "Name File",
+        "nm2" => "Name File (NM2)",
+        "str" => "Structure File",
+        "dir" => "Directory Catalog",
+        "idt" => "ID Table",
+        "ixf" => "DB2 IXF Export",
+        "idx" => "Index File",
+        "ico" => "Icon",
+        "exe" => "Executable",
+        "xsd" => "XML Schema",
+        "awk" => "AWK Script",
+        "template" => "Template",
+        "drawio" => "Diagram (Draw.io)",
+        "zip" => "Archive",
+        "txt" => "Text / Catalog",
+        "gitignore" => "Git Ignore",
+        "gitkeep" => "Git Keep",
+        "png" | "jpg" | "jpeg" | "gif" | "svg" => "Image",
+        "controlm" => "Control-M Scheduler",
+        "ca7" => "CA-7 Scheduler",
+        "" => "No Extension",
+        _ => "",
+    }
+}
+
+fn display_name(ext: &str) -> String {
+    let label = get_extension_label(ext);
+    let label_str = if label.is_empty() {
+        if ext.is_empty() { "No Extension".to_string() } else { format!(".{}", ext) }
+    } else {
+        label.to_string()
+    };
+    if ext.is_empty() {
+        label_str
+    } else {
+        format!("{} (.{})", label_str, ext)
+    }
+}
+
+fn scan_dir_recursive(
+    dir: &Path,
+    root: &Path,
+    files: &mut Vec<FileEntry>,
+    skipped_dirs: &mut usize,
+) {
+    if let Ok(entries) = std::fs::read_dir(dir) {
+        for entry in entries.flatten() {
+            if let Ok(file_type) = entry.file_type() {
+                let path = entry.path();
+                if file_type.is_dir() {
+                    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+                    if DEFAULT_IGNORE_DIRS.contains(&name.to_lowercase().as_str()) || name.starts_with('.') {
+                        *skipped_dirs += 1;
+                    } else {
+                        scan_dir_recursive(&path, root, files, skipped_dirs);
+                    }
+                } else if file_type.is_file() {
+                    if let Ok(metadata) = entry.metadata() {
+                        let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("").to_string();
+                        let relative_path = path.strip_prefix(root)
+                            .map(|p| p.to_string_lossy().replace('\\', "/"))
+                            .unwrap_or_else(|_| path.to_string_lossy().to_string());
+                        let extension = path.extension()
+                            .and_then(|e| e.to_str())
+                            .unwrap_or("")
+                            .to_lowercase();
+                        
+                        let modified_ts = metadata.modified()
+                            .ok()
+                            .and_then(|t| t.duration_since(std::time::SystemTime::UNIX_EPOCH).ok())
+                            .map(|d| d.as_secs_f64())
+                            .unwrap_or(0.0);
+
+                        files.push(FileEntry {
+                            name,
+                            relative_path,
+                            extension,
+                            size_bytes: metadata.len(),
+                            modified_ts,
+                        });
+                    }
+                }
+            }
+        }
+    }
+}
+
+pub fn index_codebase(root_path: &Path) -> Result<IndexResult, WorkspaceError> {
+    let start = std::time::Instant::now();
+    let mut files = Vec::new();
+    let mut skipped_dirs = 0;
+    
+    scan_dir_recursive(root_path, root_path, &mut files, &mut skipped_dirs);
+    
+    let mut by_extension: HashMap<String, Vec<FileEntry>> = HashMap::new();
+    for file in &files {
+        by_extension.entry(file.extension.clone()).or_default().push(file.clone());
+    }
+    
+    // Sort files under each extension alphabetically by relative path (case-insensitive)
+    for list in by_extension.values_mut() {
+        list.sort_by(|a, b| a.relative_path.to_lowercase().cmp(&b.relative_path.to_lowercase()));
+    }
+    
+    let scan_seconds = start.elapsed().as_secs_f64();
+    Ok(IndexResult {
+        root: root_path.to_string_lossy().to_string(),
+        files,
+        by_extension,
+        scan_seconds,
+        skipped_dirs,
+    })
+}
+
+fn safe_path(root: &Path, rel: &str) -> Result<PathBuf, WorkspaceError> {
+    let rel_clean = rel.replace('\\', "/");
+    let rel_clean = rel_clean.trim_start_matches('/');
+    let full_path = root.join(rel_clean);
+    
+    let root_canon = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
+    let full_canon = if full_path.exists() {
+        full_path.canonicalize().unwrap_or(full_path.clone())
+    } else {
+        if let Some(parent) = full_path.parent() {
+            let parent_canon = parent.canonicalize().unwrap_or_else(|_| parent.to_path_buf());
+            parent_canon.join(full_path.file_name().unwrap_or_default())
+        } else {
+            full_path.clone()
+        }
+    };
+    
+    if full_canon.starts_with(&root_canon) {
+        Ok(full_canon)
+    } else {
+        Err(WorkspaceError::OperationFailed("Path traversal detected".to_string()))
+    }
+}
+
 /// Workspace service facade for project management.
 #[derive(Debug, Clone)]
 pub struct WorkspaceService {
@@ -13,6 +241,310 @@ impl WorkspaceService {
 
     pub fn status(&self) -> &str {
         &self.status
+    }
+
+    pub fn resolve_project(&self, project_id: &str) -> Result<PathBuf, WorkspaceError> {
+        // 1. Check in-memory
+        {
+            let map = get_projects().read().map_err(|e| WorkspaceError::OperationFailed(e.to_string()))?;
+            if let Some(cache) = map.get(project_id) {
+                if cache.root.is_dir() {
+                    return Ok(cache.root.clone());
+                }
+            }
+        }
+        
+        // 2. Scan for api_projects.json
+        let current_dir = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+        let mut dirs_to_check = vec![current_dir.clone()];
+        if let Some(parent) = current_dir.parent() {
+            dirs_to_check.push(parent.to_path_buf());
+            if let Some(grandparent) = parent.parent() {
+                dirs_to_check.push(grandparent.to_path_buf());
+            }
+        }
+        
+        for base in dirs_to_check {
+            let reg_path = base.join(".codebase_explorer").join("api_projects.json");
+            if reg_path.is_file() {
+                if let Ok(content) = std::fs::read_to_string(&reg_path) {
+                    if let Ok(data) = serde_json::from_str::<HashMap<String, String>>(&content) {
+                        if let Some(p) = data.get(project_id) {
+                            let path = PathBuf::from(p);
+                            if path.is_dir() {
+                                let mut map = get_projects().write().map_err(|e| WorkspaceError::OperationFailed(e.to_string()))?;
+                                map.insert(project_id.to_string(), ProjectCache {
+                                    root: path.clone(),
+                                    name: path.file_name().and_then(|n| n.to_str()).unwrap_or("").to_string(),
+                                    index: None,
+                                });
+                                return Ok(path);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        
+        Err(WorkspaceError::OperationFailed(format!("Unknown project_id: {}. Register first.", project_id)))
+    }
+
+    pub fn register_project(&self, root_path: PathBuf, name: String) -> Result<RegisterResponse, WorkspaceError> {
+        let resolved_path = root_path.canonicalize().map_err(|e| WorkspaceError::OperationFailed(format!("Invalid path: {e}")))?;
+        if !resolved_path.is_dir() {
+            return Err(WorkspaceError::OperationFailed(format!("Not a directory: {:?}", resolved_path)));
+        }
+        
+        let pid = uuid::Uuid::new_v5(&uuid::Uuid::NAMESPACE_URL, resolved_path.to_string_lossy().as_bytes()).to_string();
+        let project_name = if name.is_empty() {
+            resolved_path.file_name().and_then(|n| n.to_str()).unwrap_or("").to_string()
+        } else {
+            name
+        };
+        
+        // Update in-memory map
+        {
+            let mut map = get_projects().write().map_err(|e| WorkspaceError::OperationFailed(e.to_string()))?;
+            map.insert(pid.clone(), ProjectCache {
+                root: resolved_path.clone(),
+                name: project_name.clone(),
+                index: None,
+            });
+        }
+        
+        // Persist to json
+        let reg_path = resolved_path.join(".codebase_explorer").join("api_projects.json");
+        if let Some(parent) = reg_path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        
+        let mut existing: HashMap<String, String> = HashMap::new();
+        if reg_path.is_file() {
+            if let Ok(content) = std::fs::read_to_string(&reg_path) {
+                if let Ok(parsed) = serde_json::from_str::<HashMap<String, String>>(&content) {
+                    existing = parsed;
+                }
+            }
+        }
+        existing.insert(pid.clone(), resolved_path.to_string_lossy().to_string());
+        if let Ok(serialized) = serde_json::to_string_pretty(&existing) {
+            let _ = std::fs::write(&reg_path, serialized);
+        }
+        
+        Ok(RegisterResponse {
+            project_id: pid,
+            name: project_name,
+            root_path: resolved_path.to_string_lossy().to_string(),
+            status: "active".to_string(),
+        })
+    }
+
+    pub fn get_workspace(&self, project_id: &str) -> Result<WorkspaceResponse, WorkspaceError> {
+        let root = self.resolve_project(project_id)?;
+        
+        // Get or index codebase
+        let index = {
+            let mut map = get_projects().write().map_err(|e| WorkspaceError::OperationFailed(e.to_string()))?;
+            let cache = map.get_mut(project_id).ok_or_else(|| WorkspaceError::OperationFailed("Project not found in cache".to_string()))?;
+            if cache.index.is_none() {
+                cache.index = Some(index_codebase(&cache.root)?);
+            }
+            cache.index.clone().unwrap()
+        };
+        
+        // Build sorted extension keys
+        let mut ext_keys: Vec<String> = index.by_extension.keys().cloned().collect();
+        ext_keys.sort_by(|a, b| {
+            let a_priority = COBOL_PRIORITY.iter().position(|&x| x == a);
+            let b_priority = COBOL_PRIORITY.iter().position(|&x| x == b);
+            
+            let a_rank = if a_priority.is_some() { 0 } else { 1 };
+            let b_rank = if b_priority.is_some() { 0 } else { 1 };
+            
+            if a_rank != b_rank {
+                return a_rank.cmp(&b_rank);
+            }
+            
+            if a_rank == 0 {
+                let a_pos = a_priority.unwrap();
+                let b_pos = b_priority.unwrap();
+                if a_pos != b_pos {
+                    return a_pos.cmp(&b_pos);
+                }
+            }
+            
+            let a_count = index.by_extension.get(a).map(|v| v.len()).unwrap_or(0);
+            let b_count = index.by_extension.get(b).map(|v| v.len()).unwrap_or(0);
+            
+            if a_count != b_count {
+                return b_count.cmp(&a_count); // Descending count
+            }
+            
+            a.cmp(b)
+        });
+        
+        let extensions: Vec<ExtensionStat> = ext_keys.into_iter().map(|ext| {
+            let count = index.by_extension.get(&ext).map(|v| v.len()).unwrap_or(0);
+            ExtensionStat {
+                label: display_name(&ext),
+                ext,
+                count,
+            }
+        }).collect();
+        
+        let mut cache_stats = HashMap::new();
+        cache_stats.insert("indexed_files".to_string(), serde_json::Value::from(index.files.len()));
+        cache_stats.insert("file_analysis".to_string(), serde_json::Value::from(0));
+        cache_stats.insert("estate_entities".to_string(), serde_json::Value::from(0));
+        cache_stats.insert("estate_edges".to_string(), serde_json::Value::from(0));
+        cache_stats.insert("vector_chunks".to_string(), serde_json::Value::from(0));
+        cache_stats.insert("viewer_cache".to_string(), serde_json::Value::from(0));
+        cache_stats.insert("db_path".to_string(), serde_json::Value::from(""));
+        cache_stats.insert("db_size_mb".to_string(), serde_json::Value::from(0.0));
+        
+        Ok(WorkspaceResponse {
+            project_id: project_id.to_string(),
+            root_path: root.to_string_lossy().to_string(),
+            file_count: index.files.len(),
+            extension_count: index.by_extension.len(),
+            scan_seconds: index.scan_seconds,
+            extensions,
+            cache: cache_stats,
+        })
+    }
+
+    pub fn get_tree(&self, project_id: &str, ext: Option<String>) -> Result<TreeResponse, WorkspaceError> {
+        let _root = self.resolve_project(project_id)?;
+        
+        // Get or index codebase
+        let index = {
+            let mut map = get_projects().write().map_err(|e| WorkspaceError::OperationFailed(e.to_string()))?;
+            let cache = map.get_mut(project_id).ok_or_else(|| WorkspaceError::OperationFailed("Project not found in cache".to_string()))?;
+            if cache.index.is_none() {
+                cache.index = Some(index_codebase(&cache.root)?);
+            }
+            cache.index.clone().unwrap()
+        };
+        
+        // Sort and select keys
+        let mut ext_keys: Vec<String> = if let Some(ref e) = ext {
+            vec![e.clone()]
+        } else {
+            index.by_extension.keys().cloned().collect()
+        };
+        
+        if ext.is_none() {
+            ext_keys.sort_by(|a, b| {
+                let a_priority = COBOL_PRIORITY.iter().position(|&x| x == a);
+                let b_priority = COBOL_PRIORITY.iter().position(|&x| x == b);
+                
+                let a_rank = if a_priority.is_some() { 0 } else { 1 };
+                let b_rank = if b_priority.is_some() { 0 } else { 1 };
+                
+                if a_rank != b_rank {
+                    return a_rank.cmp(&b_rank);
+                }
+                
+                if a_rank == 0 {
+                    let a_pos = a_priority.unwrap();
+                    let b_pos = b_priority.unwrap();
+                    if a_pos != b_pos {
+                        return a_pos.cmp(&b_pos);
+                    }
+                }
+                
+                let a_count = index.by_extension.get(a).map(|v| v.len()).unwrap_or(0);
+                let b_count = index.by_extension.get(b).map(|v| v.len()).unwrap_or(0);
+                
+                if a_count != b_count {
+                    return b_count.cmp(&a_count);
+                }
+                
+                a.cmp(b)
+            });
+        }
+        
+        let mut groups = Vec::new();
+        for key in ext_keys {
+            if let Some(entries) = index.by_extension.get(&key) {
+                let files: Vec<TreeFile> = entries.iter().map(|e| TreeFile {
+                    name: e.name.clone(),
+                    path: e.relative_path.clone(),
+                    size_bytes: e.size_bytes,
+                    modified_ts: e.modified_ts,
+                }).collect();
+                
+                groups.push(TreeGroup {
+                    label: display_name(&key),
+                    ext: key,
+                    files,
+                });
+            }
+        }
+        
+        Ok(TreeResponse { groups })
+    }
+
+    pub fn get_file(&self, project_id: &str, file_path: &str) -> Result<FileResponse, WorkspaceError> {
+        let root = self.resolve_project(project_id)?;
+        let full = safe_path(&root, file_path)?;
+        
+        if !full.is_file() {
+            return Err(WorkspaceError::OperationFailed(format!("File not found: {file_path}")));
+        }
+        
+        let data = std::fs::read(&full).map_err(|e| WorkspaceError::OperationFailed(format!("Failed to read file: {e}")))?;
+        let content = String::from_utf8_lossy(&data).to_string();
+        
+        // Remove trailing whitespaces per line and replace carriage returns to normalize, matching python
+        let normalized: String = content.replace("\r\n", "\n").replace('\r', "\n")
+            .split('\n')
+            .map(|line| line.trim_end())
+            .collect::<Vec<&str>>()
+            .join("\n");
+            
+        let line_count = normalized.split('\n').count();
+        let extension = full.extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or("")
+            .to_lowercase();
+            
+        Ok(FileResponse {
+            path: file_path.to_string(),
+            name: full.file_name().and_then(|n| n.to_str()).unwrap_or("").to_string(),
+            extension: extension.clone(),
+            label: get_extension_label(&extension).to_string(),
+            content: normalized,
+            encoding: "utf-8".to_string(),
+            size_bytes: data.len() as u64,
+            line_count,
+        })
+    }
+
+    pub fn save_file(&self, project_id: &str, file_path: &str, content: &str) -> Result<SaveFileResponse, WorkspaceError> {
+        let root = self.resolve_project(project_id)?;
+        let full = safe_path(&root, file_path)?;
+        
+        if let Some(parent) = full.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        
+        std::fs::write(&full, content).map_err(|e| WorkspaceError::OperationFailed(format!("Failed to write file: {e}")))?;
+        
+        // Invalidate the index cache
+        {
+            let mut map = get_projects().write().map_err(|e| WorkspaceError::OperationFailed(e.to_string()))?;
+            if let Some(cache) = map.get_mut(project_id) {
+                cache.index = None;
+            }
+        }
+        
+        let line_count = content.split('\n').count();
+        Ok(SaveFileResponse {
+            path: file_path.to_string(),
+            saved: true,
+            line_count,
+        })
     }
 }
 

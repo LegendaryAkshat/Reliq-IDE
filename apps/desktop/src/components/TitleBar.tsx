@@ -47,23 +47,28 @@ export function TitleBar() {
 
   return (
     <div
-      data-tauri-drag-region
-      className="flex h-9 w-full select-none items-center justify-between border-b border-white/[0.06] bg-surface-panel px-3 text-cx-muted glass-panel z-50 shrink-0"
+      className="relative flex h-9 w-full select-none items-center justify-between border-b border-white/[0.06] bg-surface-panel px-3 text-cx-muted glass-panel z-50 shrink-0 animate-fade-in"
       style={{ userSelect: "none" }}
     >
+      {/* Draggable background area */}
+      <div 
+        data-tauri-drag-region 
+        className="absolute inset-0 z-0 cursor-default" 
+      />
+
       {/* Left: App Icon & Name */}
-      <div className="flex items-center gap-2 pointer-events-none">
+      <div className="relative z-10 flex items-center gap-2 pointer-events-none">
         <ReliqLogo size={14} />
         <span className="text-[11px] font-semibold tracking-widest text-[#f5e6c0] opacity-80 pl-1">RELIQ</span>
       </div>
 
       {/* Center: System Title */}
-      <div className="text-[11px] font-normal text-white/40 pointer-events-none tracking-wide hidden sm:block">
+      <div className="relative z-10 text-[11px] font-normal text-white/40 pointer-events-none tracking-wide hidden sm:block">
         Engineering the Future of Legacy Systems
       </div>
 
       {/* Right: Window Controls */}
-      <div className="flex items-center">
+      <div className="relative z-10 flex items-center">
         <button
           onClick={handleMinimize}
           className="flex h-9 w-11 items-center justify-center text-white/50 transition-colors hover:bg-white/[0.06] hover:text-white"
