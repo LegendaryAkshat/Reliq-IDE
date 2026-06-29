@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { ReliqLogo } from '@reliq/icons';
 import { Button } from '@reliq/ui';
 import { useNavigate } from '@tanstack/react-router';
@@ -5,6 +6,24 @@ import { motion } from 'framer-motion';
 
 export function SplashLoginPanel() {
   const navigate = useNavigate();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState<string | null>(null);
+
+  const handleSignIn = () => {
+    setError(null);
+    if (!email.trim() || !password) {
+      setError('Please enter both email and password.');
+      return;
+    }
+    
+    // Check credentials
+    if (email.trim() === 'admin@reliq.ai' && password === 'password123') {
+      void navigate({ to: '/workspace' });
+    } else {
+      setError('Invalid credentials. Use: admin@reliq.ai / password123');
+    }
+  };
 
   return (
     <motion.div
@@ -38,6 +57,12 @@ export function SplashLoginPanel() {
       </div>
 
       <div className="space-y-4">
+        {error && (
+          <div className="rounded border border-red-900/30 bg-red-950/40 px-3 py-2 text-center text-[length:var(--font-size-xs)] font-medium text-red-400">
+            {error}
+          </div>
+        )}
+
         <div className="space-y-2">
           <label htmlFor="splash-email" className="text-[length:var(--font-size-sm)] text-[#d4af37]/90">
             Email
@@ -45,6 +70,8 @@ export function SplashLoginPanel() {
           <input
             id="splash-email"
             type="email"
+            value={email}
+            onChange={(e) => { setEmail(e.target.value); setError(null); }}
             placeholder="engineer@enterprise.com"
             className="h-11 w-full rounded-[var(--radius-md)] border border-[#c5a059]/30 bg-black/60 px-3 text-[length:var(--font-size-sm)] text-white placeholder:text-white/40 outline-none focus:border-[#d4af37] focus:ring-2 focus:ring-[#d4af37]/20"
           />
@@ -56,6 +83,8 @@ export function SplashLoginPanel() {
           <input
             id="splash-password"
             type="password"
+            value={password}
+            onChange={(e) => { setPassword(e.target.value); setError(null); }}
             placeholder="Enter your password"
             className="h-11 w-full rounded-[var(--radius-md)] border border-[#c5a059]/30 bg-black/60 px-3 text-[length:var(--font-size-sm)] text-white placeholder:text-white/40 outline-none focus:border-[#d4af37] focus:ring-2 focus:ring-[#d4af37]/20"
           />
@@ -63,12 +92,12 @@ export function SplashLoginPanel() {
         <Button
           className="w-full border border-[#c5a059]/50 bg-[#c5a059]/20 text-[#f5e6c0] hover:bg-[#c5a059]/35"
           size="lg"
-          onClick={() => void navigate({ to: '/workspace' })}
+          onClick={handleSignIn}
         >
           Sign In
         </Button>
-        <p className="text-center text-[length:var(--font-size-xs)] text-white/50">
-          Authentication will be enabled in a future release.
+        <p className="text-center text-[length:var(--font-size-xs)] text-[#d4af37]/70 font-medium">
+          Default login: admin@reliq.ai / password123
         </p>
       </div>
     </motion.div>

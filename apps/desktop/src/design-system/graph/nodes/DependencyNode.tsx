@@ -1,0 +1,92 @@
+import { Handle, Position, type NodeProps } from "@xyflow/react";
+import { motion } from "framer-motion";
+import { AlertTriangle } from "lucide-react";
+
+import { cn } from "@/lib/utils";
+import { useGraphStore } from "@/stores/graphStore";
+
+import { getNodeTheme, isCriticalHealth } from "./nodeTheme";
+
+export interface GraphNodeData {
+  label: string;
+  kind: string;
+  health?: string;
+  modified?: string | null;
+  dependency_count?: number;
+  is_center?: boolean;
+  depth_from_center?: number;
+  expandable?: boolean;
+  child_count?: number;
+  faded?: boolean;
+  highlighted?: boolean;
+  flashing?: boolean;
+}
+
+export function DependencyNode({ data, selected, id }: NodeProps) {
+  const d = data as unknown as GraphNodeData;
+  const theme = getNodeTheme(d.kind);
+  const Icon = theme.icon;
+  const flashNodeId = useGraphStore((s) => s.flashNodeId);
+  const isFlashing = flashNodeId === id || d.flashing;
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, scale: 0.85 }}
+      animate={{
+        opacity: d.faded ? 0.2 : 1,
+        scale: selected ? 1.04 : 1,
+      }}
+      transition={{ type: "spring", stiffness: 400, damping: 28 }}
+      className={cn(
+        "graph-node relative min-w-[160px] max-w-[220px] rounded-xl border border-white/10 px-3 py-2.5",
+        "backdrop-blur-md transition-shadow duration-300",
+        theme.bg,
+        selected && "graph-node-selected ring-2 ring-interactive/50",
+        d.is_center && !selected && "ring-1 ring-interactive/25",
+        d.highlighted && theme.glow,
+        isFlashing && "graph-node-flash",
+        "hover:scale-[1.04] hover:shadow-[0_0_24px_rgba(34,211,238,0.2)]",
+      )}
+      style={{
+        backgroundImage: `linear-gradient(135deg, rgba(255,255,255,0.06) 0%, transparent 50%)`,
+        boxShadow: selected ? `0 0 0 1px ${theme.accent}40, 0 8px 32px rgba(0,0,0,0.4)` : undefined,
+      }}
+    >
+      <div
+        className={cn(
+          "pointer-events-none absolute inset-0 rounded-xl opacity-60",
+          "bg-gradient-to-br",
+          theme.border,
+        )}
+        style={{ padding: 1, WebkitMask: "linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)", WebkitMaskComposite: "xor", maskComposite: "exclude" }}
+      />
+      <Handle type="target" position={Position.Top} className="!h-2 !w-2 !border-0 !bg-white/40" />
+      <div className="relative flex items-start gap-2.5">
+        <div
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/10"
+          style={{ backgroundColor: `${theme.accent}18` }}
+        >
+          <Icon size={15} style={{ color: theme.accent }} />
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-xs font-semibold tracking-wide text-cx-text">{d.label}</div>
+          <div className="mt-0.5 text-[9px] font-medium uppercase tracking-widest text-cx-muted">{theme.label}</div>
+        </div>
+      </div>
+      {d.dependency_count != null && d.dependency_count > 0 && (
+        <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-[20px] items-center justify-center rounded-full border border-white/20 bg-white/10 px-1 text-[9px] font-bold text-cx-text">
+          {d.dependency_count > 99 ? "99+" : d.dependency_count}
+        </span>
+      )}
+      {isCriticalHealth(d.health) && (
+        <span className="absolute -left-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-cx-danger/90 text-white">
+          <AlertTriangle size={9} />
+        </span>
+      )}
+      {selected && <span className="graph-node-ripple pointer-events-none absolute inset-0 rounded-xl" />}
+      <Handle type="source" position={Position.Bottom} className="!h-2 !w-2 !border-0 !bg-white/40" />
+    </motion.div>
+  );
+}
+
+export const nodeTypes = { dependency: DependencyNode, cluster: DependencyNode };

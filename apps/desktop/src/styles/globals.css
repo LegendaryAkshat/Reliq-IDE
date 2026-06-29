@@ -17,6 +17,76 @@
   }
 }
 
+:root {
+  /* Warm Graphite dynamic mapping to RELIQ design system variables */
+  --color-primary: rgb(var(--color-foreground-primary));
+  --color-primary-hover: rgb(var(--color-foreground-inverse));
+  --color-primary-muted: rgba(var(--color-foreground-primary), 0.08);
+  --color-primary-on: rgb(var(--color-background-primary));
+  
+  --color-interactive: rgb(var(--color-accent-primary));
+  --color-interactive-hover: rgb(var(--color-accent-primary-hover));
+  --color-interactive-muted: rgba(var(--color-accent-primary), 0.12);
+  --color-focus-ring: rgba(var(--color-accent-primary), 0.45);
+  
+  --color-text-primary: rgb(var(--color-foreground-primary));
+  --color-text-secondary: rgb(var(--color-foreground-secondary));
+  
+  --color-border-subtle: rgb(var(--color-border-default));
+  --color-border-strong: rgb(var(--color-border-strong));
+
+  /* Legacy aliases mapping */
+  --cx-bg: rgb(var(--color-background-primary));
+  --cx-surface: rgb(var(--color-background-secondary));
+  --cx-raised: rgb(var(--color-background-tertiary));
+  --cx-border: rgb(var(--color-border-default));
+  --cx-text: rgb(var(--color-foreground-primary));
+  --cx-muted: rgb(var(--color-foreground-muted));
+  --cx-accent: rgb(var(--color-accent-primary));
+  --cx-ai: rgb(var(--color-accent-primary));
+  --cx-ai-glow: rgba(var(--color-accent-primary), 0.2);
+  --cx-ai-muted: rgba(var(--color-accent-primary), 0.12);
+  
+  --cx-success: rgb(var(--color-accent-success));
+  --cx-warning: rgb(var(--color-accent-warning));
+  --cx-danger: rgb(var(--color-accent-error));
+  --cx-running: rgb(var(--color-accent-primary));
+  --cx-queued: rgb(var(--color-foreground-muted));
+  --cx-offline: 82 82 91;
+
+  /* Spacing scale */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+
+  /* Surface ladder mapping */
+  --surface-canvas: rgb(var(--color-background-primary));
+  --surface-workspace: rgb(var(--color-background-primary));
+  --surface-panel: rgb(var(--color-background-secondary));
+  --surface-card: rgb(var(--color-background-secondary));
+  --surface-raised: rgb(var(--color-background-tertiary));
+  --surface-float: rgb(var(--color-background-elevated));
+
+  /* Radius mapping */
+  --radius-sm: var(--radius-sm);
+  --radius-md: var(--radius-md);
+  --radius-lg: var(--radius-lg);
+  --radius-xl: var(--radius-xl);
+
+  /* Elevation mapping */
+  --elevation-1: 0 1px 0 rgba(255, 255, 255, 0.03) inset;
+  --elevation-2: 0 -1px 0 rgba(255, 255, 255, 0.04) inset, 0 4px 24px rgba(0, 0, 0, 0.25);
+  --elevation-3: 0 -1px 0 rgba(255, 255, 255, 0.05) inset, 0 8px 32px rgba(0, 0, 0, 0.35);
+  --elevation-4: 0 -1px 0 rgba(255, 255, 255, 0.06) inset, 0 16px 48px rgba(0, 0, 0, 0.45);
+  --glow-ai: 0 0 20px rgba(59, 130, 246, 0.1), 0 0 40px rgba(59, 130, 246, 0.04);
+}
+
 @layer utilities {
   .brand-gradient {
     background: linear-gradient(
@@ -29,4 +99,248 @@
   .glass-panel {
     @apply border border-[rgb(var(--color-border-default))]/60 bg-[rgb(var(--color-background-secondary))]/80 backdrop-blur-xl;
   }
+
+  /* Custom scrollbars */
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-track {
+    background: var(--surface-canvas);
+  }
+  ::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.10);
+    border-radius: 4px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgba(255, 255, 255, 0.16);
+  }
+
+  /* Elevation & Glow classes */
+  .elevation-1 { box-shadow: var(--elevation-1); }
+  .elevation-2 { box-shadow: var(--elevation-2); }
+  .elevation-3 { box-shadow: var(--elevation-3); }
+  .elevation-4 { box-shadow: var(--elevation-4); }
+  .glow-ai { box-shadow: var(--glow-ai); }
+
+  /* AI Card system */
+  .ai-card {
+    transition: box-shadow 0.2s ease, border-color 0.2s ease;
+  }
+  .ai-card:hover {
+    box-shadow: var(--elevation-2);
+  }
+  .ai-card-glow {
+    opacity: 1;
+  }
+  .ai-panel {
+    background: linear-gradient(180deg, rgba(59, 130, 246, 0.04) 0%, transparent 140px);
+  }
+  .section-label {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--color-text-secondary);
+  }
+  .focus-ring:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 1px var(--color-focus-ring);
+  }
+
+  /* Keyframe animations classes */
+  .animate-fade-in { animation: fadeIn 0.25s ease-out; }
+  .animate-slide-up { animation: slideUp 0.3s ease-out; }
+  .animate-pulse-soft { animation: pulse-soft 2s ease-in-out infinite; }
+  .animate-glow-pulse { animation: glow-pulse 2.5s ease-in-out infinite; }
+
+  /* Workspace backgrounds */
+  .workspace-bg-editor {
+    background: var(--surface-workspace);
+  }
+  .workspace-bg-terminal {
+    background: radial-gradient(ellipse at 50% 100%, rgba(251, 191, 36, 0.02) 0%, transparent 50%), var(--surface-workspace);
+  }
+  .workspace-bg-investigation {
+    background-color: var(--surface-workspace);
+    background-image:
+      linear-gradient(rgba(255, 255, 255, 0.015) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255, 255, 255, 0.015) 1px, transparent 1px);
+    background-size: 32px 32px;
+  }
+  .workspace-bg-graph {
+    background-color: var(--surface-workspace);
+    background-image: radial-gradient(rgba(161, 161, 170, 0.08) 1px, transparent 1px);
+    background-size: 20px 20px;
+  }
+  .workspace-bg-jobs {
+    background-color: var(--surface-workspace);
+    background-image: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 47px,
+      rgba(255, 255, 255, 0.03) 47px,
+      rgba(255, 255, 255, 0.03) 48px
+    );
+  }
+  .workspace-bg-dashboard {
+    background: var(--surface-workspace);
+  }
+  .workspace-bg-settings {
+    background: linear-gradient(180deg, var(--surface-workspace) 0%, var(--surface-canvas) 100%);
+  }
+
+  /* Form controls */
+  .input-premium {
+    width: 100%;
+    border-radius: var(--radius-lg);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.03);
+    padding: 0.5rem 0.75rem;
+    font-size: 0.875rem;
+    color: var(--cx-text);
+    outline: none;
+    transition: border-color 0.15s, background-color 0.15s, box-shadow 0.15s;
+  }
+  .input-premium::placeholder {
+    color: rgba(139, 149, 168, 0.7);
+  }
+  .input-premium:focus {
+    border-color: var(--color-focus-ring);
+    background: rgba(255, 255, 255, 0.05);
+    box-shadow: 0 0 0 1px var(--color-focus-ring);
+  }
+  .select-premium {
+    width: 100%;
+    border-radius: var(--radius-lg);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.03);
+    padding: 0.5rem 0.75rem;
+    font-size: 0.875rem;
+    color: var(--cx-text);
+    outline: none;
+    transition: border-color 0.15s, box-shadow 0.15s;
+  }
+  .select-premium:focus {
+    border-color: var(--color-focus-ring);
+    box-shadow: 0 0 0 1px var(--color-focus-ring);
+  }
+
+  /* React Flow overrides */
+  .react-flow__edge-path.animated-edge {
+    stroke-dasharray: 8 4;
+    animation: edge-flow 1.2s linear infinite;
+  }
+  .react-flow__minimap {
+    background: var(--surface-panel) !important;
+    border: 1px solid rgba(255, 255, 255, 0.08) !important;
+    border-radius: var(--radius-md) !important;
+    box-shadow: var(--elevation-2) !important;
+  }
+  .react-flow__controls {
+    border: 1px solid rgba(255, 255, 255, 0.08) !important;
+    border-radius: var(--radius-md) !important;
+    overflow: hidden;
+    box-shadow: var(--elevation-2) !important;
+  }
+  .react-flow__controls-button {
+    background: var(--surface-raised) !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06) !important;
+    fill: var(--cx-muted) !important;
+  }
+  .react-flow__controls-button:hover {
+    background: var(--surface-float) !important;
+    fill: var(--cx-text) !important;
+  }
+  .edge-label {
+    font-size: 10px;
+    fill: var(--cx-muted);
+    pointer-events: none;
+  }
+  .skeleton-shimmer {
+    background: linear-gradient(90deg, var(--surface-raised) 25%, var(--surface-float) 50%, var(--surface-raised) 75%);
+    background-size: 200% 100%;
+    animation: shimmer 1.5s ease-in-out infinite;
+  }
+
+  /* Enterprise canvas */
+  .graph-engine .react-flow__node {
+    will-change: transform;
+  }
+  .react-flow__pane {
+    cursor: grab;
+  }
+  .react-flow__pane:active {
+    cursor: grabbing;
+  }
+  .graph-background-dots {
+    background-color: #0d0c0c;
+    background-image: radial-gradient(rgba(161, 161, 170, 0.08) 1px, transparent 1px);
+    background-size: 24px 24px;
+  }
+  .graph-background-vignette {
+    background: radial-gradient(ellipse at center, transparent 40%, rgba(8, 10, 14, 0.85) 100%);
+  }
+  .graph-toolbar-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 10px;
+    padding: 6px;
+    color: var(--cx-muted);
+    transition: background-color 0.15s, color 0.15s;
+  }
+  .graph-toolbar-btn:hover {
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--cx-text);
+  }
+  .graph-node {
+    transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.25s ease, opacity 0.3s ease;
+  }
+  .graph-node-selected {
+    box-shadow: 0 0 0 1px rgba(14, 165, 233, 0.35);
+  }
+  .graph-node-flash {
+    animation: node-flash 1.5s ease-out;
+  }
+  .graph-node-ripple {
+    animation: node-ripple 0.6s ease-out;
+  }
+  .graph-edge-highlighted {
+    stroke-dasharray: 8 4;
+  }
+  .graph-edge-faded {
+    opacity: 0.12;
+  }
+  .react-flow__selection {
+    background: rgba(14, 165, 233, 0.08) !important;
+    border: 1px solid rgba(14, 165, 233, 0.35) !important;
+  }
+  .graph-fullscreen {
+    animation: fadeIn 0.2s ease-out;
+  }
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes slideUp {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes edge-flow {
+  to { stroke-dashoffset: -24; }
+}
+@keyframes pulse-soft {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.65; }
+}
+@keyframes glow-pulse {
+  0%, 100% { box-shadow: 0 0 8px rgba(14, 165, 233, 0.12); }
+  50% { box-shadow: 0 0 20px rgba(14, 165, 233, 0.28); }
+}
+@keyframes shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
 }

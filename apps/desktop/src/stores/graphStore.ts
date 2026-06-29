@@ -1,0 +1,144 @@
+import { create } from "zustand";
+
+import type { Edge, Node, Viewport } from "@xyflow/react";
+
+export type LayoutKind = "vertical" | "horizontal" | "radial" | "force";
+
+export type DepthPreset = 1 | 2 | 3 | 4 | 0;
+
+export interface GraphViewSnapshot {
+  viewport: Viewport;
+  layoutKind: LayoutKind;
+  selectedNodeIds: string[];
+  focusMode: boolean;
+}
+
+interface GraphState {
+  layoutKind: LayoutKind;
+  depthPreset: DepthPreset;
+  fullscreen: boolean;
+  showLegend: boolean;
+  showMinimap: boolean;
+  spacePanActive: boolean;
+  focusMode: boolean;
+  selectedNodeIds: string[];
+  highlightedNodeIds: Set<string>;
+  highlightedEdgeIds: Set<string>;
+  fadedNodeIds: Set<string>;
+  flashNodeId: string | null;
+  collapsedNodeIds: Set<string>;
+  searchQuery: string;
+  viewport: Viewport;
+  history: GraphViewSnapshot[];
+  historyIndex: number;
+  layoutAnimating: boolean;
+
+  setLayoutKind: (kind: LayoutKind) => void;
+  setDepthPreset: (depth: DepthPreset) => void;
+  setFullscreen: (v: boolean) => void;
+  toggleLegend: () => void;
+  toggleMinimap: () => void;
+  setSpacePanActive: (v: boolean) => void;
+  setFocusMode: (v: boolean) => void;
+  setSelectedNodeIds: (ids: string[]) => void;
+  addSelectedNodeId: (id: string) => void;
+  clearSelection: () => void;
+  setHighlight: (nodes: Set<string>, edges: Set<string>, faded: Set<string>) => void;
+  clearHighlight: () => void;
+  setFlashNodeId: (id: string | null) => void;
+  toggleCollapsed: (id: string) => void;
+  setSearchQuery: (q: string) => void;
+  setViewport: (vp: Viewport) => void;
+  setLayoutAnimating: (v: boolean) => void;
+  pushHistory: (snapshot: GraphViewSnapshot) => void;
+  undo: () => GraphViewSnapshot | null;
+  redo: () => GraphViewSnapshot | null;
+  resetView: () => void;
+}
+
+const defaultViewport: Viewport = { x: 0, y: 0, zoom: 1 };
+
+export const useGraphStore = create<GraphState>((set, get) => ({
+  layoutKind: "vertical",
+  depthPreset: 2,
+  fullscreen: false,
+  showLegend: true,
+  showMinimap: true,
+  spacePanActive: false,
+  focusMode: false,
+  selectedNodeIds: [],
+  highlightedNodeIds: new Set(),
+  highlightedEdgeIds: new Set(),
+  fadedNodeIds: new Set(),
+  flashNodeId: null,
+  collapsedNodeIds: new Set(),
+  searchQuery: "",
+  viewport: defaultViewport,
+  history: [],
+  historyIndex: -1,
+  layoutAnimating: false,
+
+  setLayoutKind: (kind) => set({ layoutKind: kind }),
+  setDepthPreset: (depth) => set({ depthPreset: depth }),
+  setFullscreen: (v) => set({ fullscreen: v }),
+  toggleLegend: () => set((s) => ({ showLegend: !s.showLegend })),
+  toggleMinimap: () => set((s) => ({ showMinimap: !s.showMinimap })),
+  setSpacePanActive: (v) => set({ spacePanActive: v }),
+  setFocusMode: (v) => set({ focusMode: v }),
+  setSelectedNodeIds: (ids) => set({ selectedNodeIds: ids }),
+  addSelectedNodeId: (id) =>
+    set((s) => ({
+      selectedNodeIds: s.selectedNodeIds.includes(id) ? s.selectedNodeIds : [...s.selectedNodeIds, id],
+    })),
+  clearSelection: () => set({ selectedNodeIds: [], focusMode: false }),
+  setHighlight: (nodes, edges, faded) =>
+    set({ highlightedNodeIds: nodes, highlightedEdgeIds: edges, fadedNodeIds: faded, focusMode: true }),
+  clearHighlight: () =>
+    set({
+      highlightedNodeIds: new Set(),
+      highlightedEdgeIds: new Set(),
+      fadedNodeIds: new Set(),
+      focusMode: false,
+    }),
+  setFlashNodeId: (id) => set({ flashNodeId: id }),
+  toggleCollapsed: (id) =>
+    set((s) => {
+      const next = new Set(s.collapsedNodeIds);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return { collapsedNodeIds: next };
+    }),
+  setSearchQuery: (q) => set({ searchQuery: q }),
+  setViewport: (vp) => set({ viewport: vp }),
+  setLayoutAnimating: (v) => set({ layoutAnimating: v }),
+  pushHistory: (snapshot) =>
+    set((s) => {
+      const trimmed = s.history.slice(0, s.historyIndex + 1);
+      return { history: [...trimmed, snapshot], historyIndex: trimmed.length };
+    }),
+  undo: () => {
+    const { history, historyIndex } = get();
+    if (historyIndex <= 0) return null;
+    const next = historyIndex - 1;
+    set({ historyIndex: next });
+    return history[next] ?? null;
+  },
+  redo: () => {
+    const { history, historyIndex } = get();
+    if (historyIndex >= history.length - 1) return null;
+    const next = historyIndex + 1;
+    set({ historyIndex: next });
+    return history[next] ?? null;
+  },
+  resetView: () =>
+    set({
+      viewport: defaultViewport,
+      selectedNodeIds: [],
+      focusMode: false,
+      highlightedNodeIds: new Set(),
+      highlightedEdgeIds: new Set(),
+      fadedNodeIds: new Set(),
+    }),
+}));
+
+export type { Node, Edge };

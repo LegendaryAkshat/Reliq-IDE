@@ -1,0 +1,286 @@
+import {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+
+import {
+  ReactFlow,
+  SelectionMode,
+  useEdgesState,
+  useNodesState,
+  useOnViewportChange,
+  type Edge,
+  type Node,
+  type OnSelectionChangeParams,
+} from "@xyflow/react";
+
+import "@xyflow/react/dist/style.css";
+
+import { cn } from "@/lib/utils";
+import { useGraphStore } from "@/stores/graphStore";
+
+import { edgeTypes } from "../edges/DependencyEdge";
+import { useGraphFocus } from "../hooks/useGraphFocus";
+import { useGraphKeyboard } from "../hooks/useGraphKeyboard";
+import { runLayout } from "../layouts/layoutPipeline";
+import { nodeTypes } from "../nodes/DependencyNode";
+import { payloadToFlow, type GraphPayload } from "../utils/graphTransform";
+import { clusterGraphPayload, shouldCluster } from "./ClusterEngine";
+
+import { GraphBackground } from "./GraphBackground";
+import { useGraphCamera } from "./GraphCamera";
+
+export interface GraphCanvasHandle {
+  fitView: () => void;
+  relayout: () => void;
+  focusNode: (id: string) => void;
+}
+
+interface GraphEngineProps {
+  data: GraphPayload | undefined;
+  onSelect?: (nodeId: string, kind: string, name: string) => void;
+  onRecenter?: (nodeId: string, kind: string, name: string) => void;
+  onOpenNode?: (nodeId: string, kind: string, name: string) => void;
+  emptyMessage?: string;
+  compact?: boolean;
+  showEdgeLabels?: boolean;
+  className?: string;
+}
+
+function animateNodePositions(from: Node[], to: Node[]): Node[] {
+  return to.map((target) => {
+    const prev = from.find((n) => n.id === target.id);
+    if (!prev) return target;
+    return { ...target, position: target.position };
+  });
+}
+
+function GraphEngineInner(
+  {
+    data,
+    onSelect,
+    onOpenNode,
+    emptyMessage = "No dependencies within the selected depth.",
+    compact = false,
+    showEdgeLabels = false,
+    className,
+  }: GraphEngineProps,
+  ref: React.Ref<GraphCanvasHandle>,
+) {
+  const layoutKind = useGraphStore((s) => s.layoutKind);
+  const collapsedNodeIds = useGraphStore((s) => s.collapsedNodeIds);
+  const highlightedNodeIds = useGraphStore((s) => s.highlightedNodeIds);
+  const highlightedEdgeIds = useGraphStore((s) => s.highlightedEdgeIds);
+  const fadedNodeIds = useGraphStore((s) => s.fadedNodeIds);
+  const focusMode = useGraphStore((s) => s.focusMode);
+  const flashNodeId = useGraphStore((s) => s.flashNodeId);
+  const setViewport = useGraphStore((s) => s.setViewport);
+  const setSelectedNodeIds = useGraphStore((s) => s.setSelectedNodeIds);
+  const setFlashNodeId = useGraphStore((s) => s.setFlashNodeId);
+  const layoutAnimating = useGraphStore((s) => s.layoutAnimating);
+  const setLayoutAnimating = useGraphStore((s) => s.setLayoutAnimating);
+
+  const [nodes, setNodes, onNodesChange] = useNodesState<Node>([]);
+  const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
+  const [layoutTick, setLayoutTick] = useState(0);
+  const prevNodesRef = useRef<Node[]>([]);
+  const centerIdRef = useRef<string | undefined>(undefined);
+  const lastFitKeyRef = useRef<string | null>(null);
+  const lastLayoutTickRef = useRef(0);
+
+  const { fitGraph, focusNode: cameraFocus } = useGraphCamera();
+  const { focusNode: pathFocus, clearFocus } = useGraphFocus();
+  useGraphKeyboard(!compact);
+
+  useImperativeHandle(ref, () => ({
+    fitView: () => fitGraph(),
+    relayout: () => setLayoutTick((t) => t + 1),
+    focusNode: (id: string) => cameraFocus(id),
+  }));
+
+  const structuralFlow = useMemo(() => {
+    let payload = data;
+    if (payload && shouldCluster(payload.nodes.length)) {
+      payload = clusterGraphPayload(payload);
+    }
+    const flow = payloadToFlow(payload, {
+      collapsedIds: collapsedNodeIds,
+      showEdgeLabels,
+    });
+    centerIdRef.current = flow.centerId;
+    return flow;
+  }, [data, collapsedNodeIds, showEdgeLabels]);
+
+  const structuralKey = useMemo(() => {
+    const nodeIds = structuralFlow.nodes.map((n) => n.id).sort().join(",");
+    const edgeSig = structuralFlow.edges.map((e) => `${e.source}->${e.target}`).sort().join(",");
+    const collapsed = [...collapsedNodeIds].sort().join(",");
+    return `${layoutKind}|${centerIdRef.current ?? ""}|${nodeIds}|${edgeSig}|${collapsed}`;
+  }, [structuralFlow, layoutKind, collapsedNodeIds]);
+
+  useEffect(() => {
+    if (!structuralFlow.nodes.length) {
+      setNodes([]);
+      setEdges([]);
+      return;
+    }
+
+    let cancelled = false;
+    setLayoutAnimating(true);
+
+    runLayout(structuralFlow.nodes, structuralFlow.edges, { kind: layoutKind, centerNodeId: centerIdRef.current }).then(
+      (layouted) => {
+        if (cancelled) return;
+        prevNodesRef.current = animateNodePositions(prevNodesRef.current, layouted);
+        setNodes(layouted);
+        setEdges(
+          structuralFlow.edges.map((e) => ({
+            ...e,
+            data: {
+              ...(e.data as object),
+              showLabel: showEdgeLabels,
+            },
+          })),
+        );
+        setLayoutAnimating(false);
+        const structuralChanged = lastFitKeyRef.current !== structuralKey;
+        const relayoutRequested = lastLayoutTickRef.current !== layoutTick;
+        if (structuralChanged || relayoutRequested) {
+          requestAnimationFrame(() => fitGraph(0.2));
+          lastFitKeyRef.current = structuralKey;
+          lastLayoutTickRef.current = layoutTick;
+        }
+      },
+    );
+
+    return () => {
+      cancelled = true;
+    };
+  }, [structuralKey, layoutTick]);
+
+  useEffect(() => {
+    if (!nodes.length) return;
+
+    setNodes((nds) =>
+      nds.map((n) => ({
+        ...n,
+        data: {
+          ...(n.data as object),
+          faded: focusMode ? fadedNodeIds.has(n.id) : false,
+          highlighted: focusMode ? highlightedNodeIds.has(n.id) : false,
+          flashing: flashNodeId === n.id,
+        },
+      })),
+    );
+    setEdges((eds) =>
+      eds.map((e) => ({
+        ...e,
+        data: {
+          ...(e.data as object),
+          highlighted: focusMode && highlightedEdgeIds.has(e.id),
+          faded: focusMode && !highlightedEdgeIds.has(e.id),
+        },
+      })),
+    );
+  }, [focusMode, highlightedNodeIds, highlightedEdgeIds, fadedNodeIds, flashNodeId, nodes.length, setNodes, setEdges]);
+
+  useOnViewportChange({
+    onEnd: (vp) => setViewport(vp),
+  });
+
+  const onNodeClick = useCallback(
+    (event: React.MouseEvent, node: Node) => {
+      const d = node.data as { kind: string; label: string };
+      if (event.shiftKey) {
+        setSelectedNodeIds([...useGraphStore.getState().selectedNodeIds, node.id]);
+      } else {
+        setSelectedNodeIds([node.id]);
+        pathFocus(node.id, structuralFlow.nodes.map((n) => n.id), structuralFlow.edges);
+      }
+      onSelect?.(node.id, d.kind, d.label);
+    },
+    [onSelect, pathFocus, structuralFlow.nodes, structuralFlow.edges, setSelectedNodeIds],
+  );
+
+  const onNodeDoubleClick = useCallback(
+    (_: React.MouseEvent, node: Node) => {
+      const d = node.data as { kind: string; label: string };
+      onOpenNode?.(node.id, d.kind, d.label);
+    },
+    [onOpenNode],
+  );
+
+  const onPaneClick = useCallback(() => {
+    clearFocus();
+    setSelectedNodeIds([]);
+  }, [clearFocus, setSelectedNodeIds]);
+
+  const onSelectionChange = useCallback(
+    ({ nodes: sel }: OnSelectionChangeParams) => {
+      setSelectedNodeIds(sel.map((n) => n.id));
+    },
+    [setSelectedNodeIds],
+  );
+
+  useEffect(() => {
+    if (!flashNodeId) return;
+    const t = window.setTimeout(() => setFlashNodeId(null), 1500);
+    return () => window.clearTimeout(t);
+  }, [flashNodeId, setFlashNodeId]);
+
+  return (
+    <div className={cn("graph-engine relative h-full w-full", className)}>
+      <GraphBackground />
+      {nodes.length === 0 && !layoutAnimating && (
+        <div className="absolute inset-0 z-10 flex items-center justify-center pointer-events-none">
+          <p className="rounded-xl border border-white/5 bg-surface-card/95 px-5 py-3 text-sm text-cx-muted shadow-elevation-2 backdrop-blur-sm">
+            {emptyMessage}
+          </p>
+        </div>
+      )}
+      <ReactFlow
+        nodes={nodes}
+        edges={edges}
+        onNodesChange={onNodesChange}
+        onEdgesChange={onEdgesChange}
+        nodeTypes={nodeTypes}
+        edgeTypes={edgeTypes}
+        onNodeClick={onNodeClick}
+        onNodeDoubleClick={onNodeDoubleClick}
+        onPaneClick={onPaneClick}
+        onSelectionChange={onSelectionChange}
+        selectionMode={SelectionMode.Partial}
+        selectionOnDrag
+        selectionKeyCode="Shift"
+        panOnDrag
+        panActivationKeyCode="Space"
+        panOnScroll={false}
+        zoomOnScroll
+        zoomOnPinch
+        zoomOnDoubleClick={false}
+        minZoom={0.05}
+        maxZoom={2}
+        onlyRenderVisibleElements
+        elevateNodesOnSelect
+        nodesDraggable={layoutKind === "force"}
+        nodesConnectable={false}
+        elementsSelectable
+        proOptions={{ hideAttribution: true }}
+      />
+      {layoutAnimating && (
+        <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-black/10 backdrop-blur-[1px]">
+          <div className="rounded-lg border border-white/10 bg-surface-card/90 px-4 py-2 text-xs text-cx-muted">Computing layout…</div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export const GraphEngine = forwardRef<GraphCanvasHandle, GraphEngineProps>(GraphEngineInner);
+
+export type { GraphPayload };
