@@ -1,3 +1,4 @@
+import { ReliqLogo } from '@reliq/icons';
 import { Button } from '@reliq/ui';
 import { useNavigate } from '@tanstack/react-router';
 import { motion } from 'framer-motion';
@@ -12,11 +13,26 @@ export function SplashLoginPanel() {
       transition={{ duration: 0.5, ease: [0.4, 0, 0.2, 1] }}
       className="w-full max-w-md rounded-[var(--radius-lg)] border border-[#c5a059]/40 bg-black/75 p-8 shadow-[0_24px_64px_rgba(0,0,0,0.6)] backdrop-blur-xl"
     >
-      <div className="mb-6 text-center">
-        <h2 className="text-[length:var(--font-size-xl)] font-semibold tracking-[0.2em] text-[#d4af37]">
-          SIGN IN
+      <div className="mb-6 text-center flex flex-col items-center">
+        {/* Small Compass Logo */}
+        <div className="relative mb-3 flex h-16 w-16 items-center justify-center">
+          <div className="absolute h-14 w-14 rounded-full border border-[#c5a059]/30 flex items-center justify-center">
+            <div className="absolute h-10 w-10 rounded-full border border-[#c5a059]/50 bg-black/60" />
+          </div>
+          <div className="relative z-10">
+            <ReliqLogo size={32} />
+          </div>
+        </div>
+
+        <h1 className="text-[#f5e6c0] text-2xl font-extrabold tracking-[0.3em] pl-[0.3em] mb-1">
+          RELIQ
+        </h1>
+        <div className="w-6 h-[1px] bg-[#c5a059]/30 my-2" />
+
+        <h2 className="text-[length:var(--font-size-md)] font-semibold tracking-[0.2em] text-[#d4af37] uppercase">
+          Sign In
         </h2>
-        <p className="mt-2 text-[length:var(--font-size-sm)] text-white/70">
+        <p className="mt-1 text-[length:var(--font-size-xs)] text-white/50">
           Access your mainframe engineering workspace
         </p>
       </div>

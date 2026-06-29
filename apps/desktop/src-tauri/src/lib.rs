@@ -40,6 +40,7 @@ pub fn run() {
             commands::settings::get_settings,
             commands::diagnostics::get_diagnostics,
             commands::diagnostics::health_check,
+            close_splashscreen,
         ])
         .setup(|app| {
             info!("RELIQ application setup complete");
@@ -54,6 +55,15 @@ pub fn run() {
             error
         })
         .ok();
+}
+
+#[tauri::command]
+fn close_splashscreen(window: tauri::WebviewWindow) {
+    if let Some(main_window) = window.get_webview_window("main") {
+        let _ = main_window.show();
+        let _ = main_window.set_focus();
+    }
+    let _ = window.close();
 }
 
 fn resolve_environment() -> Environment {

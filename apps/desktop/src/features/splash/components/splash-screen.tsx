@@ -29,7 +29,16 @@ export function SplashScreen({ initialPhase = 'initializing' }: SplashScreenProp
     }, 50); // Fast tick for smooth dots opacity calculations
 
     const phaseTimer = window.setTimeout(() => {
-      setPhase('login');
+      if ((window as any).__TAURI_INTERNALS__) {
+        import('@tauri-apps/api/core')
+          .then(({ invoke }) => invoke('close_splashscreen'))
+          .catch((err) => {
+            console.error('Failed to close splashscreen:', err);
+            setPhase('login');
+          });
+      } else {
+        setPhase('login');
+      }
     }, INITIALIZING_DURATION_MS);
 
     return () => {
@@ -101,10 +110,10 @@ export function SplashScreen({ initialPhase = 'initializing' }: SplashScreenProp
       {/* CENTER COLUMN: Branding (Logo & Typo) */}
       <motion.div
         animate={{
-          y: phase === 'login' ? -150 : 0,
-          scale: phase === 'login' ? 0.9 : 1,
+          opacity: phase === 'login' ? 0 : 1,
+          scale: phase === 'login' ? 0.95 : 1,
         }}
-        transition={{ duration: 0.8, ease: [0.16, 1, 0.3, 1] }}
+        transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
         className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none z-10"
       >
         <div className="flex flex-col items-center">
@@ -190,7 +199,7 @@ export function SplashScreen({ initialPhase = 'initializing' }: SplashScreenProp
             initial={{ opacity: 0, y: 40 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.8, ease: [0.16, 1, 0.3, 1], delay: 0.1 }}
-            className="absolute inset-0 z-20 flex items-center justify-center pt-48 px-6"
+            className="absolute inset-0 z-20 flex items-center justify-center px-6"
           >
             <SplashLoginPanel />
           </motion.div>

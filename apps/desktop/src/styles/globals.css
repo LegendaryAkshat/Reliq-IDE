@@ -9,10 +9,11 @@
   body,
   #root {
     @apply h-full;
+    background-color: transparent !important;
   }
 
   body {
-    @apply bg-[rgb(var(--color-background-primary))] font-[family-name:var(--font-family-sans)] text-[rgb(var(--color-foreground-primary))] antialiased;
+    @apply font-[family-name:var(--font-family-sans)] text-[rgb(var(--color-foreground-primary))] antialiased;
   }
 }
 
