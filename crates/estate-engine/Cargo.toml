@@ -1,0 +1,17 @@
+[package]
+name = "reliq-estate-engine"
+description = "Estate analyzer, adapters, and background build jobs"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+reliq-workspace = { workspace = true }
+reliq-cache-db = { workspace = true }
+reliq-cobol-engine = { workspace = true }
+reliq-jcl-engine = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+chrono = { workspace = true }
+regex = { workspace = true }

@@ -2,9 +2,11 @@
 
 mod error;
 mod service;
+mod routes;
 
 pub use error::DatasetsError;
 pub use service::DatasetsService;
+pub use routes::handle_datasets_route;
 
 /// Creates a new datasets service instance.
 pub fn create_service() -> DatasetsService {

@@ -1,23 +1,11 @@
-//! Dependency graph module for RELIQ.
+//! IR platform — search, entry points, impact analysis (mirrors `ir_platform/`).
 
-mod error;
-mod service;
+mod search;
+mod entry_points;
+mod impact;
+mod semantic_ir;
 
-pub use error::GraphError;
-pub use service::GraphService;
-
-/// Creates a new graph service instance.
-pub fn create_service() -> GraphService {
-    GraphService::new()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn creates_graph_service() {
-        let service = create_service();
-        assert_eq!(service.status(), "ready");
-    }
-}
+pub use search::search_business_logic;
+pub use entry_points::discover_entry_points;
+pub use impact::analyze_impact;
+pub use semantic_ir::build_semantic_ir;

@@ -33,6 +33,7 @@ pub struct ProjectCache {
     pub root: PathBuf,
     pub name: String,
     pub index: Option<IndexResult>,
+    pub estate: Option<crate::EstateSnapshot>,
 }
 
 const DEFAULT_IGNORE_DIRS: &[&str] = &[
@@ -277,6 +278,7 @@ impl WorkspaceService {
                                     root: path.clone(),
                                     name: path.file_name().and_then(|n| n.to_str()).unwrap_or("").to_string(),
                                     index: None,
+                                    estate: None,
                                 });
                                 return Ok(path);
                             }
@@ -323,6 +325,7 @@ impl WorkspaceService {
                 root: resolved_path.clone(),
                 name: project_name.clone(),
                 index: None,
+                estate: None,
             });
         }
         
@@ -406,11 +409,20 @@ impl WorkspaceService {
             }
         }).collect();
         
+        let mut estate_entities = 0;
+        let mut estate_edges = 0;
+        let mut file_analysis = 0;
+        if let Ok(est) = self.get_estate(project_id) {
+            estate_entities = est.entities.len();
+            estate_edges = est.edges.len();
+            file_analysis = est.files.len();
+        }
+
         let mut cache_stats = HashMap::new();
         cache_stats.insert("indexed_files".to_string(), serde_json::Value::from(index.files.len()));
-        cache_stats.insert("file_analysis".to_string(), serde_json::Value::from(0));
-        cache_stats.insert("estate_entities".to_string(), serde_json::Value::from(0));
-        cache_stats.insert("estate_edges".to_string(), serde_json::Value::from(0));
+        cache_stats.insert("file_analysis".to_string(), serde_json::Value::from(file_analysis));
+        cache_stats.insert("estate_entities".to_string(), serde_json::Value::from(estate_entities));
+        cache_stats.insert("estate_edges".to_string(), serde_json::Value::from(estate_edges));
         cache_stats.insert("vector_chunks".to_string(), serde_json::Value::from(0));
         cache_stats.insert("viewer_cache".to_string(), serde_json::Value::from(0));
         cache_stats.insert("db_path".to_string(), serde_json::Value::from(""));
@@ -559,6 +571,153 @@ impl WorkspaceService {
             saved: true,
             line_count,
         })
+    }
+
+    pub fn cache_estate(&self, project_id: &str, snap: crate::EstateSnapshot) -> Result<(), WorkspaceError> {
+        let mut map = get_projects().write().map_err(|e| WorkspaceError::OperationFailed(e.to_string()))?;
+        if let Some(cache) = map.get_mut(project_id) {
+            cache.estate = Some(snap);
+        }
+        Ok(())
+    }
+
+    pub fn ensure_index(&self, project_id: &str) -> Result<IndexResult, WorkspaceError> {
+        let _root = self.resolve_project(project_id)?;
+        let mut map = get_projects().write().map_err(|e| WorkspaceError::OperationFailed(e.to_string()))?;
+        let cache = map
+            .get_mut(project_id)
+            .ok_or_else(|| WorkspaceError::OperationFailed("Project not found in cache".to_string()))?;
+        if cache.index.is_none() {
+            cache.index = Some(index_codebase(&cache.root)?);
+        }
+        Ok(cache.index.clone().unwrap())
+    }
+
+    fn load_estate_from_json(root: &Path) -> Option<crate::EstateSnapshot> {
+        let json_path = root.join(".codebase_explorer").join("estate_knowledge.json");
+        if !json_path.is_file() {
+            return None;
+        }
+        let content = std::fs::read_to_string(&json_path).ok()?;
+        let snap: crate::EstateSnapshot = serde_json::from_str(&content).ok()?;
+        if snap.entities.is_empty() {
+            return None;
+        }
+        Some(snap)
+    }
+
+    pub fn build_estate(&self, project_id: &str, force: bool) -> Result<crate::EstateSnapshot, WorkspaceError> {
+        let _ = force;
+        self.get_estate(project_id)
+    }
+
+    pub fn get_estate(&self, project_id: &str) -> Result<crate::EstateSnapshot, WorkspaceError> {
+        {
+            let map = get_projects().read().map_err(|e| WorkspaceError::OperationFailed(e.to_string()))?;
+            if let Some(cache) = map.get(project_id) {
+                if let Some(ref est) = cache.estate {
+                    return Ok(est.clone());
+                }
+            }
+        }
+
+        let root = self.resolve_project(project_id)?;
+        if let Some(snap) = Self::load_estate_from_json(&root) {
+            self.cache_estate(project_id, snap.clone())?;
+            return Ok(snap);
+        }
+
+        Err(WorkspaceError::OperationFailed(
+            "Estate not built yet. POST /estate/build first.".to_string(),
+        ))
+    }
+
+    pub fn reindex(&self, project_id: &str) -> Result<serde_json::Value, WorkspaceError> {
+        let root = self.resolve_project(project_id)?;
+        let index = index_codebase(&root)?;
+        let file_count = index.files.len();
+        let scan_seconds = index.scan_seconds;
+
+        {
+            let mut map = get_projects().write().map_err(|e| WorkspaceError::OperationFailed(e.to_string()))?;
+            if let Some(cache) = map.get_mut(project_id) {
+                cache.index = Some(index);
+                cache.estate = None;
+            }
+        }
+
+        Ok(serde_json::json!({
+            "project_id": project_id,
+            "file_count": file_count,
+            "scan_seconds": scan_seconds,
+        }))
+    }
+
+    pub fn file_references(
+        &self,
+        project_id: &str,
+        file_path: &str,
+    ) -> Result<serde_json::Value, WorkspaceError> {
+        let store = self.get_estate(project_id)?;
+        let name = std::path::Path::new(file_path)
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("")
+            .to_uppercase();
+
+        let mut eid = crate::entity_id("program", &name);
+        if !store.entities.contains_key(&eid) {
+            if let Some(ent) = crate::store::find_entity_by_name(&store, &name) {
+                eid = ent.id.clone();
+            }
+        }
+
+        if !store.entities.contains_key(&eid) {
+            return Ok(serde_json::json!({
+                "path": file_path,
+                "entity": null,
+                "dependents": [],
+                "dependencies": []
+            }));
+        }
+
+        let entity = &store.entities[&eid];
+        let deps: Vec<serde_json::Value> = crate::dependencies_of(&store, &eid)
+            .iter()
+            .filter_map(|edge| store.entities.get(&edge.to_id))
+            .take(50)
+            .map(crate::EstateQueryEngine::entity_to_json)
+            .collect();
+        let dependents: Vec<serde_json::Value> = crate::dependents_of(&store, &eid)
+            .iter()
+            .filter_map(|edge| store.entities.get(&edge.from_id))
+            .take(50)
+            .map(crate::EstateQueryEngine::entity_to_json)
+            .collect();
+
+        Ok(serde_json::json!({
+            "path": file_path,
+            "entity": crate::EstateQueryEngine::entity_to_json(entity),
+            "dependents": dependents,
+            "dependencies": deps,
+        }))
+    }
+
+    pub fn persist_estate(&self, project_id: &str, snap: &crate::EstateSnapshot) -> Result<(), WorkspaceError> {
+        let root = self.resolve_project(project_id)?;
+        let db_path = root.join(".codebase_explorer").join("estate_knowledge.json");
+        if let Some(parent) = db_path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        if let Ok(serialized) = serde_json::to_string_pretty(snap) {
+            std::fs::write(&db_path, serialized)
+                .map_err(|e| WorkspaceError::OperationFailed(e.to_string()))?;
+        }
+        let mut map = get_projects().write().map_err(|e| WorkspaceError::OperationFailed(e.to_string()))?;
+        if let Some(cache) = map.get_mut(project_id) {
+            cache.estate = Some(snap.clone());
+        }
+        Ok(())
     }
 }
 

@@ -94,7 +94,7 @@ export function TerminalWorkspace() {
     term.loadAddon(fit);
     term.open(containerRef.current);
     fit.fit();
-    term.writeln(MOCK_3270);
+    term.write(MOCK_3270.replace(/\r?\n/g, "\r\n"));
     term.write("\r\n DEV01> ");
     termRef.current = term;
     const ro = new ResizeObserver(() => fit.fit());

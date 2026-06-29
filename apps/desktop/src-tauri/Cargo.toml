@@ -24,10 +24,11 @@ tracing = { workspace = true }
 reliq-core = { workspace = true }
 reliq-config = { workspace = true }
 reliq-logging = { workspace = true }
+reliq-api = { workspace = true }
+reliq-workspace = { workspace = true }
 reliq-terminal = { workspace = true }
 reliq-jobs = { workspace = true }
 reliq-datasets = { workspace = true }
-reliq-workspace = { workspace = true }
 
 [features]
 default = ["custom-protocol"]

@@ -1,0 +1,81 @@
+//! COBOL static analysis engine — regex-driven parser and property graph builder.
+
+pub mod adapter;
+pub mod analyzers;
+pub mod copy_catalog;
+pub mod engine;
+pub mod graph_builder;
+pub mod models;
+pub mod normalize;
+pub mod output;
+pub mod parser;
+
+pub use adapter::{
+    analyze_cobol_for_estate, AdapterArtifacts, DependencyEdge as EstateDependencyEdge,
+    EstateEntity,
+};
+pub use engine::{COBOLAnalysisEngine, COBOL_EXTENSIONS};
+pub use graph_builder::{build_copybook_graph, build_graph, merge_graphs};
+pub use models::*;
+pub use normalize::normalize_source;
+pub use output::{AnalysisResult, ProgramSummary};
+pub use parser::{build_ast_from_normalized, parse_cobol_source};
+
+#[cfg(test)]
+mod tests {
+    use super::{analyze_cobol_for_estate, COBOLAnalysisEngine};
+
+    const SAMPLE: &str = r#"       IDENTIFICATION DIVISION.
+       PROGRAM-ID. HELLO.
+       ENVIRONMENT DIVISION.
+       INPUT-OUTPUT SECTION.
+       FILE-CONTROL.
+           SELECT INFILE ASSIGN TO INFILE.
+       DATA DIVISION.
+       FILE SECTION.
+       FD INFILE.
+       01 IN-REC PIC X(80).
+       WORKING-STORAGE SECTION.
+       01 WS-COUNT PIC 9(4).
+       PROCEDURE DIVISION.
+       MAIN-PARA.
+           OPEN INPUT INFILE
+           READ INFILE
+           AT END MOVE 1 TO WS-COUNT
+           END-READ
+           CALL 'SUBPGM' USING WS-COUNT
+           EXEC SQL
+               SELECT COL1 INTO :WS-COUNT FROM MYTABLE WHERE ID = 1
+           END-EXEC
+           COPY MYCOPY.
+           GOBACK.
+"#;
+
+    #[test]
+    fn analyze_source_builds_graph() {
+        let engine = COBOLAnalysisEngine::new();
+        let result = engine.analyze_source(SAMPLE, "HELLO.cbl", "HELLO", Some(false));
+        assert_eq!(result.programs.len(), 1);
+        assert_eq!(result.programs[0].program_id, "HELLO");
+        assert!(!result.graph.nodes.is_empty());
+        assert!(result.graph.nodes.iter().any(|n| n.node_type == "Program"));
+        assert!(result.graph.nodes.iter().any(|n| n.node_type == "Copybook"));
+        assert!(result.graph.nodes.iter().any(|n| n.node_type == "Db2Table"));
+    }
+
+    #[test]
+    fn estate_adapter_maps_entities() {
+        let dir = std::env::temp_dir().join(format!("reliq_cobol_test_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("TEST.cbl");
+        std::fs::write(&path, SAMPLE).unwrap();
+
+        let artifacts = analyze_cobol_for_estate(&path, None);
+        assert_eq!(artifacts.engine, "cobol");
+        assert!(!artifacts.entities.is_empty());
+        assert!(artifacts.entities.iter().any(|e| e.kind == "program"));
+        assert!(artifacts.edges.iter().any(|e| e.rel_type == "USES_COPYBOOK"));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

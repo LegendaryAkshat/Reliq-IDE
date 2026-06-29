@@ -1,0 +1,15 @@
+[package]
+name = "reliq-cache-db"
+description = "SQLite persistence for indexes, estate, vectors, and viewer cache"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+reliq-workspace = { workspace = true }
+rusqlite = { version = "0.32", features = ["bundled"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = "0.10"
+chrono = { workspace = true }

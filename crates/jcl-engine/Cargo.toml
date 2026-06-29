@@ -1,0 +1,16 @@
+[package]
+name = "reliq-jcl-engine"
+description = "JCL static analysis engine for RELIQ"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+reliq-workspace = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+regex = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]

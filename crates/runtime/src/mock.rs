@@ -1,0 +1,168 @@
+use std::collections::hash_map::DefaultHasher;
+use std::hash::{Hash, Hasher};
+use std::path::Path;
+
+use chrono::{Duration, Utc};
+use serde_json::{json, Value};
+
+const STATUSES: &[&str] = &["queued", "running", "output", "completed", "failed", "scheduled"];
+
+fn seeded_rng(name: &str) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    name.hash(&mut hasher);
+    hasher.finish()
+}
+
+fn pick_status(seed: u64) -> &'static str {
+    let idx = (seed % 100) as usize;
+    if idx < 72 {
+        "completed"
+    } else if idx < 78 {
+        "failed"
+    } else if idx < 84 {
+        "running"
+    } else if idx < 90 {
+        "queued"
+    } else if idx < 94 {
+        "output"
+    } else {
+        "scheduled"
+    }
+}
+
+fn fmt_duration(secs: u64) -> String {
+    if secs >= 3600 {
+        format!("{}h {}m", secs / 3600, (secs % 3600) / 60)
+    } else if secs >= 60 {
+        format!("{}m {}s", secs / 60, secs % 60)
+    } else {
+        format!("{secs}s")
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct MockRuntime;
+
+impl MockRuntime {
+    pub fn new() -> Self {
+        Self
+    }
+
+    pub fn enrich_job(&self, job_entity: &Value, index: usize) -> Value {
+        let default_name = format!("JOB{index:03}");
+        let name = job_entity
+            .get("name")
+            .and_then(|v| v.as_str())
+            .unwrap_or(&default_name);
+        let seed = seeded_rng(name);
+        let status = pick_status(seed);
+        let elapsed_sec = if matches!(status, "running" | "output" | "completed" | "failed") {
+            12 + (seed % 7200)
+        } else {
+            0
+        };
+        let rc = if status == "failed" {
+            [4u64, 8, 12, 16][(seed % 4) as usize]
+        } else {
+            0
+        };
+
+        let owners = ["PAYADM", "BATCH", "CICSUSR", "DEV01", "OPS"];
+        let classes = ["A", "B", "C", "H"];
+        let queues = ["BATCH", "NIGHT", "PAYROLL", "CICS"];
+        let envs = ["DEV", "TEST", "PROD"];
+
+        json!({
+            "id": name,
+            "name": name,
+            "job_id": name,
+            "kind": job_entity.get("kind").cloned().unwrap_or(json!("jcl_job")),
+            "owner": owners[(seed % 5) as usize],
+            "status": status,
+            "class": classes[(seed % 4) as usize],
+            "queue": queues[(seed % 4) as usize],
+            "priority": (seed % 15) + 1,
+            "elapsed_sec": elapsed_sec,
+            "elapsed": fmt_duration(elapsed_sec),
+            "return_code": rc,
+            "progress": if status == "running" { 20 + (seed % 75) } else if matches!(status, "completed" | "failed") { 100 } else { 0 },
+            "environment": envs[(seed % 3) as usize],
+            "submitted": (Utc::now() - Duration::seconds((elapsed_sec + 60 + seed % 3600) as i64)).to_rfc3339(),
+            "completed": if matches!(status, "completed" | "failed") { Some(Utc::now().to_rfc3339()) } else { None },
+            "spool_count": (seed % 12) + 1,
+            "source_files": job_entity.get("source_files").cloned().unwrap_or(json!([])),
+        })
+    }
+
+    pub fn pipeline_counts(&self, jobs: &[Value]) -> Value {
+        let mut counts = json!({
+            "queued": 0, "running": 0, "output": 0, "completed": 0, "archived": 0
+        });
+        for j in jobs {
+            let st = j.get("status").and_then(|v| v.as_str()).unwrap_or("completed");
+            let key = if st == "scheduled" { "queued" } else { st };
+            if let Some(obj) = counts.as_object_mut() {
+                if let Some(v) = obj.get_mut(key) {
+                    *v = json!(v.as_i64().unwrap_or(0) + 1);
+                } else {
+                    obj.insert("completed".to_string(), json!(obj["completed"].as_i64().unwrap_or(0) + 1));
+                }
+            }
+        }
+        if let Some(obj) = counts.as_object_mut() {
+            obj.insert("archived".to_string(), json!((jobs.len() * 12 + 100).max(0)));
+        }
+        counts
+    }
+
+    pub fn generate_spool(&self, job_name: &str, source_file: Option<&str>, root: Option<&Path>) -> Value {
+        let mut jcl_content = String::new();
+        if let (Some(sf), Some(r)) = (source_file, root) {
+            let p = r.join(sf);
+            if p.is_file() {
+                if let Ok(c) = std::fs::read_to_string(&p) {
+                    jcl_content = c;
+                }
+            }
+        }
+        if jcl_content.is_empty() {
+            jcl_content = format!("//{job_name} JOB ...\n//STEP1 EXEC PGM=IEFBR14\n");
+        }
+        let full_text = format!("{jcl_content}\n*** JOB COMPLETED SUCCESSFUL ***\nRETURN CODE = 0\n");
+        json!({
+            "job_id": job_name,
+            "sections": [{"name": "JES2 LOG", "text": full_text}],
+            "full_text": full_text
+        })
+    }
+
+    pub fn rerun_job(&self, job_id: &str) -> Value {
+        json!({
+            "job_id": job_id,
+            "new_job_id": format!("{job_id}R"),
+            "status": "queued",
+            "message": "Job resubmitted to mock runtime"
+        })
+    }
+
+    pub fn list_connections(&self) -> Vec<Value> {
+        vec![
+            json!({"id": "hopper-dev", "name": "Hopper DEV", "type": "mainframe", "status": "available"}),
+            json!({"id": "hopper-test", "name": "Hopper TEST", "type": "mainframe", "status": "available"}),
+        ]
+    }
+
+    pub fn connect(&self, connection_id: &str) -> Value {
+        json!({
+            "id": connection_id,
+            "status": "connected",
+            "message": "Mock connection established"
+        })
+    }
+}
+
+impl Default for MockRuntime {
+    fn default() -> Self {
+        Self::new()
+    }
+}

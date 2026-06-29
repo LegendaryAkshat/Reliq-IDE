@@ -3,16 +3,23 @@ resolver = "2"
 members = [
     "apps/desktop/src-tauri",
     "crates/ai",
+    "crates/api",
     "crates/auth",
+    "crates/cache-db",
+    "crates/cobol-engine",
     "crates/config",
     "crates/core",
     "crates/datasets",
+    "crates/estate-engine",
     "crates/graph",
+    "crates/jcl-engine",
     "crates/jobs",
     "crates/logging",
+    "crates/runtime",
     "crates/terminal",
     "crates/updater",
     "crates/utils",
+    "crates/viewer",
     "crates/workspace",
 ]
 
@@ -23,10 +30,12 @@ authors = ["RELIQ Engineering"]
 license = "Proprietary"
 repository = "https://github.com/reliq-engineering/reliq"
 
+
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
+regex = "1"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 tokio = { version = "1", features = ["full"] }
@@ -43,13 +52,21 @@ reliq-config = { path = "crates/config" }
 reliq-logging = { path = "crates/logging" }
 reliq-utils = { path = "crates/utils" }
 reliq-ai = { path = "crates/ai" }
+reliq-api = { path = "crates/api" }
 reliq-auth = { path = "crates/auth" }
 reliq-datasets = { path = "crates/datasets" }
 reliq-graph = { path = "crates/graph" }
+reliq-jcl-engine = { path = "crates/jcl-engine" }
 reliq-jobs = { path = "crates/jobs" }
+reliq-runtime = { path = "crates/runtime" }
 reliq-terminal = { path = "crates/terminal" }
 reliq-updater = { path = "crates/updater" }
+reliq-viewer = { path = "crates/viewer" }
 reliq-workspace = { path = "crates/workspace" }
+reliq-cobol-engine = { path = "crates/cobol-engine" }
+reliq-cache-db = { path = "crates/cache-db" }
+reliq-estate-engine = { path = "crates/estate-engine" }
+dotenvy = "0.15"
 
 [profile.release]
 lto = true

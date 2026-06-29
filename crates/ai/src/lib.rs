@@ -1,23 +1,13 @@
-//! AI orchestration module for RELIQ.
+//! Graph RAG chat orchestrator — mirrors `rag_engine/`.
 
-mod error;
-mod service;
+mod answer_sanitize;
+mod browse_context;
+mod config;
+mod graph_retriever;
+mod index_builder;
+mod neo4j;
+mod orchestrator;
+mod regex_search;
+mod vector_store;
 
-pub use error::AiError;
-pub use service::AiService;
-
-/// Creates a new AI service instance.
-pub fn create_service() -> AiService {
-    AiService::new()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn creates_ai_service() {
-        let service = create_service();
-        assert_eq!(service.status(), "ready");
-    }
-}
+pub use orchestrator::{chat, ChatResponse, ChatSource};

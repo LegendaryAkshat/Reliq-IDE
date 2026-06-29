@@ -9,7 +9,14 @@ license.workspace = true
 [dependencies]
 reliq-core = { workspace = true }
 reliq-config = { workspace = true }
+reliq-workspace = { workspace = true }
+reliq-cache-db = { workspace = true }
 serde = { workspace = true }
+serde_json = { workspace = true }
 thiserror = { workspace = true }
+reqwest = { workspace = true, features = ["blocking", "json"] }
+regex = { workspace = true }
+dotenvy = { workspace = true }
+base64 = "0.22"
 
 [dev-dependencies]

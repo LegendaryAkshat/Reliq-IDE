@@ -2,12 +2,26 @@
 
 mod error;
 mod service;
+mod store;
+mod queries;
+mod subgraph;
+mod entry_program;
+mod feedback;
+mod neo4j_export;
+
+pub use store::{entity_id, dependencies_of, dependents_of, entities_by_kind};
+pub use queries::EstateQueryEngine;
+pub use subgraph::build_subgraph;
+pub use entry_program::pick_entry_program;
+pub use feedback::{apply_feedback, list_feedback, new_feedback};
+pub use neo4j_export::export_estate_cypher_script;
 
 pub use error::WorkspaceError;
 pub use service::{WorkspaceService, FileEntry, IndexResult};
 
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use std::path::Path;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RegisterResponse {
@@ -74,9 +88,140 @@ pub struct SaveFileResponse {
     pub line_count: usize,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EstateEntity {
+    pub id: String,
+    pub kind: String,
+    pub name: String,
+    pub properties: HashMap<String, serde_json::Value>,
+    pub source_files: Vec<String>,
+    pub line_count: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DependencyEdge {
+    pub from_id: String,
+    pub to_id: String,
+    pub rel_type: String,
+    pub source_file: String,
+    pub line: Option<usize>,
+    pub properties: HashMap<String, serde_json::Value>,
+    pub user_asserted: bool,
+}
+
+impl DependencyEdge {
+    pub fn new(from_id: &str, to_id: &str, rel_type: &str, path: &Path) -> Self {
+        Self {
+            from_id: from_id.to_string(),
+            to_id: to_id.to_string(),
+            rel_type: rel_type.to_string(),
+            source_file: path.to_string_lossy().to_string(),
+            line: None,
+            properties: HashMap::new(),
+            user_asserted: false,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdapterArtifacts {
+    pub source_file: String,
+    pub extension: String,
+    pub engine: String,
+    pub line_count: usize,
+    pub byte_size: usize,
+    pub entities: Vec<EstateEntity>,
+    pub edges: Vec<DependencyEdge>,
+    pub is_entry_point: bool,
+    pub errors: Vec<String>,
+}
+
+impl AdapterArtifacts {
+    pub fn new(path: &Path, engine: &str, line_count: usize) -> Self {
+        let p = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+        Self {
+            source_file: p.to_string_lossy().to_string(),
+            extension: p
+                .extension()
+                .map(|e| e.to_string_lossy().to_lowercase())
+                .unwrap_or_default(),
+            engine: engine.to_string(),
+            line_count,
+            byte_size: p.metadata().map(|m| m.len() as usize).unwrap_or(0),
+            entities: Vec::new(),
+            edges: Vec::new(),
+            is_entry_point: false,
+            errors: Vec::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FileRecord {
+    pub path: String,
+    pub extension: String,
+    pub engine: String,
+    pub line_count: usize,
+    pub byte_size: usize,
+    pub is_entry_point: bool,
+    pub analyzed: bool,
+    pub errors: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UserFeedback {
+    pub id: String,
+    pub action: String,
+    pub payload: HashMap<String, serde_json::Value>,
+    pub created_at: String,
+    pub note: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EstateSnapshot {
+    pub root: String,
+    pub entities: HashMap<String, EstateEntity>,
+    pub edges: Vec<DependencyEdge>,
+    pub files: HashMap<String, FileRecord>,
+    pub feedback: Vec<UserFeedback>,
+    pub stats: HashMap<String, serde_json::Value>,
+    pub built_at: String,
+}
+
+impl EstateSnapshot {
+    pub fn empty(root: &Path) -> Self {
+        Self {
+            root: root.to_string_lossy().to_string(),
+            entities: HashMap::new(),
+            edges: Vec::new(),
+            files: HashMap::new(),
+            feedback: Vec::new(),
+            stats: HashMap::new(),
+            built_at: String::new(),
+        }
+    }
+}
+
 /// Creates a new workspace service instance.
 pub fn create_service() -> WorkspaceService {
     WorkspaceService::new()
+}
+
+/// Resolve repository root for legacy compatibility.
+pub fn resolve_repo_root() -> String {
+    let mut path = std::env::current_exe().unwrap_or_default();
+    for _ in 0..8 {
+        if path.join("api").join("server.py").exists() {
+            return path.to_string_lossy().into_owned();
+        }
+        if path.join("AI_Code_Analyzer").join("api").join("server.py").exists() {
+            return path.join("AI_Code_Analyzer").to_string_lossy().into_owned();
+        }
+        if !path.pop() {
+            break;
+        }
+    }
+    "..".to_string()
 }
 
 #[cfg(test)]
