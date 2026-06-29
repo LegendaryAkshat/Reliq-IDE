@@ -288,13 +288,27 @@ impl WorkspaceService {
         
         Err(WorkspaceError::OperationFailed(format!("Unknown project_id: {}. Register first.", project_id)))
     }
-
     pub fn register_project(&self, root_path: PathBuf, name: String) -> Result<RegisterResponse, WorkspaceError> {
+        if !root_path.exists() {
+            let _ = std::fs::create_dir_all(&root_path);
+            let cobol_dir = root_path.join("COBOL");
+            let jcl_dir = root_path.join("JCL");
+            let _ = std::fs::create_dir_all(&cobol_dir);
+            let _ = std::fs::create_dir_all(&jcl_dir);
+            
+            let hello_cbl = "       IDENTIFICATION DIVISION.\n       PROGRAM-ID. HELLO.\n       PROCEDURE DIVISION.\n           DISPLAY 'HELLO WORLD'.\n           STOP RUN.\n";
+            let customer_cbl = "       IDENTIFICATION DIVISION.\n       PROGRAM-ID. CUSTOMER.\n       DATA DIVISION.\n       WORKING-STORAGE SECTION.\n       01 WS-NAME PIC X(20) VALUE 'JOHN DOE'.\n       PROCEDURE DIVISION.\n           DISPLAY 'CUSTOMER: ' WS-NAME.\n           STOP RUN.\n";
+            let compile_jcl = "//COBCOMP JOB (ACCT),CLASS=A,MSGCLASS=X\n//COBOL   EXEC PGM=IGYCRCTL\n//SYSPRINT DD SYSOUT=*\n//SYSIN    DD *\n    DISPLAY 'COMPILING...'\n/*\n";
+            
+            let _ = std::fs::write(cobol_dir.join("HELLO.cbl"), hello_cbl);
+            let _ = std::fs::write(cobol_dir.join("CUSTOMER.cbl"), customer_cbl);
+            let _ = std::fs::write(jcl_dir.join("COMPILE.jcl"), compile_jcl);
+        }
+        
         let resolved_path = root_path.canonicalize().map_err(|e| WorkspaceError::OperationFailed(format!("Invalid path: {e}")))?;
         if !resolved_path.is_dir() {
             return Err(WorkspaceError::OperationFailed(format!("Not a directory: {:?}", resolved_path)));
         }
-        
         let pid = uuid::Uuid::new_v5(&uuid::Uuid::NAMESPACE_URL, resolved_path.to_string_lossy().as_bytes()).to_string();
         let project_name = if name.is_empty() {
             resolved_path.file_name().and_then(|n| n.to_str()).unwrap_or("").to_string()

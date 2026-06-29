@@ -3,12 +3,29 @@ import { ReliqLogo } from '@reliq/icons';
 import { Button } from '@reliq/ui';
 import { useNavigate } from '@tanstack/react-router';
 import { motion } from 'framer-motion';
+import { useWorkspaceStore } from '@/stores/workspace-store';
+import { api } from '@/api/client';
+import { invoke } from '@tauri-apps/api/core';
 
 export function SplashLoginPanel() {
   const navigate = useNavigate();
+  const setProject = useWorkspaceStore((s) => s.setProject);
+
+  // Mode: standard login vs direct connect
+  const [mode, setMode] = useState<'login' | 'direct'>('login');
+
+  // Login inputs
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+
+  // Mainframe inputs
+  const [host, setHost] = useState('mainframe.lpar.com');
+  const [port, setPort] = useState('23');
+  const [username, setUsername] = useState('IBMUSER');
+  const [mainframePassword, setMainframePassword] = useState('password123');
+
   const [error, setError] = useState<string | null>(null);
+  const [connecting, setConnecting] = useState(false);
 
   const handleSignIn = () => {
     setError(null);
@@ -22,6 +39,43 @@ export function SplashLoginPanel() {
       void navigate({ to: '/workspace' });
     } else {
       setError('Invalid credentials. Use: admin@reliq.ai / password123');
+    }
+  };
+
+  const handleMainframeConnect = async () => {
+    setError(null);
+    if (!host.trim() || !port.trim() || !username.trim() || !mainframePassword) {
+      setError('Please fill in all mainframe connection fields.');
+      return;
+    }
+    setConnecting(true);
+    try {
+      // 1. Establish stateful connection in Rust backend
+      await invoke('call_codebase_api', {
+        method: 'POST',
+        path: '/terminal/connect',
+        query: null,
+        body: {
+          host: host.trim(),
+          port: parseInt(port.trim(), 10),
+          user: username.trim(),
+          password: mainframePassword,
+        },
+      });
+
+      // 2. Automatically register a dummy mainframe directory
+      // (The Rust backend will auto-create this folder and populate it with default COBOL and JCL programs)
+      const reg = await api.registerProject('./mainframe_workspace', 'Direct Mainframe Connection');
+      
+      // 3. Set the workspace in store
+      setProject(reg.project_id, reg.root_path, 'Direct Mainframe Connection');
+
+      // 4. Navigate directly to IDE view
+      void navigate({ to: '/ide' });
+    } catch (err: any) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setConnecting(false);
     }
   };
 
@@ -48,12 +102,33 @@ export function SplashLoginPanel() {
         </h1>
         <div className="w-6 h-[1px] bg-[#c5a059]/30 my-2" />
 
-        <h2 className="text-[length:var(--font-size-md)] font-semibold tracking-[0.2em] text-[#d4af37] uppercase">
-          Sign In
-        </h2>
         <p className="mt-1 text-[length:var(--font-size-xs)] text-white/50">
-          Access your mainframe engineering workspace
+          Understand legacy. Build the future.
         </p>
+      </div>
+
+      {/* Tabs */}
+      <div className="flex border-b border-[#c5a059]/20 mb-6">
+        <button
+          onClick={() => { setMode('login'); setError(null); }}
+          className={`flex-1 pb-3 text-[length:var(--font-size-xs)] font-bold tracking-wider uppercase transition-colors outline-none ${
+            mode === 'login'
+              ? 'text-[#d4af37] border-b-2 border-[#d4af37]'
+              : 'text-zinc-500 hover:text-zinc-300'
+          }`}
+        >
+          Sign In
+        </button>
+        <button
+          onClick={() => { setMode('direct'); setError(null); }}
+          className={`flex-1 pb-3 text-[length:var(--font-size-xs)] font-bold tracking-wider uppercase transition-colors outline-none ${
+            mode === 'direct'
+              ? 'text-[#d4af37] border-b-2 border-[#d4af37]'
+              : 'text-zinc-500 hover:text-zinc-300'
+          }`}
+        >
+          Direct Connect
+        </button>
       </div>
 
       <div className="space-y-4">
@@ -63,42 +138,114 @@ export function SplashLoginPanel() {
           </div>
         )}
 
-        <div className="space-y-2">
-          <label htmlFor="splash-email" className="text-[length:var(--font-size-sm)] text-[#d4af37]/90">
-            Email
-          </label>
-          <input
-            id="splash-email"
-            type="email"
-            value={email}
-            onChange={(e) => { setEmail(e.target.value); setError(null); }}
-            placeholder="engineer@enterprise.com"
-            className="h-11 w-full rounded-[var(--radius-md)] border border-[#c5a059]/30 bg-black/60 px-3 text-[length:var(--font-size-sm)] text-white placeholder:text-white/40 outline-none focus:border-[#d4af37] focus:ring-2 focus:ring-[#d4af37]/20"
-          />
-        </div>
-        <div className="space-y-2">
-          <label htmlFor="splash-password" className="text-[length:var(--font-size-sm)] text-[#d4af37]/90">
-            Password
-          </label>
-          <input
-            id="splash-password"
-            type="password"
-            value={password}
-            onChange={(e) => { setPassword(e.target.value); setError(null); }}
-            placeholder="Enter your password"
-            className="h-11 w-full rounded-[var(--radius-md)] border border-[#c5a059]/30 bg-black/60 px-3 text-[length:var(--font-size-sm)] text-white placeholder:text-white/40 outline-none focus:border-[#d4af37] focus:ring-2 focus:ring-[#d4af37]/20"
-          />
-        </div>
-        <Button
-          className="w-full border border-[#c5a059]/50 bg-[#c5a059]/20 text-[#f5e6c0] hover:bg-[#c5a059]/35"
-          size="lg"
-          onClick={handleSignIn}
-        >
-          Sign In
-        </Button>
-        <p className="text-center text-[length:var(--font-size-xs)] text-[#d4af37]/70 font-medium">
-          Default login: admin@reliq.ai / password123
-        </p>
+        {mode === 'login' ? (
+          <>
+            <div className="space-y-2">
+              <label htmlFor="splash-email" className="text-[length:var(--font-size-sm)] text-[#d4af37]/90 font-medium">
+                Email
+              </label>
+              <input
+                id="splash-email"
+                type="email"
+                value={email}
+                onChange={(e) => { setEmail(e.target.value); setError(null); }}
+                placeholder="engineer@enterprise.com"
+                className="h-11 w-full rounded-[var(--radius-md)] border border-[#c5a059]/30 bg-black/60 px-3 text-[length:var(--font-size-sm)] text-white placeholder:text-white/40 outline-none focus:border-[#d4af37] focus:ring-2 focus:ring-[#d4af37]/20"
+              />
+            </div>
+            <div className="space-y-2">
+              <label htmlFor="splash-password" className="text-[length:var(--font-size-sm)] text-[#d4af37]/90 font-medium">
+                Password
+              </label>
+              <input
+                id="splash-password"
+                type="password"
+                value={password}
+                onChange={(e) => { setPassword(e.target.value); setError(null); }}
+                placeholder="Enter your password"
+                className="h-11 w-full rounded-[var(--radius-md)] border border-[#c5a059]/30 bg-black/60 px-3 text-[length:var(--font-size-sm)] text-white placeholder:text-white/40 outline-none focus:border-[#d4af37] focus:ring-2 focus:ring-[#d4af37]/20"
+              />
+            </div>
+            <Button
+              className="w-full border border-[#c5a059]/50 bg-[#c5a059]/20 text-[#f5e6c0] hover:bg-[#c5a059]/35"
+              size="lg"
+              onClick={handleSignIn}
+            >
+              Sign In
+            </Button>
+            <p className="text-center text-[length:var(--font-size-xs)] text-[#d4af37]/70 font-medium">
+              Default login: admin@reliq.ai / password123
+            </p>
+          </>
+        ) : (
+          <>
+            <div className="grid grid-cols-3 gap-3">
+              <div className="col-span-2 space-y-2">
+                <label htmlFor="mf-host" className="text-[length:var(--font-size-sm)] text-[#d4af37]/90 font-medium">
+                  Mainframe Host
+                </label>
+                <input
+                  id="mf-host"
+                  type="text"
+                  value={host}
+                  onChange={(e) => { setHost(e.target.value); setError(null); }}
+                  placeholder="mainframe.lpar.com"
+                  className="h-11 w-full rounded-[var(--radius-md)] border border-[#c5a059]/30 bg-black/60 px-3 text-[length:var(--font-size-sm)] text-white placeholder:text-white/40 outline-none focus:border-[#d4af37] focus:ring-2 focus:ring-[#d4af37]/20"
+                />
+              </div>
+              <div className="space-y-2">
+                <label htmlFor="mf-port" className="text-[length:var(--font-size-sm)] text-[#d4af37]/90 font-medium">
+                  Port
+                </label>
+                <input
+                  id="mf-port"
+                  type="text"
+                  value={port}
+                  onChange={(e) => { setPort(e.target.value); setError(null); }}
+                  placeholder="23"
+                  className="h-11 w-full rounded-[var(--radius-md)] border border-[#c5a059]/30 bg-black/60 px-3 text-[length:var(--font-size-sm)] text-white placeholder:text-white/40 outline-none focus:border-[#d4af37] focus:ring-2 focus:ring-[#d4af37]/20"
+                />
+              </div>
+            </div>
+            <div className="space-y-2">
+              <label htmlFor="mf-user" className="text-[length:var(--font-size-sm)] text-[#d4af37]/90 font-medium">
+                Username
+              </label>
+              <input
+                id="mf-user"
+                type="text"
+                value={username}
+                onChange={(e) => { setUsername(e.target.value); setError(null); }}
+                placeholder="IBMUSER"
+                className="h-11 w-full rounded-[var(--radius-md)] border border-[#c5a059]/30 bg-black/60 px-3 text-[length:var(--font-size-sm)] text-white placeholder:text-white/40 outline-none focus:border-[#d4af37] focus:ring-2 focus:ring-[#d4af37]/20"
+              />
+            </div>
+            <div className="space-y-2">
+              <label htmlFor="mf-pass" className="text-[length:var(--font-size-sm)] text-[#d4af37]/90 font-medium">
+                Password
+              </label>
+              <input
+                id="mf-pass"
+                type="password"
+                value={mainframePassword}
+                onChange={(e) => { setMainframePassword(e.target.value); setError(null); }}
+                placeholder="••••••••"
+                className="h-11 w-full rounded-[var(--radius-md)] border border-[#c5a059]/30 bg-black/60 px-3 text-[length:var(--font-size-sm)] text-white placeholder:text-white/40 outline-none focus:border-[#d4af37] focus:ring-2 focus:ring-[#d4af37]/20"
+              />
+            </div>
+            <Button
+              className="w-full border border-[#c5a059]/50 bg-[#c5a059]/20 text-[#f5e6c0] hover:bg-[#c5a059]/35 flex items-center justify-center gap-2"
+              size="lg"
+              onClick={handleMainframeConnect}
+              disabled={connecting}
+            >
+              {connecting ? 'Connecting...' : 'Connect to Mainframe'}
+            </Button>
+            <p className="text-center text-[9px] text-[#c5a059]/60 font-mono tracking-wider">
+              SECURE LPAR PROTOCOL · TN3270 DIRECT CONNECT
+            </p>
+          </>
+        )}
       </div>
     </motion.div>
   );

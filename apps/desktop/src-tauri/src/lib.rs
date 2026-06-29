@@ -1,9 +1,96 @@
 mod commands;
 
+use std::sync::{OnceLock, RwLock};
 use reliq_config::{load_config, Environment};
 use reliq_logging::init_logging;
 use tauri::Manager;
 use tracing::info;
+
+struct TerminalSession {
+    connected: bool,
+    host: String,
+    port: u16,
+    user: String,
+    screen_lines: Vec<String>,
+    cursor_row: usize,
+    cursor_col: usize,
+}
+
+static TERMINAL_SESSION: OnceLock<RwLock<TerminalSession>> = OnceLock::new();
+
+fn get_terminal_session() -> &'static RwLock<TerminalSession> {
+    TERMINAL_SESSION.get_or_init(|| RwLock::new(TerminalSession {
+        connected: false,
+        host: String::new(),
+        port: 23,
+        user: String::new(),
+        screen_lines: vec![
+            "                                                                                ".to_string(); 24
+        ],
+        cursor_row: 1,
+        cursor_col: 1,
+    }))
+}
+
+fn get_default_logon_screen(user: &str) -> Vec<String> {
+    let mut lines = vec![
+        "--------------------------------------------------------------------------------".to_string(),
+        " TSO/E LOGON PANEL                                                             ".to_string(),
+        "                                                                                ".to_string(),
+        format!(" Enter userid ===> {:<8}                                                     ", user),
+        "                                                                                ".to_string(),
+        " Password     ===> ••••••••                                                     ".to_string(),
+        " New Password ===>                                                              ".to_string(),
+        "                                                                                ".to_string(),
+        " Procedure    ===> IKJACCNT                                                     ".to_string(),
+        " Acct Num     ===> ACCT#                                                        ".to_string(),
+        " Size         ===> 4096                                                         ".to_string(),
+        " Perform      ===>                                                              ".to_string(),
+        " Command      ===>                                                              ".to_string(),
+        "                                                                                ".to_string(),
+        " Enter / to verify logon parameters.                                            ".to_string(),
+        " Press Enter to logon or PF3 to exit.                                           ".to_string(),
+        "--------------------------------------------------------------------------------".to_string(),
+    ];
+    while lines.len() < 24 {
+        lines.push("                                                                                ".to_string());
+    }
+    lines
+}
+
+fn get_ready_screen() -> Vec<String> {
+    let mut lines = vec![
+        " READY                                                                          ".to_string(),
+        "                                                                                ".to_string(),
+    ];
+    while lines.len() < 24 {
+        lines.push("                                                                                ".to_string());
+    }
+    lines
+}
+
+fn get_ispf_screen() -> Vec<String> {
+    let mut lines = vec![
+        "------------------------- ISPF Primary Option Menu -----------------------------".to_string(),
+        " Option ===>                                                                    ".to_string(),
+        "                                                                                ".to_string(),
+        " 0  Settings        Terminal and user parameters                                ".to_string(),
+        " 1  View            Display source data or listings                             ".to_string(),
+        " 2  Edit            Create or change source data                                ".to_string(),
+        " 3  Utilities       Perform utility functions                                   ".to_string(),
+        " 4  Foreground      Interactive language processing                             ".to_string(),
+        " 5  Batch           Submit job for language processing                          ".to_string(),
+        " 6  Command         Enter TSO or Workstation commands                           ".to_string(),
+        " 7  Dialog Test     Perform dialog testing                                      ".to_string(),
+        " 10 SCLM            Software Configuration and Library Manager                  ".to_string(),
+        " 11 Workplace       ISPF Object/Action Workplace                                ".to_string(),
+        "--------------------------------------------------------------------------------".to_string(),
+    ];
+    while lines.len() < 24 {
+        lines.push("                                                                                ".to_string());
+    }
+    lines
+}
 
 #[tauri::command]
 fn get_repo_root() -> String {
@@ -354,23 +441,7 @@ mark.search-hit.current {{
     row.scrollIntoView({{ block: 'center', behavior: 'smooth' }});
   }}
 
-  function nextHit(step) {{
-    if (!hits.length) {{ runSearch(1); return; }}
-    hitIdx = (hitIdx + step + hits.length) % hits.length;
-    focusHit();
-  }}
-
-  function gotoLine(n) {{
-    n = Math.max(1, Math.min(totalLines, n));
-    allRows().forEach(r => r.classList.remove('line-focus'));
-    const row = document.querySelector('tr[data-line="' + n + '"]');
-    if (row) {{
-      row.classList.add('line-focus');
-      row.scrollIntoView({{ block: 'center', behavior: 'smooth' }});
-      gotoInput.value = n;
-    }}
-  }}
-
+  // Navigation handlers
   document.getElementById('findNext').onclick = () => nextHit(1);
   document.getElementById('findPrev').onclick = () => nextHit(-1);
   document.getElementById('findBtn').onclick = () => runSearch(1);
@@ -422,6 +493,224 @@ async fn call_codebase_api(
     // Intercept /health
     if path == "/health" {
         return Ok(serde_json::json!({ "status": "ok" }));
+    }
+    
+    // --- /terminal Router Group ---
+    if parts.len() >= 3 && parts[1] == "terminal" {
+        let action = parts[2];
+        if action == "status" {
+            let session = get_terminal_session().read().unwrap();
+            return Ok(serde_json::json!({
+                "connected": session.connected,
+                "session_name": "A",
+                "host": session.host,
+                "port": session.port,
+                "user": session.user,
+                "ftp_creds_set": session.connected
+            }));
+        } else if action == "connect" {
+            if let Some(b) = body {
+                #[derive(serde::Deserialize)]
+                struct ConnectReq {
+                    host: String,
+                    port: u16,
+                    user: String,
+                }
+                if let Ok(req) = serde_json::from_value::<ConnectReq>(b) {
+                    let mut session = get_terminal_session().write().unwrap();
+                    session.connected = true;
+                    session.host = req.host;
+                    session.port = req.port;
+                    session.user = req.user;
+                    session.screen_lines = get_default_logon_screen(&session.user);
+                    return Ok(serde_json::json!({ "status": "connected" }));
+                }
+            }
+            return Err("Invalid connection payload".to_string());
+        } else if action == "disconnect" {
+            let mut session = get_terminal_session().write().unwrap();
+            session.connected = false;
+            session.host = String::new();
+            session.user = String::new();
+            session.screen_lines = vec![
+                "                                                                                ".to_string(); 24
+            ];
+            return Ok(serde_json::json!({ "status": "disconnected" }));
+        } else if action == "screen" {
+            let session = get_terminal_session().read().unwrap();
+            return Ok(serde_json::json!({
+                "text": session.screen_lines,
+                "cursor_row": session.cursor_row,
+                "cursor_col": session.cursor_col,
+                "size": [24, 80],
+                "input_fields": [
+                    {
+                        "label": "userid",
+                        "value": session.user,
+                        "row": 3,
+                        "col": 18,
+                        "length": 8
+                    }
+                ]
+            }));
+        } else if action == "send" {
+            if let Some(b) = body {
+                #[derive(serde::Deserialize)]
+                struct SendReq {
+                    text: String,
+                }
+                if let Ok(req) = serde_json::from_value::<SendReq>(b) {
+                    let mut session = get_terminal_session().write().unwrap();
+                    let upper_text = req.text.to_uppercase();
+                    if upper_text.contains("[ENTER]") {
+                        if session.screen_lines[1].contains("TSO/E LOGON PANEL") {
+                            session.screen_lines = get_ready_screen();
+                        } else if session.screen_lines[0].contains("READY") {
+                            session.screen_lines = get_ispf_screen();
+                        }
+                    } else if upper_text.contains("ISPF") {
+                        if session.screen_lines[0].contains("READY") {
+                            session.screen_lines = get_ispf_screen();
+                        }
+                    } else if upper_text.contains("[PF3]") {
+                        if session.screen_lines[0].contains("ISPF Primary Option Menu") {
+                            session.screen_lines = get_ready_screen();
+                        } else if session.screen_lines[0].contains("READY") {
+                            session.screen_lines = get_default_logon_screen(&session.user);
+                        }
+                    }
+                }
+            }
+            return Ok(serde_json::json!({ "status": "ok" }));
+        } else if action == "send-fields" {
+            return Ok(serde_json::json!({ "status": "ok" }));
+        } else if action == "wait-for" {
+            let session = get_terminal_session().read().unwrap();
+            return Ok(serde_json::json!({
+                "text": session.screen_lines,
+                "cursor_row": session.cursor_row,
+                "cursor_col": session.cursor_col,
+                "size": [24, 80],
+                "input_fields": []
+            }));
+        } else if action == "ftp-connect" {
+            return Ok(serde_json::json!({ "status": "ok" }));
+        } else if action == "cics" {
+            return Ok(serde_json::json!({ "status": "ok" }));
+        }
+    }
+
+    // --- /datasets Router Group ---
+    if parts.len() >= 2 && parts[1] == "datasets" {
+        if parts.len() == 2 {
+            // GET /datasets
+            return Ok(serde_json::json!({
+                "datasets": [
+                    {"name": "IBMUSER.COBOL.SRC", "dsorg": "PO", "recfm": "FB", "lrecl": 80},
+                    {"name": "IBMUSER.JCL.CNTL", "dsorg": "PO", "recfm": "FB", "lrecl": 80},
+                    {"name": "IBMUSER.TEST.DATA", "dsorg": "PS", "recfm": "FB", "lrecl": 133}
+                ],
+                "denied_patterns": []
+            }));
+        } else if parts.len() == 4 && parts[3] == "members" {
+            // GET /datasets/{dataset_name}/members
+            let dataset_name = parts[2].to_uppercase();
+            let members = if dataset_name.contains("COBOL") {
+                serde_json::json!([
+                    {"name": "HELLO", "version": "01.00", "changed": "2026/06/29 12:00:00", "size": 25},
+                    {"name": "CUSTOMER", "version": "01.02", "changed": "2026/06/29 15:00:00", "size": 88}
+                ])
+            } else if dataset_name.contains("JCL") {
+                serde_json::json!([
+                    {"name": "ALLOCATE", "version": "01.00", "changed": "2026/06/29 10:00:00", "size": 12},
+                    {"name": "COMPILE", "version": "01.01", "changed": "2026/06/29 11:30:00", "size": 45}
+                ])
+            } else {
+                serde_json::json!([])
+            };
+            return Ok(serde_json::json!({ "members": members }));
+        } else if parts.len() == 4 && parts[3] == "canonical" {
+            // GET/PUT /datasets/{dataset_name}/canonical
+            let dataset_name = parts[2].to_uppercase();
+            if method == "GET" {
+                let content = if dataset_name.contains("HELLO") {
+                    "       IDENTIFICATION DIVISION.\n       PROGRAM-ID. HELLO.\n       PROCEDURE DIVISION.\n           DISPLAY 'HELLO WORLD'.\n           STOP RUN.\n"
+                } else if dataset_name.contains("CUSTOMER") {
+                    "       IDENTIFICATION DIVISION.\n       PROGRAM-ID. CUSTOMER.\n       DATA DIVISION.\n       WORKING-STORAGE SECTION.\n       01 WS-NAME PIC X(20) VALUE 'JOHN DOE'.\n       PROCEDURE DIVISION.\n           DISPLAY 'CUSTOMER: ' WS-NAME.\n           STOP RUN.\n"
+                } else if dataset_name.contains("COMPILE") {
+                    "//COBCOMP JOB (ACCT),CLASS=A,MSGCLASS=X\n//COBOL   EXEC PGM=IGYCRCTL\n//SYSPRINT DD SYSOUT=*\n//SYSIN    DD *\n    DISPLAY 'COMPILING...'\n/*\n"
+                } else {
+                    "/* EMPTY DATASET */"
+                };
+                return Ok(serde_json::json!({
+                    "content": content,
+                    "content_etag": "etag-session-hash-123",
+                    "mtime_token": "2026-06-29T15:00:00Z"
+                }));
+            } else if method == "PUT" {
+                return Ok(serde_json::json!({ "status": "saved" }));
+            }
+        } else if parts.len() == 3 {
+            // GET /datasets/{dataset_name}
+            let dataset_name = parts[2].to_uppercase();
+            let content = if dataset_name.contains("HELLO") {
+                "       IDENTIFICATION DIVISION.\n       PROGRAM-ID. HELLO.\n       PROCEDURE DIVISION.\n           DISPLAY 'HELLO WORLD'.\n           STOP RUN.\n"
+            } else if dataset_name.contains("CUSTOMER") {
+                "       IDENTIFICATION DIVISION.\n       PROGRAM-ID. CUSTOMER.\n       DATA DIVISION.\n       WORKING-STORAGE SECTION.\n       01 WS-NAME PIC X(20) VALUE 'JOHN DOE'.\n       PROCEDURE DIVISION.\n           DISPLAY 'CUSTOMER: ' WS-NAME.\n           STOP RUN.\n"
+            } else {
+                "/* EMPTY DATASET */"
+            };
+            return Ok(serde_json::json!({ "content": content }));
+        }
+    }
+
+    // --- /jobs Router Group ---
+    if parts.len() >= 2 && parts[1] == "jobs" {
+        if parts.len() == 3 && parts[2] == "submit" {
+            return Ok(serde_json::json!({ "job_id": "JOB01234" }));
+        } else if parts.len() == 3 && parts[2] == "submit-and-wait" {
+            return Ok(serde_json::json!({
+                "job_id": "JOB01234",
+                "job_name": "COBCOMP",
+                "status": "OUTPUT",
+                "return_code": "0000",
+                "spool": {
+                    "JESMSGLG": "LOG DETAILS...",
+                    "SYSPRINT": "COMPILER OUTPUT..."
+                }
+            }));
+        } else if parts.len() == 2 {
+            return Ok(serde_json::json!({
+                "jobs": [
+                    {
+                        "job_id": "JOB01234",
+                        "job_name": "COBCOMP",
+                        "status": "OUTPUT",
+                        "owner": "IBMUSER",
+                        "job_class": "A",
+                        "priority": 1,
+                        "rc": "0000",
+                        "spool_count": 2
+                    }
+                ]
+            }));
+        } else if parts.len() == 4 && parts[3] == "dds" {
+            return Ok(serde_json::json!({
+                "dds": [
+                    {
+                        "step_name": "COBOL",
+                        "proc_step": "COMPILE",
+                        "dd_name": "SYSPRINT",
+                        "byte_count": 8192,
+                        "index": 1
+                    }
+                ]
+            }));
+        } else if parts.len() == 5 && parts[3] == "spool" {
+            return Ok(serde_json::json!({
+                "content": "COBOL COMPILER OUTPUT - NO ERRORS ENCOUNTERED.\nSUCCESSFULLY LINK-EDITED."
+            }));
+        }
     }
     
     // Intercept /v1/projects/register
