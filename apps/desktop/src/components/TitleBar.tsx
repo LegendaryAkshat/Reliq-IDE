@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type MouseEvent } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Minus, Square, X } from "lucide-react";
 import { ReliqLogo } from "@reliq/icons";
@@ -6,6 +6,21 @@ import { ReliqLogo } from "@reliq/icons";
 export function TitleBar() {
   const [isMaximized, setIsMaximized] = useState(false);
   const appWindow = getCurrentWindow();
+
+  const handleDragMouseDown = useCallback(
+    (event: MouseEvent<HTMLDivElement>) => {
+      if (event.button !== 0) return;
+      if ((event.target as HTMLElement).closest("button")) return;
+
+      if (event.detail === 2) {
+        appWindow.toggleMaximize().catch((err) => console.error(err));
+        return;
+      }
+
+      appWindow.startDragging().catch((err) => console.error("Failed to start dragging:", err));
+    },
+    [appWindow],
+  );
 
   useEffect(() => {
     const checkMaximized = async () => {
@@ -47,29 +62,27 @@ export function TitleBar() {
 
   return (
     <div
-      className="relative flex h-9 w-full select-none items-center justify-between border-b border-white/[0.06] bg-surface-panel px-3 text-cx-muted glass-panel z-50 shrink-0 animate-fade-in"
+      data-tauri-drag-region
+      onMouseDown={handleDragMouseDown}
+      className="relative flex h-9 w-full cursor-default select-none items-center justify-between border-b border-white/[0.06] bg-surface-panel px-3 text-cx-muted glass-panel z-50 shrink-0 animate-fade-in"
       style={{ userSelect: "none" }}
     >
-      {/* Draggable background area */}
-      <div 
-        data-tauri-drag-region 
-        className="absolute inset-0 z-0 cursor-default" 
-      />
-
       {/* Left: App Icon & Name */}
-      <div className="relative z-10 flex items-center gap-2 pointer-events-none">
+      <div className="flex items-center gap-2 pointer-events-none">
         <ReliqLogo size={14} />
         <span className="text-[11px] font-semibold tracking-widest text-[#f5e6c0] opacity-80 pl-1">RELIQ</span>
       </div>
 
       {/* Center: System Title */}
-      <div className="relative z-10 text-[11px] font-normal text-white/40 pointer-events-none tracking-wide hidden sm:block">
+      <div className="text-[11px] font-normal text-white/40 pointer-events-none tracking-wide hidden sm:block">
         Engineering the Future of Legacy Systems
       </div>
 
       {/* Right: Window Controls */}
-      <div className="relative z-10 flex items-center">
+      <div className="flex items-center">
         <button
+          type="button"
+          onMouseDown={(event) => event.stopPropagation()}
           onClick={handleMinimize}
           className="flex h-9 w-11 items-center justify-center text-white/50 transition-colors hover:bg-white/[0.06] hover:text-white"
           title="Minimize"
@@ -77,6 +90,8 @@ export function TitleBar() {
           <Minus size={13} />
         </button>
         <button
+          type="button"
+          onMouseDown={(event) => event.stopPropagation()}
           onClick={handleMaximize}
           className="flex h-9 w-11 items-center justify-center text-white/50 transition-colors hover:bg-white/[0.06] hover:text-white"
           title={isMaximized ? "Restore Down" : "Maximize"}
@@ -84,6 +99,8 @@ export function TitleBar() {
           <Square size={10} className={isMaximized ? "scale-90 border border-current" : ""} />
         </button>
         <button
+          type="button"
+          onMouseDown={(event) => event.stopPropagation()}
           onClick={handleClose}
           className="flex h-9 w-11 items-center justify-center text-white/50 transition-colors hover:bg-red-600 hover:text-white"
           title="Close"
