@@ -101,8 +101,8 @@ const GraphCanvasViewInner = forwardRef<GraphCanvasHandle, GraphCanvasViewProps>
         emptyMessage={emptyMessage}
         compact={compact}
       />
-      <GraphMinimap />
-      <GraphLegend />
+      {!compact && <GraphMinimap />}
+      {!compact && <GraphLegend />}
       {!compact && (
         <NodeInspector
           entity={inspectorDismissed ? null : selectedEntity ?? null}

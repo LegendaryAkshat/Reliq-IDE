@@ -86,7 +86,7 @@ export function CompileWizardWorkspace() {
 
                 "flex h-10 w-10 items-center justify-center rounded-full text-xs font-bold transition-all",
 
-                i < step || done ? "bg-primary text-primary-on" : i === step ? "bg-interactive-muted text-interactive ring-2 ring-interactive/50" : "bg-white/5 text-cx-muted border border-white/10",
+                i < step || done ? "bg-primary text-primary-on" : i === step ? "bg-interactive-muted text-interactive ring-2 ring-interactive/50" : "bg-overlay-subtle text-cx-muted border border-overlay-strong",
 
               )}>
 
@@ -100,7 +100,7 @@ export function CompileWizardWorkspace() {
 
             {i < STEPS.length - 1 && (
 
-              <div className={cn("mx-3 h-0.5 w-12 md:w-20", i < step ? "bg-white/20" : "bg-white/10")} />
+              <div className={cn("mx-3 h-0.5 w-12 md:w-20", i < step ? "bg-overlay-muted" : "bg-overlay-muted")} />
 
             )}
 

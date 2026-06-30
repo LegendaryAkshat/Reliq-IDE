@@ -100,9 +100,9 @@ export function DiagnosticsWorkspace() {
 
       </div>
 
-      <div className="rounded-xl border border-white/5 bg-surface-card shadow-elevation-2 overflow-hidden">
+      <div className="rounded-xl border border-overlay bg-surface-card shadow-elevation-2 overflow-hidden">
 
-        <div className="border-b border-white/[0.06] px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-cx-muted">API Log</div>
+        <div className="border-b border-overlay px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-cx-muted">API Log</div>
 
         <div className="font-mono text-xs">
 
@@ -114,9 +114,9 @@ export function DiagnosticsWorkspace() {
 
               className={cn(
 
-                "flex items-center justify-between px-4 py-2.5 transition-colors hover:bg-white/[0.03]",
+                "flex items-center justify-between px-4 py-2.5 transition-colors hover:bg-overlay-subtle",
 
-                i % 2 === 0 && "bg-white/[0.01]",
+                i % 2 === 0 && "bg-overlay-subtle",
 
               )}
 

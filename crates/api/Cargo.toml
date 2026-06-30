@@ -9,6 +9,8 @@ license.workspace = true
 [dependencies]
 serde = { workspace = true }
 serde_json = { workspace = true }
+chrono = { workspace = true }
+regex = { workspace = true }
 reliq-workspace = { workspace = true }
 reliq-viewer = { workspace = true }
 reliq-graph = { workspace = true }

@@ -4,7 +4,7 @@ use chrono::Utc;
 use serde_json::Value;
 use uuid::Uuid;
 
-use crate::{UserFeedback, EstateSnapshot};
+use crate::{DependencyEdge, EstateEntity, EstateSnapshot, UserFeedback};
 
 pub fn list_feedback(store: &EstateSnapshot) -> Vec<&UserFeedback> {
     store.feedback.iter().collect()
@@ -24,49 +24,141 @@ pub fn new_feedback(
     }
 }
 
-/// Apply user feedback to the estate store (simplified mirror of `estate_engine.feedback`).
+fn upsert_entity(store: &mut EstateSnapshot, ent: EstateEntity) {
+    store.entities.insert(ent.id.clone(), ent);
+}
+
+fn add_edge(store: &mut EstateSnapshot, edge: DependencyEdge) {
+    store.edges.push(edge);
+}
+
+/// Apply user feedback to the estate store (mirrors `estate_engine.feedback.apply_feedback`).
 pub fn apply_feedback(store: &mut EstateSnapshot, fb: &UserFeedback) -> HashMap<String, Value> {
-    let mut result = HashMap::new();
-    match fb.action.as_str() {
-        "assert_edge" => {
-            if let (Some(from), Some(to), Some(rel)) = (
-                fb.payload.get("from_id").and_then(|v| v.as_str()),
-                fb.payload.get("to_id").and_then(|v| v.as_str()),
-                fb.payload.get("rel_type").and_then(|v| v.as_str()),
-            ) {
-                store.edges.push(crate::DependencyEdge {
-                    from_id: from.to_string(),
-                    to_id: to.to_string(),
-                    rel_type: rel.to_string(),
-                    source_file: fb
-                        .payload
-                        .get("source_file")
-                        .and_then(|v| v.as_str())
-                        .unwrap_or("")
-                        .to_string(),
-                    line: fb.payload.get("line").and_then(|v| v.as_u64()).map(|n| n as usize),
-                    properties: HashMap::new(),
-                    user_asserted: true,
-                });
-                result.insert("status".to_string(), Value::String("edge_added".to_string()));
-            }
+    store.feedback.push(fb.clone());
+    let action = fb.action.as_str();
+    let payload = &fb.payload;
+
+    match action {
+        "add_entity" => {
+            let id = payload.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let kind = payload.get("kind").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let name = payload.get("name").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let mut properties: HashMap<String, Value> = payload
+                .get("properties")
+                .and_then(|v| v.as_object())
+                .map(|m| m.iter().map(|(k, v)| (k.clone(), v.clone())).collect())
+                .unwrap_or_default();
+            properties.insert("user_asserted".into(), Value::Bool(true));
+            let source_files: Vec<String> = payload
+                .get("source_files")
+                .and_then(|v| v.as_array())
+                .map(|arr| {
+                    arr.iter()
+                        .filter_map(|v| v.as_str().map(String::from))
+                        .collect()
+                })
+                .unwrap_or_default();
+            let ent = EstateEntity {
+                id: id.clone(),
+                kind,
+                name,
+                properties,
+                source_files,
+                line_count: 0,
+            };
+            upsert_entity(store, ent);
+            HashMap::from([
+                ("ok".into(), Value::Bool(true)),
+                ("entity_id".into(), Value::String(id)),
+            ])
+        }
+        "remove_entity" => {
+            let eid = payload.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            store.entities.remove(&eid);
+            store.edges.retain(|e| e.from_id != eid && e.to_id != eid);
+            HashMap::from([
+                ("ok".into(), Value::Bool(true)),
+                ("removed".into(), Value::String(eid)),
+            ])
+        }
+        "add_edge" | "assert_edge" => {
+            let from_id = payload.get("from_id").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let to_id = payload.get("to_id").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let rel_type = payload.get("rel_type").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let source_file = payload
+                .get("source_file")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            let line = payload.get("line").and_then(|v| v.as_u64()).map(|n| n as usize);
+            let edge_props: HashMap<String, Value> = payload
+                .get("properties")
+                .and_then(|v| v.as_object())
+                .map(|m| m.iter().map(|(k, v)| (k.clone(), v.clone())).collect())
+                .unwrap_or_default();
+            let edge = DependencyEdge {
+                from_id: from_id.clone(),
+                to_id: to_id.clone(),
+                rel_type: rel_type.clone(),
+                source_file,
+                line,
+                properties: edge_props,
+                user_asserted: true,
+            };
+            add_edge(store, edge);
+            HashMap::from([
+                ("ok".into(), Value::Bool(true)),
+                ("edge".into(), json_edge(&from_id, &to_id, &rel_type)),
+            ])
         }
         "remove_edge" => {
-            if let (Some(from), Some(to)) = (
-                fb.payload.get("from_id").and_then(|v| v.as_str()),
-                fb.payload.get("to_id").and_then(|v| v.as_str()),
-            ) {
-                store.edges.retain(|e| !(e.from_id == from && e.to_id == to));
-                result.insert("status".to_string(), Value::String("edge_removed".to_string()));
-            }
+            let from_id = payload.get("from_id").and_then(|v| v.as_str()).unwrap_or("");
+            let to_id = payload.get("to_id").and_then(|v| v.as_str()).unwrap_or("");
+            let rel_type = payload.get("rel_type").and_then(|v| v.as_str());
+            let before = store.edges.len();
+            store.edges.retain(|e| {
+                if e.from_id != from_id || e.to_id != to_id {
+                    return true;
+                }
+                if let Some(rt) = rel_type {
+                    e.rel_type != rt
+                } else {
+                    false
+                }
+            });
+            HashMap::from([
+                ("ok".into(), Value::Bool(true)),
+                ("removed".into(), Value::Number((before - store.edges.len()).into())),
+            ])
         }
-        _ => {
-            result.insert(
-                "status".to_string(),
-                Value::String("recorded".to_string()),
-            );
+        "set_property" => {
+            let eid = payload.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let key = payload.get("key").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let value = payload.get("value").cloned().unwrap_or(Value::Null);
+            let Some(ent) = store.entities.get_mut(&eid) else {
+                return HashMap::from([
+                    ("ok".into(), Value::Bool(false)),
+                    ("error".into(), Value::String(format!("Entity not found: {eid}"))),
+                ]);
+            };
+            ent.properties.insert(key, value);
+            ent.properties.insert("user_modified".into(), Value::Bool(true));
+            HashMap::from([
+                ("ok".into(), Value::Bool(true)),
+                ("entity_id".into(), Value::String(eid)),
+            ])
         }
+        _ => HashMap::from([
+            ("ok".into(), Value::Bool(false)),
+            ("error".into(), Value::String(format!("Unknown action: {action}"))),
+        ]),
     }
-    store.feedback.push(fb.clone());
-    result
+}
+
+fn json_edge(from_id: &str, to_id: &str, rel_type: &str) -> Value {
+    serde_json::json!({
+        "from_id": from_id,
+        "to_id": to_id,
+        "rel_type": rel_type,
+    })
 }

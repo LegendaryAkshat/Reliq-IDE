@@ -5,11 +5,11 @@ type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "approval" |
 
 const variants: Record<ButtonVariant, string> = {
   primary:
-    "bg-primary text-primary-on font-semibold hover:bg-primary-hover shadow-sm active:brightness-95 disabled:bg-white/10 disabled:text-cx-muted",
+    "bg-primary text-primary-on font-semibold hover:bg-primary-hover shadow-sm active:brightness-95 disabled:bg-overlay-muted disabled:text-cx-muted",
   secondary:
-    "border border-white/10 bg-white/5 text-cx-text font-medium hover:bg-white/10 hover:border-white/15 active:bg-white/[0.07]",
+    "border border-overlay-strong bg-overlay-subtle text-cx-text font-medium hover:bg-overlay-muted hover:border-overlay-strong active:bg-overlay-hover",
   ghost:
-    "text-cx-muted hover:text-cx-text hover:bg-white/5 active:bg-white/[0.07]",
+    "text-cx-muted hover:text-cx-text hover:bg-overlay-subtle active:bg-overlay-hover",
   danger:
     "bg-cx-danger/15 text-cx-danger border border-cx-danger/30 font-medium hover:bg-cx-danger/25",
   approval:

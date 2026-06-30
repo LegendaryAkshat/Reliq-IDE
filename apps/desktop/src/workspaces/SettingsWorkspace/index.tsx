@@ -1,18 +1,13 @@
 import { useState } from "react";
+import { Check } from "lucide-react";
 
 import { ShellPanels } from "@/design-system/ShellPanels";
-
 import { PageHeader } from "@/design-system/PageHeader";
-
 import { cn } from "@/lib/utils";
-
+import { THEME_OPTIONS, type AppTheme } from "@/lib/theme";
 import { useSettingsStore } from "@/stores/settingsStore";
 
-
-
 const TABS = ["General", "Appearance", "Editor", "Terminal", "AI", "Connections"] as const;
-
-
 
 export function SettingsWorkspace() {
   const [tab, setTab] = useState<(typeof TABS)[number]>("General");
@@ -30,10 +25,10 @@ export function SettingsWorkspace() {
           onClick={() => setTab(t)}
           className={cn(
             "relative block w-full rounded-lg px-3 py-2.5 text-left text-xs font-medium transition-colors",
-            tab === t ? "bg-white/[0.06] text-cx-text" : "text-cx-muted hover:bg-white/[0.04] hover:text-cx-text",
+            tab === t ? "bg-overlay-muted text-cx-text" : "text-cx-muted hover:bg-overlay-hover hover:text-cx-text",
           )}
         >
-          {tab === t && <span className="absolute left-0 top-1/2 h-4 w-[2px] -translate-y-1/2 rounded-r bg-white/50" />}
+          {tab === t && <span className="absolute left-0 top-1/2 h-4 w-[2px] -translate-y-1/2 rounded-r bg-overlay-accent" />}
           {t}
         </button>
       ))}
@@ -47,29 +42,82 @@ export function SettingsWorkspace() {
         <div className="space-y-5 text-sm">
           <label className="block">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-cx-muted">Product</span>
-            <div className="mt-2 rounded-lg border border-white/[0.06] bg-white/[0.02] px-3 py-2">Legacy Studio</div>
+            <div className="mt-2 rounded-lg border border-overlay bg-overlay-subtle px-3 py-2">Legacy Studio</div>
           </label>
           <label className="flex items-center gap-3 cursor-pointer">
             <input
               type="checkbox"
               checked={autoBuildEstate}
               onChange={(e) => setAutoBuildEstate(e.target.checked)}
-              className="h-4 w-4 rounded border-white/20 bg-white/5 accent-interactive"
+              className="h-4 w-4 rounded border-overlay-strong bg-overlay-subtle accent-interactive"
             />
             <span className="text-cx-text">Auto-build estate on open</span>
           </label>
         </div>
       )}
       {tab === "Appearance" && (
-        <div className="space-y-4 text-sm">
-          <label className="text-[11px] font-semibold uppercase tracking-wider text-cx-muted">Theme</label>
-          <select
-            className="select-premium"
-            value={theme}
-            onChange={(e) => setTheme(e.target.value as "graphite-dark")}
-          >
-            <option value="graphite-dark">Graphite Dark (default)</option>
-          </select>
+        <div className="space-y-5 text-sm">
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-cx-muted">Theme</p>
+            <p className="mt-1 text-xs text-cx-muted">Choose a color theme for the entire IDE.</p>
+          </div>
+          <div className="grid gap-3" role="radiogroup" aria-label="Color theme">
+            {THEME_OPTIONS.map((option) => {
+              const selected = theme === option.id;
+              return (
+                <button
+                  key={option.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  onClick={() => setTheme(option.id)}
+                  className={cn(
+                    "group flex w-full items-start gap-4 rounded-xl border p-4 text-left transition-all",
+                    selected
+                      ? "border-interactive bg-interactive-muted shadow-elevation-1 ring-1 ring-interactive/30"
+                      : "border-overlay bg-surface-card hover:border-overlay-strong hover:bg-overlay-subtle",
+                  )}
+                >
+                  <div className="flex shrink-0 overflow-hidden rounded-lg border border-overlay shadow-sm">
+                    {option.swatches.map((color, i) => (
+                      <span
+                        key={i}
+                        className="h-10 w-5 first:rounded-l-lg last:rounded-r-lg"
+                        style={{ backgroundColor: color }}
+                      />
+                    ))}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <span className="font-medium text-cx-text">{option.label}</span>
+                      {option.id === "graphite-dark" && (
+                        <span className="rounded border border-overlay bg-overlay-subtle px-1.5 py-0.5 text-[10px] text-cx-muted">
+                          default
+                        </span>
+                      )}
+                      {selected && <Check className="h-4 w-4 shrink-0 text-interactive" aria-hidden />}
+                    </div>
+                    <p className="mt-1 text-xs leading-relaxed text-cx-muted">{option.description}</p>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+          <label className="block">
+            <span className="sr-only">Theme</span>
+            <select
+              className="select-premium mt-1"
+              value={theme}
+              onChange={(e) => setTheme(e.target.value as AppTheme)}
+            >
+              {THEME_OPTIONS.map((option) => (
+                <option key={option.id} value={option.id}>
+                  {option.label}
+                  {option.id === "graphite-dark" ? " (default)" : ""}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
       )}
       {tab === "AI" && (

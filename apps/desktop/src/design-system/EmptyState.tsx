@@ -16,7 +16,7 @@ interface EmptyStateProps {
 export function EmptyState({ title, description, icon, actions, aiSuggestions, onSuggestionClick, className }: EmptyStateProps) {
   return (
     <div className={cn("flex flex-col items-center justify-center px-6 py-12 text-center animate-fade-in", className)}>
-      <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl border border-white/5 bg-surface-card shadow-elevation-2">
+      <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl border border-overlay bg-surface-card shadow-elevation-2">
         {icon ?? <Sparkles size={28} className="text-interactive/40" />}
       </div>
       <h3 className="text-lg font-semibold tracking-tight text-cx-text">{title}</h3>

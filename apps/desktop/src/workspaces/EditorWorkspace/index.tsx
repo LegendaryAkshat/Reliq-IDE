@@ -6,7 +6,7 @@ import { useState } from "react";
 
 import { Panel, PanelGroup, PanelResizeHandle } from "react-resizable-panels";
 
-import { api } from "@/api/client";
+import { api, type CobolFlowGraph, type JclFlowGraph } from "@/api/client";
 
 import { ShellPanels } from "@/design-system/ShellPanels";
 
@@ -15,6 +15,7 @@ import { EmptyState } from "@/design-system/EmptyState";
 import { cn } from "@/lib/utils";
 
 import { useWorkspaceStore } from "@/stores/workspaceStore";
+import { useSettingsStore } from "@/stores/settingsStore";
 
 import { openEntityInEditor } from "@/lib/workspaceActions";
 
@@ -22,11 +23,17 @@ import { showToast } from "@/lib/toast";
 
 import { FlowViewerFrame } from "@/components/FlowViewerFrame";
 
+import { CobolFlowView } from "@/design-system/cobol-flow";
+import { useFlowGraphNavigation } from "@/design-system/graph/shared";
+import { JclFlowView } from "@/design-system/jcl-flow";
+
 import { MonacoPane } from "@/components/MonacoPane";
 
 import { BottomPanelTabs } from "@/shell/BottomPanel";
 
 import { Button } from "@/design-system/Button";
+
+import { ReferenceList, mapFileReferenceRow } from "@/design-system/ReferenceList";
 
 
 
@@ -38,6 +45,36 @@ function fileIcon(ext: string) {
 
   return FileCode;
 
+}
+
+
+
+function JclAnalysisPanel({
+  graph,
+  summaryHtml,
+  jobName,
+  onNavigateToLine,
+}: {
+  graph: JclFlowGraph;
+  summaryHtml?: string | null;
+  jobName?: string;
+  onNavigateToLine: (line: number) => void;
+}) {
+  const { openRelatedFile, openRelatedPath } = useFlowGraphNavigation({
+    extMap: graph.extMap,
+    onNavigateToLine,
+  });
+
+  return (
+    <JclFlowView
+      graph={graph}
+      summaryHtml={summaryHtml}
+      jobName={jobName}
+      onNavigateToLine={onNavigateToLine}
+      onOpenRelatedFile={openRelatedFile}
+      onOpenRelatedPath={openRelatedPath}
+    />
+  );
 }
 
 
@@ -55,6 +92,7 @@ export function EditorWorkspace() {
   const setActiveTab = useWorkspaceStore((s) => s.setActiveTab);
 
   const mode = useWorkspaceStore((s) => s.editorMode);
+  const theme = useSettingsStore((s) => s.theme);
 
   const setEditorMode = useWorkspaceStore((s) => s.setEditorMode);
 
@@ -99,9 +137,9 @@ export function EditorWorkspace() {
 
   const { data: viewerData, isLoading: viewerLoading } = useQuery({
 
-    queryKey: ["viewer", projectId, activePath],
+    queryKey: ["viewer", projectId, activePath, theme],
 
-    queryFn: () => api.viewer(projectId, activePath!),
+    queryFn: () => api.viewer(projectId, activePath!, theme),
 
     enabled: !!projectId && !!activePath && mode === "analysis",
 
@@ -176,7 +214,7 @@ export function EditorWorkspace() {
 
     <div className="flex h-full flex-col">
 
-      <div className="border-b border-white/[0.06] px-4 py-3">
+      <div className="border-b border-overlay px-4 py-3">
 
         <h2 className="text-[11px] font-semibold uppercase tracking-wider text-cx-muted">Project Explorer</h2>
 
@@ -208,7 +246,7 @@ export function EditorWorkspace() {
 
                     "flex w-full items-center gap-2 truncate rounded-md px-2 py-1.5 text-left text-xs transition-colors",
 
-                    activePath === f.path ? "bg-white/[0.06] text-cx-text" : "text-cx-muted hover:bg-white/[0.04] hover:text-cx-text",
+                    activePath === f.path ? "bg-overlay-muted text-cx-text" : "text-cx-muted hover:bg-overlay-hover hover:text-cx-text",
 
                   )}
 
@@ -230,7 +268,7 @@ export function EditorWorkspace() {
 
       </div>
 
-      <div className="border-t border-white/[0.06] p-3 max-h-48 overflow-auto">
+      <div className="border-t border-overlay p-3 max-h-48 overflow-auto">
         <div className="text-[10px] font-semibold uppercase tracking-wider text-cx-muted mb-1">Outline</div>
         {!outline?.symbols?.length ? (
           <p className="text-xs text-cx-muted px-1">Select a COBOL/JCL file</p>
@@ -241,7 +279,7 @@ export function EditorWorkspace() {
                 <button
                   type="button"
                   onClick={() => setRevealLine(s.line || 1)}
-                  className="w-full truncate rounded px-1 py-0.5 text-left font-mono text-[10px] text-cx-muted hover:bg-white/[0.04] hover:text-cx-text"
+                  className="w-full truncate rounded px-1 py-0.5 text-left font-mono text-[10px] text-cx-muted hover:bg-overlay-hover hover:text-cx-text"
                 >
                   {s.kind}: {s.name}
                 </button>
@@ -270,7 +308,7 @@ export function EditorWorkspace() {
 
     <div className="flex h-full flex-col">
 
-      <div className="flex items-center border-b border-white/[0.06] bg-surface-panel/80">
+      <div className="flex items-center border-b border-overlay bg-surface-panel/80">
 
         <div className="flex flex-1 overflow-x-auto">
 
@@ -284,9 +322,9 @@ export function EditorWorkspace() {
 
               className={cn(
 
-                "group relative flex max-w-[200px] items-center gap-2 border-r border-white/[0.04] px-4 py-2.5 text-xs transition-colors",
+                "group relative flex max-w-[200px] items-center gap-2 border-r border-overlay px-4 py-2.5 text-xs transition-colors",
 
-                activePath === tab.path ? "bg-surface-workspace text-cx-text" : "text-cx-muted hover:bg-white/[0.03] hover:text-cx-text",
+                activePath === tab.path ? "bg-surface-workspace text-cx-text" : "text-cx-muted hover:bg-overlay-subtle hover:text-cx-text",
 
               )}
 
@@ -294,7 +332,7 @@ export function EditorWorkspace() {
 
             >
 
-              {activePath === tab.path && <span className="absolute inset-x-0 top-0 h-0.5 bg-white/60" />}
+              {activePath === tab.path && <span className="absolute inset-x-0 top-0 h-0.5 bg-interactive" />}
 
               <span className="truncate font-mono">{tab.name}{tab.dirty ? " •" : ""}</span>
 
@@ -302,7 +340,7 @@ export function EditorWorkspace() {
 
                 size={12}
 
-                className="shrink-0 rounded opacity-0 transition-all hover:bg-white/10 group-hover:opacity-100"
+                className="shrink-0 rounded opacity-0 transition-all hover:bg-overlay-muted group-hover:opacity-100"
 
                 onClick={(e) => { e.stopPropagation(); closeTab(tab.path); }}
 
@@ -317,7 +355,7 @@ export function EditorWorkspace() {
         <button
           type="button"
           onClick={() => setEditorReadOnly(!editorReadOnly)}
-          className={cn("border-l border-white/[0.06] px-3 py-2.5 text-xs text-cx-muted hover:text-cx-text", !editorReadOnly && "text-cx-text")}
+          className={cn("border-l border-overlay px-3 py-2.5 text-xs text-cx-muted hover:text-cx-text", !editorReadOnly && "text-cx-text")}
           title="Toggle edit mode"
         >
           {editorReadOnly ? "Read" : "Edit"}
@@ -334,7 +372,7 @@ export function EditorWorkspace() {
 
           onClick={() => setSplitEditor(!splitEditor)}
 
-          className={cn("border-l border-white/[0.06] px-3 py-2.5 text-cx-muted transition-colors hover:text-cx-text", splitEditor && "text-cx-text bg-white/60/5")}
+          className={cn("border-l border-overlay px-3 py-2.5 text-cx-muted transition-colors hover:text-cx-text", splitEditor && "text-cx-text bg-overlay-hover")}
 
           title="Split editor"
 
@@ -346,7 +384,7 @@ export function EditorWorkspace() {
 
         {active && (
 
-          <div className="flex shrink-0 border-l border-white/[0.06] bg-surface-raised/30 p-0.5">
+          <div className="flex shrink-0 border-l border-overlay bg-surface-raised/30 p-0.5">
 
             {(["code", "analysis"] as const).map((m) => (
 
@@ -358,9 +396,9 @@ export function EditorWorkspace() {
 
                 className={cn(
 
-                  "rounded-md px-3 py-1.5 text-xs font-medium capitalize transition-colors",
+                  "rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
 
-                  mode === m ? "bg-white/60/15 text-cx-text" : "text-cx-muted hover:text-cx-text",
+                  mode === m ? "bg-interactive-muted text-interactive" : "text-cx-muted hover:text-cx-text",
 
                 )}
 
@@ -368,7 +406,7 @@ export function EditorWorkspace() {
 
               >
 
-                {m}
+                {m === "code" ? "Source" : "Analysis"}
 
               </button>
 
@@ -382,9 +420,13 @@ export function EditorWorkspace() {
 
       {active && (
 
-        <div className="flex items-center gap-1 border-b border-white/[0.04] bg-surface-raised/20 px-4 py-1.5 font-mono text-[10px] text-cx-muted">
+        <div className="flex items-center gap-1 border-b border-overlay bg-surface-raised/20 px-4 py-1.5 text-[10px] text-cx-muted">
 
-          <span>estate</span><ChevronRight size={10} /><span>{active.ext}</span><ChevronRight size={10} /><span className="text-cx-text">{active.name}</span>
+          <span className="uppercase tracking-wider">estate</span>
+          <ChevronRight size={10} className="opacity-40" />
+          <span className="uppercase tracking-wider">{active.ext}</span>
+          <ChevronRight size={10} className="opacity-40" />
+          <span className="font-medium text-cx-text">{active.name}</span>
 
         </div>
 
@@ -413,7 +455,7 @@ export function EditorWorkspace() {
 
             </Panel>
 
-            <PanelResizeHandle className="w-px bg-white/60/30" />
+            <PanelResizeHandle className="w-px bg-overlay-muted hover:bg-overlay-muted transition-colors duration-150" />
 
             <Panel defaultSize={50} minSize={25}>
 
@@ -440,6 +482,29 @@ export function EditorWorkspace() {
 
           <div className="flex h-full items-center justify-center"><Loader2 className="animate-spin text-cx-muted" /></div>
 
+        ) : viewerData?.graph && viewerData.kind === "cobol" ? (
+
+          <CobolFlowView
+            graph={viewerData.graph as CobolFlowGraph}
+            programName={active?.name?.replace(/\.[^.]+$/, "")}
+            onNavigateToLine={(line) => {
+              setEditorMode("code");
+              setRevealLine(line);
+            }}
+          />
+
+        ) : viewerData?.graph && viewerData.kind === "jcl" ? (
+
+          <JclAnalysisPanel
+            graph={viewerData.graph as JclFlowGraph}
+            summaryHtml={viewerData.summary_html}
+            jobName={active?.name?.replace(/\.[^.]+$/, "")}
+            onNavigateToLine={(line) => {
+              setEditorMode("code");
+              setRevealLine(line);
+            }}
+          />
+
         ) : viewerData ? (
 
           <FlowViewerFrame html={viewerData.html} />
@@ -459,28 +524,16 @@ export function EditorWorkspace() {
       {bottomTab === "problems" && <p className="text-xs text-cx-muted">No problems detected in current file.</p>}
       {bottomTab === "output" && <p className="font-mono text-xs text-cx-success/80">Legacy Studio — ready · {active?.name ?? "no file"}</p>}
       {bottomTab === "references" && (
-        <ul className="space-y-1 font-mono text-xs max-h-40 overflow-auto">
-          {(refs?.dependencies ?? []).map((d, i) => (
-            <li key={`d-${i}`} className="rounded px-2 py-1 hover:bg-white/[0.03] cursor-pointer" onClick={() => {
-              setGraphCenter({ kind: String(d.kind ?? "program"), name: String(d.name ?? "") });
-              setActiveWorkspace("dependency");
-            }}>
-              dep → {String(d.name ?? d.id ?? "")}
-            </li>
-          ))}
-          {(refs?.dependents ?? []).map((d, i) => (
-            <li key={`u-${i}`} className="rounded px-2 py-1 hover:bg-white/[0.03] cursor-pointer" onClick={() => {
-              setGraphCenter({ kind: String(d.kind ?? "program"), name: String(d.name ?? "") });
-              setActiveWorkspace("dependency");
-            }}>
-              used by ← {String(d.name ?? d.id ?? "")}
-            </li>
-          ))}
-          {!activePath && <li className="text-cx-muted">Open a file to view references.</li>}
-          {activePath && !refs?.dependencies?.length && !refs?.dependents?.length && (
-            <li className="text-cx-muted">No estate references for this file.</li>
-          )}
-        </ul>
+        <ReferenceList
+          dependencies={(refs?.dependencies ?? []).map((d) => mapFileReferenceRow(d, "dependency"))}
+          dependents={(refs?.dependents ?? []).map((d) => mapFileReferenceRow(d, "dependent"))}
+          onSelect={(item) => {
+            if (!item.name.trim()) return;
+            setGraphCenter({ kind: String(item.kind ?? "program"), name: item.name, id: item.id });
+            setActiveWorkspace("dependency");
+          }}
+          emptyMessage={activePath ? "No estate references for this file." : "Open a file to view references."}
+        />
       )}
     </BottomPanelTabs>
   );

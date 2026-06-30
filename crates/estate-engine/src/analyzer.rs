@@ -126,8 +126,41 @@ impl EstateAnalyzer {
         infer_entry_points(&mut snap);
         recompute_stats(&mut snap);
         persist_estate(&db, &mut snap, &fp);
+        persist_jcl_estate_batch(&db, &mut self.jcl_engine, index, &fp, force_rebuild);
         snap
     }
+}
+
+fn persist_jcl_estate_batch(
+    db: &CacheDb,
+    engine: &mut JCLAnalysisEngine,
+    index: &IndexResult,
+    index_fp: &str,
+    force_rebuild: bool,
+) {
+    if !force_rebuild && db.load_jcl_batch(index_fp).is_some() {
+        return;
+    }
+
+    let mut summaries = Vec::new();
+    let mut errors = Vec::new();
+    for ext in ["jcl", "prc", "proc"] {
+        let Some(entries) = index.by_extension.get(ext) else {
+            continue;
+        };
+        for entry in entries {
+            let path = Path::new(&index.root).join(&entry.relative_path);
+            if !path.is_file() {
+                continue;
+            }
+            let result = engine.analyze_file(&path);
+            summaries.extend(result.summaries);
+            errors.extend(result.errors);
+        }
+    }
+
+    let summaries_json = serde_json::to_value(&summaries).unwrap_or_else(|_| serde_json::json!([]));
+    db.save_jcl_batch(&summaries_json, &errors, index_fp);
 }
 
 fn walkdir_light(root: &Path) -> Vec<PathBuf> {

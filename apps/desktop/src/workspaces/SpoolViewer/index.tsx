@@ -48,8 +48,8 @@ export function SpoolViewerWorkspace() {
           className={cn(
             "mb-1.5 flex w-full items-center gap-2 rounded-lg border px-3 py-2 text-left transition-all",
             (selectedSectionId ?? sections[0]?.id) === s.id
-              ? "border-white/20 bg-white/[0.06]"
-              : "border-white/[0.06] hover:border-white/15 hover:bg-white/[0.04]",
+              ? "border-overlay-strong bg-overlay-muted"
+              : "border-overlay hover:border-overlay-strong hover:bg-overlay-hover",
           )}
         >
           <FileText size={13} className="text-cx-muted" />
@@ -63,7 +63,7 @@ export function SpoolViewerWorkspace() {
     <div className="flex h-full items-center justify-center"><Loader2 className="animate-spin text-cx-muted" /></div>
   ) : (
     <div className="h-full overflow-auto p-6 font-mono text-xs leading-relaxed whitespace-pre text-cx-success/90 workspace-bg-terminal">
-      <div className="rounded-xl border border-white/[0.06] bg-black/40 p-4 shadow-elevation-2">
+      <div className="rounded-xl border border-overlay bg-black/40 p-4 shadow-elevation-2">
         {displayText}
       </div>
     </div>

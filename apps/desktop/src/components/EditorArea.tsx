@@ -1,10 +1,43 @@
 import { useQuery } from "@tanstack/react-query";
 import { Loader2, X } from "lucide-react";
-import { api } from "@/api/client";
+import { useState } from "react";
+import { api, type CobolFlowGraph, type JclFlowGraph } from "@/api/client";
+import { CobolFlowView } from "@/design-system/cobol-flow";
+import { useFlowGraphNavigation } from "@/design-system/graph/shared";
+import { JclFlowView } from "@/design-system/jcl-flow";
 import { cn } from "@/lib/utils";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
+import { useSettingsStore } from "@/stores/settingsStore";
 import { FlowViewerFrame } from "./FlowViewerFrame";
 import { MonacoPane } from "./MonacoPane";
+
+function JclAnalysisPanel({
+  graph,
+  summaryHtml,
+  jobName,
+  onNavigateToLine,
+}: {
+  graph: JclFlowGraph;
+  summaryHtml?: string | null;
+  jobName?: string;
+  onNavigateToLine: (line: number) => void;
+}) {
+  const { openRelatedFile, openRelatedPath } = useFlowGraphNavigation({
+    extMap: graph.extMap,
+    onNavigateToLine,
+  });
+
+  return (
+    <JclFlowView
+      graph={graph}
+      summaryHtml={summaryHtml}
+      jobName={jobName}
+      onNavigateToLine={onNavigateToLine}
+      onOpenRelatedFile={openRelatedFile}
+      onOpenRelatedPath={openRelatedPath}
+    />
+  );
+}
 
 export function EditorArea() {
   const projectId = useWorkspaceStore((s) => s.projectId)!;
@@ -13,7 +46,9 @@ export function EditorArea() {
   const closeTab = useWorkspaceStore((s) => s.closeTab);
   const setActiveTab = useWorkspaceStore((s) => s.setActiveTab);
   const mode = useWorkspaceStore((s) => s.editorMode);
+  const theme = useSettingsStore((s) => s.theme);
   const setEditorMode = useWorkspaceStore((s) => s.setEditorMode);
+  const [revealLine, setRevealLine] = useState<number | undefined>();
 
   const active = tabs.find((t) => t.path === activePath);
 
@@ -24,8 +59,8 @@ export function EditorArea() {
   });
 
   const { data: viewerData, isLoading: viewerLoading } = useQuery({
-    queryKey: ["viewer", projectId, activePath],
-    queryFn: () => api.viewer(projectId, activePath!),
+    queryKey: ["viewer", projectId, activePath, theme],
+    queryFn: () => api.viewer(projectId, activePath!, theme),
     enabled: !!projectId && !!activePath && mode === "analysis",
   });
 
@@ -90,12 +125,31 @@ export function EditorArea() {
               <Loader2 className="animate-spin text-cx-muted" />
             </div>
           ) : fileData ? (
-            <MonacoPane content={fileData.content} ext={active.ext} path={active.path} />
+            <MonacoPane content={fileData.content} ext={active.ext} path={active.path} revealLine={revealLine} />
           ) : null
         ) : viewerLoading ? (
           <div className="flex h-full items-center justify-center">
             <Loader2 className="animate-spin text-cx-muted" />
           </div>
+        ) : viewerData?.graph && viewerData.kind === "cobol" ? (
+          <CobolFlowView
+            graph={viewerData.graph as CobolFlowGraph}
+            programName={active?.name?.replace(/\.[^.]+$/, "")}
+            onNavigateToLine={(line) => {
+              setEditorMode("code");
+              setRevealLine(line);
+            }}
+          />
+        ) : viewerData?.graph && viewerData.kind === "jcl" ? (
+          <JclAnalysisPanel
+            graph={viewerData.graph as JclFlowGraph}
+            summaryHtml={viewerData.summary_html}
+            jobName={active?.name?.replace(/\.[^.]+$/, "")}
+            onNavigateToLine={(line) => {
+              setEditorMode("code");
+              setRevealLine(line);
+            }}
+          />
         ) : viewerData ? (
           <FlowViewerFrame html={viewerData.html} />
         ) : null}

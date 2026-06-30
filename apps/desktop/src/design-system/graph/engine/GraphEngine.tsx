@@ -16,6 +16,7 @@ import {
   useOnViewportChange,
   type Edge,
   type Node,
+  type OnNodeDrag,
   type OnSelectionChangeParams,
 } from "@xyflow/react";
 
@@ -28,12 +29,17 @@ import { edgeTypes } from "../edges/DependencyEdge";
 import { useGraphFocus } from "../hooks/useGraphFocus";
 import { useGraphKeyboard } from "../hooks/useGraphKeyboard";
 import { runLayout } from "../layouts/layoutPipeline";
+import { columnStackLayout, computeColumnStackCanvasHeight } from "../layouts/columnStackLayout";
 import { nodeTypes } from "../nodes/DependencyNode";
+import { buildSwimlaneZones, swimlaneZoneNodeTypes } from "../swimlanes";
 import { payloadToFlow, type GraphPayload } from "../utils/graphTransform";
 import { clusterGraphPayload, shouldCluster } from "./ClusterEngine";
 
+import { mergeLayoutWithPinned } from "../hooks/useDraggableGraphNodes";
 import { GraphBackground } from "./GraphBackground";
 import { useGraphCamera } from "./GraphCamera";
+
+const graphNodeTypes = { ...nodeTypes, ...swimlaneZoneNodeTypes };
 
 export interface GraphCanvasHandle {
   fitView: () => void;
@@ -84,6 +90,8 @@ function GraphEngineInner(
   const setFlashNodeId = useGraphStore((s) => s.setFlashNodeId);
   const layoutAnimating = useGraphStore((s) => s.layoutAnimating);
   const setLayoutAnimating = useGraphStore((s) => s.setLayoutAnimating);
+  const pinNode = useGraphStore((s) => s.pinNode);
+  const relayoutTick = useGraphStore((s) => s.relayoutTick);
 
   const [nodes, setNodes, onNodesChange] = useNodesState<Node>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
@@ -133,35 +141,58 @@ function GraphEngineInner(
     let cancelled = false;
     setLayoutAnimating(true);
 
-    runLayout(structuralFlow.nodes, structuralFlow.edges, { kind: layoutKind, centerNodeId: centerIdRef.current }).then(
-      (layouted) => {
-        if (cancelled) return;
-        prevNodesRef.current = animateNodePositions(prevNodesRef.current, layouted);
-        setNodes(layouted);
-        setEdges(
-          structuralFlow.edges.map((e) => ({
-            ...e,
-            data: {
-              ...(e.data as object),
-              showLabel: showEdgeLabels,
-            },
-          })),
-        );
-        setLayoutAnimating(false);
-        const structuralChanged = lastFitKeyRef.current !== structuralKey;
-        const relayoutRequested = lastLayoutTickRef.current !== layoutTick;
-        if (structuralChanged || relayoutRequested) {
-          requestAnimationFrame(() => fitGraph(0.2));
-          lastFitKeyRef.current = structuralKey;
-          lastLayoutTickRef.current = layoutTick;
-        }
-      },
-    );
+    async function applyLayout() {
+      let layouted: Node[];
+      let swimlanes: ReturnType<typeof columnStackLayout>["swimlanes"] = [];
+
+      if (layoutKind === "swimlane") {
+        const result = columnStackLayout(structuralFlow.nodes, structuralFlow.edges);
+        layouted = result.nodes;
+        swimlanes = result.swimlanes;
+      } else {
+        layouted = await runLayout(structuralFlow.nodes, structuralFlow.edges, {
+          kind: layoutKind,
+          centerNodeId: centerIdRef.current,
+        });
+      }
+
+      if (cancelled) return;
+
+      const pinned = useGraphStore.getState().pinnedNodeIds;
+      const merged = mergeLayoutWithPinned(layouted, pinned, prevNodesRef.current);
+      prevNodesRef.current = animateNodePositions(prevNodesRef.current, merged);
+
+      const zoneNodes =
+        layoutKind === "swimlane" && swimlanes.length
+          ? buildSwimlaneZones(swimlanes, computeColumnStackCanvasHeight(merged))
+          : [];
+
+      setNodes([...zoneNodes, ...merged]);
+      setEdges(
+        structuralFlow.edges.map((e) => ({
+          ...e,
+          data: {
+            ...(e.data as object),
+            showLabel: showEdgeLabels,
+          },
+        })),
+      );
+      setLayoutAnimating(false);
+      const structuralChanged = lastFitKeyRef.current !== structuralKey;
+      const relayoutRequested = lastLayoutTickRef.current !== layoutTick;
+      if (structuralChanged || relayoutRequested) {
+        requestAnimationFrame(() => fitGraph(0.2));
+        lastFitKeyRef.current = structuralKey;
+        lastLayoutTickRef.current = layoutTick;
+      }
+    }
+
+    void applyLayout();
 
     return () => {
       cancelled = true;
     };
-  }, [structuralKey, layoutTick]);
+  }, [structuralKey, layoutTick, relayoutTick, layoutKind, showEdgeLabels, structuralFlow.nodes, structuralFlow.edges, fitGraph, setLayoutAnimating, setNodes, setEdges]);
 
   useEffect(() => {
     if (!nodes.length) return;
@@ -195,6 +226,7 @@ function GraphEngineInner(
 
   const onNodeClick = useCallback(
     (event: React.MouseEvent, node: Node) => {
+      if (node.type === "swimlaneZone") return;
       const d = node.data as { kind: string; label: string };
       if (event.shiftKey) {
         setSelectedNodeIds([...useGraphStore.getState().selectedNodeIds, node.id]);
@@ -209,10 +241,19 @@ function GraphEngineInner(
 
   const onNodeDoubleClick = useCallback(
     (_: React.MouseEvent, node: Node) => {
+      if (node.type === "swimlaneZone") return;
       const d = node.data as { kind: string; label: string };
       onOpenNode?.(node.id, d.kind, d.label);
     },
     [onOpenNode],
+  );
+
+  const onNodeDragStop: OnNodeDrag<Node> = useCallback(
+    (_, node) => {
+      if (node.type === "swimlaneZone") return;
+      pinNode(node.id);
+    },
+    [pinNode],
   );
 
   const onPaneClick = useCallback(() => {
@@ -238,7 +279,7 @@ function GraphEngineInner(
       <GraphBackground />
       {nodes.length === 0 && !layoutAnimating && (
         <div className="absolute inset-0 z-10 flex items-center justify-center pointer-events-none">
-          <p className="rounded-xl border border-white/5 bg-surface-card/95 px-5 py-3 text-sm text-cx-muted shadow-elevation-2 backdrop-blur-sm">
+          <p className="rounded-xl border border-overlay bg-surface-card/95 px-5 py-3 text-sm text-cx-muted shadow-elevation-2 backdrop-blur-sm">
             {emptyMessage}
           </p>
         </div>
@@ -248,7 +289,8 @@ function GraphEngineInner(
         edges={edges}
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
-        nodeTypes={nodeTypes}
+        onNodeDragStop={onNodeDragStop}
+        nodeTypes={graphNodeTypes}
         edgeTypes={edgeTypes}
         onNodeClick={onNodeClick}
         onNodeDoubleClick={onNodeDoubleClick}
@@ -267,14 +309,15 @@ function GraphEngineInner(
         maxZoom={2}
         onlyRenderVisibleElements
         elevateNodesOnSelect
-        nodesDraggable={layoutKind === "force"}
+        nodesDraggable
+        nodeDragThreshold={2}
         nodesConnectable={false}
         elementsSelectable
         proOptions={{ hideAttribution: true }}
       />
       {layoutAnimating && (
-        <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-black/10 backdrop-blur-[1px]">
-          <div className="rounded-lg border border-white/10 bg-surface-card/90 px-4 py-2 text-xs text-cx-muted">Computing layout…</div>
+        <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-overlay-muted backdrop-blur-[1px]">
+          <div className="rounded-lg border border-overlay-strong bg-surface-card/90 px-4 py-2 text-xs text-cx-muted">Computing layout…</div>
         </div>
       )}
     </div>

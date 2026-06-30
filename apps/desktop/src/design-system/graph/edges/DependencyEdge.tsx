@@ -1,6 +1,7 @@
 import { BaseEdge, EdgeLabelRenderer, getBezierPath, type EdgeProps } from "@xyflow/react";
 
 import { cn } from "@/lib/utils";
+import { useSettingsStore } from "@/stores/settingsStore";
 
 import { getEdgeStyle } from "./edgeTheme";
 
@@ -24,6 +25,7 @@ export function DependencyEdge({
   markerEnd,
 }: EdgeProps) {
   const d = (data ?? {}) as unknown as GraphEdgeData;
+  const appTheme = useSettingsStore((s) => s.theme);
   const style = getEdgeStyle(d.rel_type ?? "");
   const [edgePath, labelX, labelY] = getBezierPath({
     sourceX,
@@ -37,6 +39,7 @@ export function DependencyEdge({
   return (
     <>
       <BaseEdge
+        key={appTheme}
         id={id}
         path={edgePath}
         markerEnd={markerEnd}

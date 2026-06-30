@@ -1,6 +1,7 @@
 import { MiniMap, useReactFlow } from "@xyflow/react";
 
 import { cn } from "@/lib/utils";
+import { getGraphMinimapMask } from "@/lib/graphTheme";
 import { useGraphStore } from "@/stores/graphStore";
 
 import { getNodeTheme } from "../nodes/nodeTheme";
@@ -16,7 +17,7 @@ export function GraphMinimap() {
       <MiniMap
         className="!relative !m-0 !h-[120px] !w-[180px] !border-0 !bg-transparent"
         nodeColor={(n) => getNodeTheme((n.data as { kind?: string }).kind ?? "").accent}
-        maskColor="rgba(7,8,12,0.75)"
+        maskColor={getGraphMinimapMask()}
         onClick={(_, pos) => {
           setCenter(pos.x, pos.y, { zoom: getZoom(), duration: 300 });
         }}

@@ -8,12 +8,12 @@ const styles: Record<string, { bg: string; dot: string; pulse?: boolean }> = {
   warning: { bg: "bg-cx-warning/12 text-cx-warning border-cx-warning/25", dot: "bg-cx-warning" },
   critical: { bg: "bg-cx-danger/12 text-cx-danger border-cx-danger/25", dot: "bg-cx-danger" },
   failed: { bg: "bg-cx-danger/12 text-cx-danger border-cx-danger/25", dot: "bg-cx-danger" },
-  queued: { bg: "bg-cx-queued/12 text-cx-muted border-white/10", dot: "bg-cx-muted" },
-  scheduled: { bg: "bg-cx-muted/10 text-cx-muted border-white/10", dot: "bg-cx-muted" },
-  offline: { bg: "bg-cx-offline/12 text-cx-offline border-white/10", dot: "bg-cx-offline" },
-  disconnected: { bg: "bg-cx-offline/12 text-cx-offline border-white/10", dot: "bg-cx-offline" },
+  queued: { bg: "bg-cx-queued/12 text-cx-muted border-overlay-strong", dot: "bg-cx-muted" },
+  scheduled: { bg: "bg-cx-muted/10 text-cx-muted border-overlay-strong", dot: "bg-cx-muted" },
+  offline: { bg: "bg-cx-offline/12 text-cx-offline border-overlay-strong", dot: "bg-cx-offline" },
+  disconnected: { bg: "bg-cx-offline/12 text-cx-offline border-overlay-strong", dot: "bg-cx-offline" },
   output: { bg: "bg-cx-accent/12 text-cx-accent border-cx-accent/25", dot: "bg-cx-accent" },
-  unknown: { bg: "bg-white/5 text-cx-muted border-white/10", dot: "bg-cx-muted" },
+  unknown: { bg: "bg-overlay-subtle text-cx-muted border-overlay-strong", dot: "bg-cx-muted" },
 };
 
 interface StatusChipProps {

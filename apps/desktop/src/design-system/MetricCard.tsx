@@ -18,8 +18,8 @@ export function MetricCard({ label, value, trend, trendLabel, icon, className }:
   return (
     <div
       className={cn(
-        "group rounded-xl border border-white/5 bg-surface-card p-4 shadow-elevation-2 transition-all duration-200",
-        "hover:border-white/10",
+        "group rounded-xl border border-overlay bg-surface-card p-4 shadow-elevation-2 transition-all duration-200",
+        "hover:border-overlay-strong",
         className,
       )}
     >

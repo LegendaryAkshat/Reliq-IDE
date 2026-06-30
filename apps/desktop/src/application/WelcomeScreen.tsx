@@ -83,7 +83,7 @@ export function WelcomeScreen() {
 
       if (!ok) {
 
-        setError("Backend not running. In another terminal run: python -m uvicorn api.server:app --host 127.0.0.1 --port 8787");
+        setError("RELIQ backend is unavailable. Restart the application and try again.");
 
         return;
 

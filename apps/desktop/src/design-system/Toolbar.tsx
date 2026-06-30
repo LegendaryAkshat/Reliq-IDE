@@ -12,7 +12,7 @@ export function Toolbar({ children, className, left, right }: ToolbarProps) {
   return (
     <div
       className={cn(
-        "flex items-center gap-3 border-b border-white/[0.06] bg-surface-panel/80 px-4 py-2 backdrop-blur-md",
+        "flex items-center gap-3 border-b border-overlay bg-surface-panel/80 px-4 py-2 backdrop-blur-md",
         className,
       )}
     >
@@ -24,7 +24,7 @@ export function Toolbar({ children, className, left, right }: ToolbarProps) {
 }
 
 export function ToolbarDivider() {
-  return <div className="h-4 w-px bg-white/10" />;
+  return <div className="h-4 w-px bg-overlay-strong" />;
 }
 
 export function ToolbarButton({
@@ -37,8 +37,8 @@ export function ToolbarButton({
     <button
       type="button"
       className={cn(
-        "rounded-md p-1.5 text-cx-muted transition-colors hover:bg-white/5 hover:text-cx-text",
-        active && "bg-white/[0.06] text-cx-text",
+        "rounded-md p-1.5 text-cx-muted transition-colors hover:bg-overlay-subtle hover:text-cx-text",
+        active && "bg-overlay-muted text-cx-text",
         className,
       )}
       {...props}

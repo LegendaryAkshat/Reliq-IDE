@@ -2,13 +2,19 @@ import { ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { ReactNode } from "react";
 
+export type BreadcrumbItem = string | { label: string; onClick?: () => void };
+
 interface PageHeaderProps {
   title: string;
   subtitle?: string;
-  breadcrumbs?: string[];
+  breadcrumbs?: BreadcrumbItem[];
   actions?: ReactNode;
   className?: string;
   gradient?: boolean;
+}
+
+function crumbLabel(crumb: BreadcrumbItem): string {
+  return typeof crumb === "string" ? crumb : crumb.label;
 }
 
 export function PageHeader({ title, subtitle, breadcrumbs, actions, className, gradient = false }: PageHeaderProps) {
@@ -23,12 +29,28 @@ export function PageHeader({ title, subtitle, breadcrumbs, actions, className, g
     >
       {breadcrumbs && breadcrumbs.length > 0 && (
         <nav className="mb-2 flex items-center gap-1 text-xs text-cx-muted">
-          {breadcrumbs.map((crumb, i) => (
-            <span key={i} className="flex items-center gap-1">
-              {i > 0 && <ChevronRight size={12} className="opacity-50" />}
-              <span className={cn(i === breadcrumbs.length - 1 && "text-cx-text font-medium")}>{crumb}</span>
-            </span>
-          ))}
+          {breadcrumbs.map((crumb, i) => {
+            const label = crumbLabel(crumb);
+            const isLast = i === breadcrumbs.length - 1;
+            const onClick = !isLast && typeof crumb === "object" ? crumb.onClick : undefined;
+
+            return (
+              <span key={`${label}-${i}`} className="flex items-center gap-1">
+                {i > 0 && <ChevronRight size={12} className="opacity-50" />}
+                {onClick ? (
+                  <button
+                    type="button"
+                    onClick={onClick}
+                    className="cursor-pointer transition-colors hover:text-cx-text hover:underline"
+                  >
+                    {label}
+                  </button>
+                ) : (
+                  <span className={cn(isLast && "text-cx-text font-medium")}>{label}</span>
+                )}
+              </span>
+            );
+          })}
         </nav>
       )}
       <div className="flex items-start justify-between gap-4">

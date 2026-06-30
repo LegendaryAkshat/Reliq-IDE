@@ -48,8 +48,9 @@ function FullscreenToolbar({
       <select
         value={layoutKind}
         onChange={(e) => setLayoutKind(e.target.value as typeof layoutKind)}
-        className="rounded-lg border border-white/10 bg-white/[0.03] px-2 py-1 text-[10px] text-cx-text"
+        className="rounded-lg border border-overlay-strong bg-overlay-subtle px-2 py-1 text-[10px] text-cx-text"
       >
+        <option value="swimlane">Swimlanes</option>
         <option value="vertical">Vertical</option>
         <option value="horizontal">Horizontal</option>
         <option value="radial">Radial</option>
@@ -82,7 +83,7 @@ export function GraphFullscreen({
   if (!fullscreen) return null;
 
   return createPortal(
-    <div className="graph-fullscreen fixed inset-0 z-[100] bg-[#080a0e]">
+    <div className="graph-fullscreen fixed inset-0 z-[100] bg-surface-canvas">
       <FullscreenToolbar
         data={data}
         depth={depth}
@@ -99,5 +100,5 @@ export function GraphFullscreen({
 
 export function GraphFullscreenBackdrop({ active }: { active: boolean }) {
   if (!active) return null;
-  return <div className="pointer-events-none fixed inset-0 z-[99] bg-black/40" aria-hidden />;
+  return <div className="pointer-events-none fixed inset-0 z-[99] bg-[var(--graph-scrim)]" aria-hidden />;
 }

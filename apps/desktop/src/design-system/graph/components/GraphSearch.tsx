@@ -61,7 +61,7 @@ export function GraphSearch({ data, onSelectNode, className }: GraphSearchProps)
 
   return (
     <div className={cn("relative", className)}>
-      <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-1.5">
+      <div className="flex items-center gap-2 rounded-xl border border-overlay-strong bg-overlay-subtle px-3 py-1.5">
         <Search size={14} className="shrink-0 text-cx-muted" />
         <input
           ref={inputRef}
@@ -78,14 +78,14 @@ export function GraphSearch({ data, onSelectNode, className }: GraphSearchProps)
         />
       </div>
       {open && results.length > 0 && (
-        <ul className="absolute left-0 top-full z-50 mt-1 max-h-64 w-full min-w-[220px] overflow-auto rounded-xl border border-white/10 bg-surface-card/98 py-1 shadow-elevation-3 backdrop-blur-xl">
+        <ul className="absolute left-0 top-full z-50 mt-1 max-h-64 w-full min-w-[220px] overflow-auto rounded-xl border border-overlay-strong bg-surface-card/98 py-1 shadow-elevation-3 backdrop-blur-xl">
           {results.map((n, i) => (
             <li key={n.id}>
               <button
                 type="button"
                 className={cn(
                   "flex w-full flex-col px-3 py-2 text-left transition-colors",
-                  i === activeIdx ? "bg-white/[0.06] text-cx-text" : "hover:bg-white/5",
+                  i === activeIdx ? "bg-overlay-muted text-cx-text" : "hover:bg-overlay-subtle",
                 )}
                 onMouseEnter={() => setActiveIdx(i)}
                 onClick={() => selectResult(i)}

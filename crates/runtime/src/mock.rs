@@ -129,9 +129,13 @@ impl MockRuntime {
             jcl_content = format!("//{job_name} JOB ...\n//STEP1 EXEC PGM=IEFBR14\n");
         }
         let full_text = format!("{jcl_content}\n*** JOB COMPLETED SUCCESSFUL ***\nRETURN CODE = 0\n");
+        let lines: Vec<String> = full_text.lines().map(|l| l.to_string()).collect();
         json!({
             "job_id": job_name,
-            "sections": [{"name": "JES2 LOG", "text": full_text}],
+            "sections": [
+                {"id": "jes", "title": "JES2 LOG", "lines": lines},
+                {"id": "sysout", "title": "SYSOUT", "lines": []},
+            ],
             "full_text": full_text
         })
     }

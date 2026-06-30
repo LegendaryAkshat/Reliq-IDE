@@ -12,6 +12,14 @@ use crate::fingerprint::{file_sig, index_fingerprint};
 
 const SCHEMA_VERSION: i32 = 1;
 
+#[derive(Debug, Clone)]
+pub struct ViewerCacheHit {
+    pub layout: Option<Value>,
+    pub summary_html: String,
+    pub panels: Value,
+    pub related: Value,
+}
+
 const SCHEMA_SQL: &str = r#"
 CREATE TABLE IF NOT EXISTS meta (
     key TEXT PRIMARY KEY,
@@ -627,6 +635,80 @@ impl CacheDb {
         Some((chunks, embeddings, meta.0))
     }
 
+    // ── Viewer cache (COBOL / JCL flowcharts) ───────────────────────────────
+
+    pub fn get_viewer_cache(&self, path: &Path, engine: &str) -> Option<ViewerCacheHit> {
+        let path = path.canonicalize().ok()?;
+        let (mtime, size) = file_sig(&path).ok()?;
+        let conn = self.conn().ok()?;
+        let row: (String, f64, i64, Option<String>, String, String, String) = conn
+            .query_row(
+                "SELECT engine, mtime, size_bytes, layout_json, summary_html, panels_json, related_json FROM viewer_cache WHERE file_path=?1",
+                params![path.to_string_lossy().to_string()],
+                |row| {
+                    Ok((
+                        row.get(0)?,
+                        row.get(1)?,
+                        row.get(2)?,
+                        row.get(3)?,
+                        row.get(4)?,
+                        row.get(5)?,
+                        row.get(6)?,
+                    ))
+                },
+            )
+            .ok()?;
+        if row.0 != engine || (row.1 - mtime).abs() > f64::EPSILON || row.2 as u64 != size {
+            return None;
+        }
+        Some(ViewerCacheHit {
+            layout: row
+                .3
+                .as_ref()
+                .and_then(|s| serde_json::from_str::<Value>(s).ok()),
+            summary_html: row.4,
+            panels: serde_json::from_str(&row.5).unwrap_or(json!({})),
+            related: serde_json::from_str(&row.6).unwrap_or(json!({})),
+        })
+    }
+
+    pub fn put_viewer_cache(
+        &self,
+        path: &Path,
+        engine: &str,
+        layout: &Value,
+        summary_html: &str,
+        panels: &Value,
+        related: &Value,
+    ) {
+        let path = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+        let Ok((mtime, size)) = file_sig(&path) else {
+            return;
+        };
+        let Ok(conn) = self.conn() else { return };
+        let _ = conn.execute(
+            r#"INSERT INTO viewer_cache(
+                file_path, engine, mtime, size_bytes, layout_json, summary_html, panels_json, related_json, cached_at
+            ) VALUES(?,?,?,?,?,?,?,?,?)
+            ON CONFLICT(file_path) DO UPDATE SET
+                engine=excluded.engine, mtime=excluded.mtime, size_bytes=excluded.size_bytes,
+                layout_json=excluded.layout_json, summary_html=excluded.summary_html,
+                panels_json=excluded.panels_json, related_json=excluded.related_json,
+                cached_at=excluded.cached_at"#,
+            params![
+                path.to_string_lossy().to_string(),
+                engine,
+                mtime,
+                size as i64,
+                serde_json::to_string(layout).ok(),
+                summary_html,
+                serde_json::to_string(panels).unwrap_or_else(|_| "{}".into()),
+                serde_json::to_string(related).unwrap_or_else(|_| "{}".into()),
+                Utc::now().to_rfc3339(),
+            ],
+        );
+    }
+
     pub fn cache_stats(&self) -> HashMap<String, Value> {
         let mut stats = HashMap::new();
         let conn = match self.conn() {
@@ -642,11 +724,50 @@ impl CacheDb {
         stats.insert("estate_edges".into(), json!(count("SELECT COUNT(*) FROM estate_edges")));
         stats.insert("vector_chunks".into(), json!(count("SELECT COUNT(*) FROM vector_chunks")));
         stats.insert("viewer_cache".into(), json!(count("SELECT COUNT(*) FROM viewer_cache")));
+        stats.insert("jcl_estate_cache".into(), json!(conn
+            .query_row("SELECT COUNT(*) FROM jcl_estate_cache WHERE summaries_json IS NOT NULL AND summaries_json != '[]'", [], |row| row.get::<_, i64>(0))
+            .unwrap_or(0)));
         stats.insert("db_path".into(), json!(self.path.to_string_lossy()));
         let size_mb = std::fs::metadata(&self.path)
             .map(|m| m.len() as f64 / (1024.0 * 1024.0))
             .unwrap_or(0.0);
         stats.insert("db_size_mb".into(), json!(size_mb));
         stats
+    }
+
+    pub fn save_jcl_batch(&self, summaries: &Value, errors: &[String], index_fp: &str) {
+        let Ok(conn) = self.conn() else { return };
+        let _ = conn.execute(
+            r#"INSERT INTO jcl_estate_cache(id, summaries_json, errors_json, built_at, index_fingerprint)
+               VALUES(1, ?, ?, ?, ?)
+               ON CONFLICT(id) DO UPDATE SET
+                   summaries_json=excluded.summaries_json,
+                   errors_json=excluded.errors_json,
+                   built_at=excluded.built_at,
+                   index_fingerprint=excluded.index_fingerprint"#,
+            params![
+                serde_json::to_string(summaries).unwrap_or_else(|_| "[]".into()),
+                serde_json::to_string(errors).unwrap_or_else(|_| "[]".into()),
+                Utc::now().to_rfc3339(),
+                index_fp,
+            ],
+        );
+    }
+
+    pub fn load_jcl_batch(&self, index_fp: &str) -> Option<(Value, Vec<String>)> {
+        let conn = self.conn().ok()?;
+        let row: (String, String, String) = conn
+            .query_row(
+                "SELECT summaries_json, errors_json, index_fingerprint FROM jcl_estate_cache WHERE id=1",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .ok()?;
+        if row.2 != index_fp {
+            return None;
+        }
+        let summaries: Value = serde_json::from_str(&row.0).unwrap_or(json!([]));
+        let errors: Vec<String> = serde_json::from_str(&row.1).unwrap_or_default();
+        Some((summaries, errors))
     }
 }

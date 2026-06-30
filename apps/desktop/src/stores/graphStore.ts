@@ -2,7 +2,7 @@ import { create } from "zustand";
 
 import type { Edge, Node, Viewport } from "@xyflow/react";
 
-export type LayoutKind = "vertical" | "horizontal" | "radial" | "force";
+export type LayoutKind = "swimlane" | "vertical" | "horizontal" | "radial" | "force";
 
 export type DepthPreset = 1 | 2 | 3 | 4 | 0;
 
@@ -32,6 +32,7 @@ interface GraphState {
   history: GraphViewSnapshot[];
   historyIndex: number;
   layoutAnimating: boolean;
+  pinnedNodeIds: Set<string>;
 
   setLayoutKind: (kind: LayoutKind) => void;
   setDepthPreset: (depth: DepthPreset) => void;
@@ -54,12 +55,16 @@ interface GraphState {
   undo: () => GraphViewSnapshot | null;
   redo: () => GraphViewSnapshot | null;
   resetView: () => void;
+  pinNode: (id: string) => void;
+  clearPinnedNodes: () => void;
+  relayoutTick: number;
+  requestRelayout: () => void;
 }
 
 const defaultViewport: Viewport = { x: 0, y: 0, zoom: 1 };
 
 export const useGraphStore = create<GraphState>((set, get) => ({
-  layoutKind: "vertical",
+  layoutKind: "swimlane",
   depthPreset: 2,
   fullscreen: false,
   showLegend: true,
@@ -77,6 +82,8 @@ export const useGraphStore = create<GraphState>((set, get) => ({
   history: [],
   historyIndex: -1,
   layoutAnimating: false,
+  pinnedNodeIds: new Set<string>(),
+  relayoutTick: 0,
 
   setLayoutKind: (kind) => set({ layoutKind: kind }),
   setDepthPreset: (depth) => set({ depthPreset: depth }),
@@ -138,7 +145,16 @@ export const useGraphStore = create<GraphState>((set, get) => ({
       highlightedNodeIds: new Set(),
       highlightedEdgeIds: new Set(),
       fadedNodeIds: new Set(),
+      pinnedNodeIds: new Set(),
     }),
+  pinNode: (id) =>
+    set((s) => {
+      const next = new Set(s.pinnedNodeIds);
+      next.add(id);
+      return { pinnedNodeIds: next };
+    }),
+  clearPinnedNodes: () => set({ pinnedNodeIds: new Set(), relayoutTick: get().relayoutTick + 1 }),
+  requestRelayout: () => set({ relayoutTick: get().relayoutTick + 1 }),
 }));
 
 export type { Node, Edge };

@@ -10,4 +10,5 @@ mod orchestrator;
 mod regex_search;
 mod vector_store;
 
-pub use orchestrator::{chat, ChatResponse, ChatSource};
+pub use config::get_openai_api_key;
+pub use orchestrator::{chat, chat_stream, ChatResponse, ChatSource, ChatStreamResult};

@@ -4,7 +4,7 @@ mod fingerprint;
 mod store;
 
 pub use fingerprint::{file_sig, index_fingerprint};
-pub use store::CacheDb;
+pub use store::{CacheDb, ViewerCacheHit};
 
 pub fn db_path(root: &std::path::Path) -> std::path::PathBuf {
     root.canonicalize()

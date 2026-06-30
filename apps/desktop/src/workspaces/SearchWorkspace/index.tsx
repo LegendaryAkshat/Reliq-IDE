@@ -2,9 +2,9 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 
 import { Loader2, Search, Sparkles } from "lucide-react";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
-import { api } from "@/api/client";
+import { api, ApiError } from "@/api/client";
 
 import { ShellPanels } from "@/design-system/ShellPanels";
 
@@ -31,6 +31,8 @@ const FILTER_MAP: Record<string, string> = {
   "Business Rules": "business_rule",
 };
 
+const HINT_QUERIES = ["interest calculation", "eligibility rules"];
+
 
 
 export function SearchWorkspace() {
@@ -40,18 +42,13 @@ export function SearchWorkspace() {
   const setActiveWorkspace = useWorkspaceStore((s) => s.setActiveWorkspace);
   const prefilledSearchQuery = useWorkspaceStore((s) => s.prefilledSearchQuery);
   const setPrefilledSearchQuery = useWorkspaceStore((s) => s.setPrefilledSearchQuery);
+  const estateBuilding = useWorkspaceStore((s) => s.estateBuilding);
+  const estateReady = useWorkspaceStore((s) => s.estateReady);
 
   const [query, setQuery] = useState("");
   const [mode, setMode] = useState<"business" | "files">("business");
   const [activeFilters, setActiveFilters] = useState<string[]>([]);
-
-  useEffect(() => {
-    if (prefilledSearchQuery) {
-      setQuery(prefilledSearchQuery);
-      setMode("business");
-      setPrefilledSearchQuery(null);
-    }
-  }, [prefilledSearchQuery, setPrefilledSearchQuery]);
+  const wasBuildingRef = useRef(false);
 
   const { data: tree } = useQuery({
     queryKey: ["tree", projectId],
@@ -63,6 +60,30 @@ export function SearchWorkspace() {
     mutationFn: (q: string) => api.searchBusinessLogic(projectId, q),
   });
 
+  useEffect(() => {
+    if (!prefilledSearchQuery) return;
+    const term = prefilledSearchQuery;
+    setQuery(term);
+    setMode("business");
+    setPrefilledSearchQuery(null);
+    mutation.mutate(term);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prefilledSearchQuery, setPrefilledSearchQuery]);
+
+  useEffect(() => {
+    if (wasBuildingRef.current && !estateBuilding && estateReady && query.trim()) {
+      mutation.mutate(query.trim());
+    }
+    wasBuildingRef.current = estateBuilding;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [estateBuilding, estateReady, query]);
+
+  function runBusinessSearch(q?: string) {
+    const term = (q ?? query).trim();
+    if (!term || mutation.isPending) return;
+    mutation.mutate(term);
+  }
+
   const fileResults = (tree?.groups.flatMap((g) => g.files.map((f) => ({ ...f, ext: g.ext }))) ?? [])
     .filter((f) => !query || f.name.toLowerCase().includes(query.toLowerCase()))
     .slice(0, 30);
@@ -73,6 +94,14 @@ export function SearchWorkspace() {
     const kind = String(r.kind ?? r.entity_kind ?? "program").toLowerCase();
     return activeFilters.some((f) => kind.includes(FILTER_MAP[f] ?? f.toLowerCase()));
   });
+
+  const hiddenByFilters = rawBusinessResults.length - businessResults.length;
+  const warnings = (mutation.data?.warnings as string[]) ?? [];
+  const avgConfidence = rawBusinessResults.length
+    ? Math.round(
+        (rawBusinessResults.reduce((sum, r) => sum + Number(r.confidence ?? 0), 0) / rawBusinessResults.length) * 100,
+      )
+    : undefined;
 
   function toggleFilter(filter: string) {
     setActiveFilters((prev) =>
@@ -100,7 +129,7 @@ export function SearchWorkspace() {
           onClick={() => setMode(m)}
           className={cn(
             "block w-full rounded-lg px-3 py-2 text-left text-xs capitalize transition-colors",
-            mode === m ? "bg-white/[0.06] text-cx-text border border-white/20" : "text-cx-muted hover:bg-white/[0.04]",
+            mode === m ? "bg-overlay-muted text-cx-text border border-overlay-strong" : "text-cx-muted hover:bg-overlay-hover",
           )}
         >
           {m} search
@@ -117,11 +146,16 @@ export function SearchWorkspace() {
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && mode === "business" && query && mutation.mutate(query)}
+            onKeyDown={(e) => e.key === "Enter" && mode === "business" && runBusinessSearch()}
             placeholder={mode === "business" ? "Search business logic, rules, programs…" : "Filter files…"}
-            className="w-full rounded-2xl border border-white/10 bg-surface-card py-4 pl-14 pr-4 text-base shadow-elevation-2 outline-none transition-all focus:border-interactive/40 placeholder:text-cx-muted/50"
+            className="w-full rounded-2xl border border-overlay-strong bg-surface-card py-4 pl-14 pr-4 text-base shadow-elevation-2 outline-none transition-all focus:border-interactive/40 placeholder:text-cx-muted/50"
           />
         </div>
+        {mode === "business" && estateBuilding && (
+          <div className="mb-4 rounded-xl border border-interactive/20 bg-interactive-muted px-4 py-2.5 text-xs text-interactive">
+            Estate indexing in progress — results may be incomplete until indexing finishes.
+          </div>
+        )}
         {mode === "business" && (
           <div className="mb-6 flex flex-wrap justify-center gap-2">
             {filters.map((f) => (
@@ -132,8 +166,8 @@ export function SearchWorkspace() {
                 className={cn(
                   "rounded-full border px-3 py-1 text-xs transition-colors",
                   activeFilters.includes(f)
-                    ? "border-white/20 bg-white/[0.06] text-cx-text"
-                    : "border-white/10 bg-white/[0.03] text-cx-muted hover:border-white/15 hover:text-cx-text",
+                    ? "border-overlay-strong bg-overlay-muted text-cx-text"
+                    : "border-overlay-strong bg-overlay-subtle text-cx-muted hover:border-overlay-strong hover:text-cx-text",
                 )}
               >
                 {f}
@@ -143,7 +177,11 @@ export function SearchWorkspace() {
         )}
         {mode === "business" && (
           <div className="mb-6 flex justify-center">
-            <Button onClick={() => query && mutation.mutate(query)} disabled={mutation.isPending} size="lg">
+            <Button
+              onClick={() => runBusinessSearch()}
+              disabled={mutation.isPending || !query.trim()}
+              size="lg"
+            >
               {mutation.isPending ? <Loader2 className="animate-spin" size={18} /> : "Search Estate"}
             </Button>
           </div>
@@ -151,20 +189,67 @@ export function SearchWorkspace() {
       </div>
       <div className="w-full max-w-2xl flex-1 overflow-auto space-y-2">
         {mode === "business" ? (
-          businessResults.map((r, i) => (
-            <Card key={i} hover padding="md" className="animate-slide-up cursor-pointer" onClick={() => openBusinessResult(r)}>
-              <button type="button" className="w-full text-left" onClick={() => openBusinessResult(r)}>
+          <>
+            {mutation.isPending && (
+              <div className="flex items-center justify-center gap-2 py-8 text-sm text-cx-muted">
+                <Loader2 className="animate-spin" size={16} />
+                Searching estate…
+              </div>
+            )}
+            {mutation.error && (
+              <div className="rounded-xl border border-cx-danger/30 bg-cx-danger/10 px-4 py-3 text-sm text-cx-danger">
+                {mutation.error instanceof ApiError ? mutation.error.message : "Search failed. Try again."}
+              </div>
+            )}
+            {!mutation.isPending && warnings.length > 0 && (
+              <div className="rounded-xl border border-cx-warning/20 bg-cx-warning/5 px-4 py-2 text-xs text-cx-muted">
+                {warnings.join(" · ")}
+              </div>
+            )}
+            {!mutation.isPending && hiddenByFilters > 0 && (
+              <div className="flex items-center justify-between rounded-xl border border-overlay bg-overlay-subtle px-4 py-2 text-xs text-cx-muted">
+                <span>{hiddenByFilters} result{hiddenByFilters === 1 ? "" : "s"} hidden by filters</span>
+                <button type="button" className="text-interactive hover:underline" onClick={() => setActiveFilters([])}>
+                  Clear filters
+                </button>
+              </div>
+            )}
+            {!mutation.isPending && mutation.isSuccess && businessResults.length === 0 && (
+              <p className="py-8 text-center text-sm text-cx-muted">
+                No results for &quot;{query.trim()}&quot;
+                {rawBusinessResults.length > 0 ? " with current filters" : ""}.
+              </p>
+            )}
+            {businessResults.map((r, i) => (
+              <Card
+                key={i}
+                hover
+                padding="md"
+                className="animate-slide-up cursor-pointer"
+                onClick={() => openBusinessResult(r)}
+              >
                 <p className="font-mono font-medium text-cx-text">{String(r.program ?? r.business_rule ?? "—")}</p>
-                <p className="mt-1 text-xs text-cx-muted">Score: {String(r.score)} · {String(r.kind ?? r.entity_kind ?? "program")}</p>
-              </button>
-            </Card>
-          ))
+                <p className="mt-1 text-xs text-cx-muted">
+                  Score: {String(r.score)} · {String(r.kind ?? r.entity_kind ?? "program")}
+                  {r.match_stage ? ` · ${String(r.match_stage)}` : ""}
+                </p>
+              </Card>
+            ))}
+          </>
+        ) : fileResults.length === 0 ? (
+          <p className="py-8 text-center text-sm text-cx-muted">
+            {query.trim() ? `No files matching "${query.trim()}"` : "Type to filter files in the project tree."}
+          </p>
         ) : (
           fileResults.map((f) => (
-            <Card key={f.path} hover padding="sm" className="cursor-pointer" onClick={() => openFile({ path: f.path, name: f.name, ext: f.ext })}>
-              <button type="button" className="w-full text-left font-mono text-sm" onClick={() => openFile({ path: f.path, name: f.name, ext: f.ext })}>
-                {f.name}
-              </button>
+            <Card
+              key={f.path}
+              hover
+              padding="sm"
+              className="cursor-pointer"
+              onClick={() => openFile({ path: f.path, name: f.name, ext: f.ext })}
+            >
+              <p className="font-mono text-sm text-cx-text">{f.name}</p>
             </Card>
           ))
         )}
@@ -175,13 +260,35 @@ export function SearchWorkspace() {
   const right = (
     <div className="p-4 space-y-3">
       <SectionLabel>Search Intelligence</SectionLabel>
-      <AICard title="Semantic Search" confidence={88} tools={["embeddings", "graph-rag"]}>
-        <p className="text-xs text-cx-muted">Semantic search across business rules, programs, and estate entities.</p>
+      <AICard
+        title="Semantic Search"
+        confidence={avgConfidence}
+        tools={["embeddings", "graph-rag"]}
+      >
+        <p className="text-xs text-cx-muted">
+          Lexical, graph, and semantic IR matching across business rules, programs, and estate entities.
+        </p>
       </AICard>
-      <div className="rounded-xl border border-white/[0.04] bg-white/[0.02] p-3">
+      <div className="rounded-xl border border-overlay bg-overlay-subtle p-3 space-y-2">
         <div className="flex items-center gap-2 text-xs text-cx-muted">
           <Sparkles size={12} className="text-interactive" />
-          Try: &quot;interest calculation&quot; or &quot;eligibility rules&quot;
+          Try:
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {HINT_QUERIES.map((hint) => (
+            <button
+              key={hint}
+              type="button"
+              onClick={() => {
+                setQuery(hint);
+                setMode("business");
+                runBusinessSearch(hint);
+              }}
+              className="rounded-full border border-overlay-strong bg-overlay-subtle px-2.5 py-1 text-[11px] text-cx-muted transition-colors hover:border-interactive/30 hover:text-cx-text"
+            >
+              {hint}
+            </button>
+          ))}
         </div>
       </div>
     </div>

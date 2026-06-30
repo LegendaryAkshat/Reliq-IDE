@@ -2,6 +2,7 @@ import type { Edge, Node } from "@xyflow/react";
 
 import type { LayoutKind } from "@/stores/graphStore";
 
+import { columnStackLayout } from "./columnStackLayout";
 import { dagreLayout } from "./dagreLayout";
 import { elkLayout } from "./elkLayout";
 import { forceLayout } from "./forceLayout";
@@ -27,6 +28,10 @@ export async function runLayout(
   }
 
   switch (kind) {
+    case "swimlane": {
+      const result = columnStackLayout(nodes, edges);
+      return result.nodes;
+    }
     case "horizontal":
       return elkLayout(nodes, edges, "RIGHT").catch(() => dagreLayout(nodes, edges, "LR"));
     case "vertical":
@@ -42,6 +47,7 @@ export async function runLayout(
 
 export function layoutKindLabel(kind: LayoutKind): string {
   const labels: Record<LayoutKind, string> = {
+    swimlane: "Swimlanes",
     vertical: "Vertical",
     horizontal: "Horizontal",
     radial: "Radial",

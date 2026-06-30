@@ -17,7 +17,7 @@ export function GraphCollaborationPanel({
           key={v.id}
           type="button"
           onClick={() => onLoadView(v)}
-          className="block w-full truncate rounded px-2 py-1 text-left hover:bg-white/5"
+          className="block w-full truncate rounded px-2 py-1 text-left hover:bg-overlay-subtle"
         >
           {v.name}
         </button>

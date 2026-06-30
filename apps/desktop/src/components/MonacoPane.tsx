@@ -1,6 +1,8 @@
 import Editor, { loader, type OnMount } from "@monaco-editor/react";
 import { Loader2 } from "lucide-react";
 import { useMemo, useRef } from "react";
+import { getMonacoTheme } from "@/lib/theme";
+import { useSettingsStore } from "@/stores/settingsStore";
 
 loader.init().then((monaco) => {
   monaco.languages.register({ id: "cobol" });
@@ -51,6 +53,8 @@ interface MonacoPaneProps {
 export function MonacoPane({ content, ext, path, readOnly = false, onChange, onMount, revealLine }: MonacoPaneProps) {
   const language = useMemo(() => LANG_MAP[ext] || "plaintext", [ext]);
   const editorRef = useRef<Parameters<OnMount>[0] | null>(null);
+  const theme = useSettingsStore((s) => s.theme);
+  const monacoTheme = getMonacoTheme(theme);
 
   const handleMount: OnMount = (editor, monaco) => {
     editorRef.current = editor;
@@ -67,7 +71,7 @@ export function MonacoPane({ content, ext, path, readOnly = false, onChange, onM
       height="100%"
       language={language}
       value={content}
-      theme="vs-dark"
+      theme={monacoTheme}
       onChange={(v) => onChange?.(v ?? "")}
       onMount={handleMount}
       options={{

@@ -79,7 +79,7 @@ export function KnowledgeBaseWorkspace() {
           onClick={() => setTab(t)}
           className={cn(
             "block w-full rounded-lg px-3 py-2.5 text-left text-xs font-medium transition-colors mb-1",
-            tab === t ? "bg-white/[0.06] text-cx-text" : "text-cx-muted hover:bg-white/[0.04]",
+            tab === t ? "bg-overlay-muted text-cx-text" : "text-cx-muted hover:bg-overlay-hover",
           )}
         >
           {t}
@@ -111,7 +111,7 @@ export function KnowledgeBaseWorkspace() {
               <h3 className="text-xs font-semibold uppercase text-cx-muted mb-3">By kind</h3>
               <div className="flex flex-wrap gap-2">
                 {Object.entries(byKind).map(([k, v]) => (
-                  <span key={k} className="rounded-full border border-white/10 px-3 py-1 text-xs font-mono">{k}: {v}</span>
+                  <span key={k} className="rounded-full border border-overlay-strong px-3 py-1 text-xs font-mono">{k}: {v}</span>
                 ))}
               </div>
             </Card>
@@ -149,7 +149,7 @@ export function KnowledgeBaseWorkspace() {
             Analyze Impact
           </Button>
           {impactMutation.data && (
-            <pre className="rounded-xl border border-white/10 bg-black/30 p-4 text-xs font-mono overflow-auto max-h-96">
+            <pre className="rounded-xl border border-overlay-strong bg-black/30 p-4 text-xs font-mono overflow-auto max-h-96">
               {JSON.stringify(impactMutation.data, null, 2)}
             </pre>
           )}
@@ -166,7 +166,7 @@ export function KnowledgeBaseWorkspace() {
           </div>
           <ul className="text-xs font-mono space-y-1">
             {((feedbackList?.feedback as Record<string, unknown>[]) ?? []).map((f, i) => (
-              <li key={i} className="rounded px-2 py-1 bg-white/[0.03]">{String(f.action)} — {String(f.note ?? "")}</li>
+              <li key={i} className="rounded px-2 py-1 bg-overlay-subtle">{String(f.action)} — {String(f.note ?? "")}</li>
             ))}
           </ul>
         </div>

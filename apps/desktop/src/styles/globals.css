@@ -85,6 +85,81 @@
   --elevation-3: 0 -1px 0 rgba(255, 255, 255, 0.05) inset, 0 8px 32px rgba(0, 0, 0, 0.35);
   --elevation-4: 0 -1px 0 rgba(255, 255, 255, 0.06) inset, 0 16px 48px rgba(0, 0, 0, 0.45);
   --glow-ai: 0 0 20px rgba(59, 130, 246, 0.1), 0 0 40px rgba(59, 130, 246, 0.04);
+
+  /* Graph canvas tokens (dark) */
+  --graph-bg: #0d0c0c;
+  --graph-vignette: rgba(8, 10, 14, 0.85);
+  --graph-node-fill: #1c1b1a;
+  --graph-node-text: #fafafa;
+  --graph-node-subtext: #a1a1aa;
+  --graph-node-border: rgba(255, 255, 255, 0.08);
+  --graph-edge-flow: #52525b;
+  --graph-edge-perform: #0ea5e9;
+  --graph-edge-goto: #f97316;
+  --graph-edge-copy: #a78bfa;
+  --graph-edge-resource: #64748b;
+  --graph-minimap-mask: rgba(7, 8, 12, 0.75);
+  --graph-dot-color: rgba(161, 161, 170, 0.12);
+  --graph-zone-procedure-bg: rgba(251, 191, 36, 0.02);
+  --graph-zone-procedure-text: #fbbf24;
+  --graph-zone-copy-bg: rgba(167, 139, 250, 0.03);
+  --graph-zone-copy-text: #c4b5fd;
+  --graph-zone-section-bg: #1c1b1a;
+  --graph-zone-section-text: #fafafa;
+  --graph-zone-swimlane-bg: rgba(255, 255, 255, 0.02);
+  --graph-zone-swimlane-border: rgba(255, 255, 255, 0.06);
+  --graph-zone-swimlane-text: #a1a1aa;
+  --graph-selection-bg: rgba(14, 165, 233, 0.08);
+  --graph-selection-border: rgba(14, 165, 233, 0.35);
+  --graph-scrim: rgba(0, 0, 0, 0.4);
+  --graph-accent-program: #57ab5a;
+  --graph-accent-step: #e8a54e;
+  --graph-accent-job: #539bf5;
+  --graph-accent-utility: #f47067;
+  --graph-accent-input: #539bf5;
+  --graph-accent-database: #56d4dd;
+  --graph-accent-proc: #dcbdfb;
+  --graph-accent-output: #6cb6ff;
+  --graph-accent-copy: #a78bfa;
+  --graph-accent-default: #768390;
+}
+
+[data-theme="graphite-light"] {
+  --graph-bg: #f5f5f5;
+  --graph-vignette: rgba(245, 245, 245, 0.85);
+  --graph-node-fill: #ffffff;
+  --graph-node-text: #242424;
+  --graph-node-subtext: #5c5c5c;
+  --graph-node-border: rgba(0, 0, 0, 0.1);
+  --graph-edge-flow: #737373;
+  --graph-edge-perform: #0078d4;
+  --graph-edge-goto: #ca5010;
+  --graph-edge-copy: #7c3aed;
+  --graph-edge-resource: #64748b;
+  --graph-minimap-mask: rgba(245, 245, 245, 0.75);
+  --graph-dot-color: rgba(0, 0, 0, 0.08);
+  --graph-zone-procedure-bg: rgba(234, 179, 8, 0.04);
+  --graph-zone-procedure-text: #b45309;
+  --graph-zone-copy-bg: rgba(139, 92, 246, 0.04);
+  --graph-zone-copy-text: #6d28d9;
+  --graph-zone-section-bg: #ffffff;
+  --graph-zone-section-text: #242424;
+  --graph-zone-swimlane-bg: rgba(0, 0, 0, 0.02);
+  --graph-zone-swimlane-border: rgba(0, 0, 0, 0.08);
+  --graph-zone-swimlane-text: #5c5c5c;
+  --graph-selection-bg: rgba(0, 120, 212, 0.08);
+  --graph-selection-border: rgba(0, 120, 212, 0.35);
+  --graph-scrim: rgba(0, 0, 0, 0.35);
+  --graph-accent-program: #107c10;
+  --graph-accent-step: #b45309;
+  --graph-accent-job: #0078d4;
+  --graph-accent-utility: #c42b1c;
+  --graph-accent-input: #0078d4;
+  --graph-accent-database: #0e7490;
+  --graph-accent-proc: #7c3aed;
+  --graph-accent-output: #106ebe;
+  --graph-accent-copy: #7c3aed;
+  --graph-accent-default: #5c5c5c;
 }
 
 @layer utilities {
@@ -136,6 +211,36 @@
   .ai-panel {
     background: linear-gradient(180deg, rgba(59, 130, 246, 0.04) 0%, transparent 140px);
   }
+  .program-explorer-hero,
+  .workspace-hero {
+    background: radial-gradient(ellipse 80% 50% at 50% -20%, rgba(14, 165, 233, 0.06), transparent);
+  }
+  .text-display {
+    font-size: 2.25rem;
+    line-height: 2.5rem;
+    letter-spacing: -0.025em;
+  }
+  .stagger-1 { animation-delay: 0.05s; animation-fill-mode: both; }
+  .stagger-2 { animation-delay: 0.1s; animation-fill-mode: both; }
+  .stagger-3 { animation-delay: 0.15s; animation-fill-mode: both; }
+  .stagger-4 { animation-delay: 0.2s; animation-fill-mode: both; }
+  .stagger-5 { animation-delay: 0.25s; animation-fill-mode: both; }
+  .progress-shimmer {
+    background: linear-gradient(90deg, rgba(255,255,255,0.15) 0%, rgba(255,255,255,0.45) 50%, rgba(255,255,255,0.15) 100%);
+    background-size: 200% 100%;
+    animation: shimmer 1.5s ease-in-out infinite;
+  }
+  .activity-bar-glow {
+    box-shadow: 0 0 12px var(--cx-ai-glow);
+  }
+  .bg-overlay-subtle { background-color: rgba(255, 255, 255, 0.03); }
+  .bg-overlay-muted { background-color: rgba(255, 255, 255, 0.06); }
+  .bg-overlay-hover { background-color: rgba(255, 255, 255, 0.04); }
+  .hover\:bg-overlay-hover:hover { background-color: rgba(255, 255, 255, 0.04); }
+  .hover\:bg-overlay-subtle:hover { background-color: rgba(255, 255, 255, 0.03); }
+  .border-overlay { border-color: rgba(255, 255, 255, 0.06); }
+  .border-overlay-strong { border-color: rgba(255, 255, 255, 0.08); }
+  .bg-overlay-accent { background-color: rgba(255, 255, 255, 0.5); }
   .section-label {
     font-size: 11px;
     font-weight: 600;
@@ -343,4 +448,12 @@
 @keyframes shimmer {
   0% { background-position: -200% 0; }
   100% { background-position: 200% 0; }
+}
+@keyframes node-flash {
+  0%, 100% { box-shadow: 0 0 0 transparent; }
+  30% { box-shadow: var(--graph-node-selected-glow, 0 0 20px rgba(14, 165, 233, 0.25)); }
+}
+@keyframes node-ripple {
+  0% { box-shadow: 0 0 0 0 var(--graph-selection-border, rgba(14, 165, 233, 0.35)); }
+  100% { box-shadow: 0 0 0 16px transparent; }
 }

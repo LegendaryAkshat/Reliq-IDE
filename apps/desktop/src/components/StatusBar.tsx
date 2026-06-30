@@ -6,6 +6,7 @@ import { api } from "@/api/client";
 
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
+import { ProductBrand } from "@/design-system/ProductBrand";
 import { StatusChip } from "@/design-system/StatusChip";
 
 import { Button } from "@/design-system/Button";
@@ -112,9 +113,9 @@ export function StatusBar() {
 
   return (
 
-    <footer className="flex h-7 items-center gap-3 border-t border-white/[0.06] bg-surface-panel/90 px-4 text-xs backdrop-blur-md">
+    <footer className="flex h-7 items-center gap-3 border-t border-overlay bg-surface-panel/90 px-4 text-xs backdrop-blur-md">
 
-      <span className="font-semibold tracking-tight text-cx-text">Legacy Studio</span>
+      <ProductBrand size="sm" />
 
       <StatusChip status={backendReady ? "connected" : "offline"} label={backendReady ? "Connected" : "Offline"} />
 
@@ -130,11 +131,11 @@ export function StatusBar() {
 
           <span>{ws.file_count.toLocaleString()} files</span>
 
-          <span className="text-white/20">·</span>
+          <span className="text-cx-muted/40">·</span>
 
           <span>{ws.extension_count} types</span>
 
-          <span className="text-white/20">·</span>
+          <span className="text-cx-muted/40">·</span>
 
           <span>{String(ws.cache?.db_size_mb ?? "—")} MB cache</span>
 

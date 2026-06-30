@@ -1,6 +1,7 @@
 import type { Edge, Node } from "@xyflow/react";
 
 import type { LayoutOptions } from "./types";
+import { columnStackLayout } from "./columnStackLayout";
 import { dagreLayout } from "./dagreLayout";
 import { elkLayout } from "./elkLayout";
 import { forceLayout } from "./forceLayout";
@@ -14,6 +15,10 @@ export async function runLayoutInWorker(
 ): Promise<Node[]> {
   const { kind, centerNodeId } = options;
   switch (kind) {
+    case "swimlane": {
+      const result = columnStackLayout(nodes, edges);
+      return result.nodes;
+    }
     case "horizontal":
       return elkLayout(nodes, edges, "RIGHT").catch(() => dagreLayout(nodes, edges, "LR"));
     case "vertical":

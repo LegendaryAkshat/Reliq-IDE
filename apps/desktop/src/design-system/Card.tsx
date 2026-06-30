@@ -19,9 +19,9 @@ export function Card({ children, hover = false, padding = "md", elevated = true,
   return (
     <div
       className={cn(
-        "rounded-xl border border-white/5 bg-surface-card",
+        "rounded-xl border border-overlay bg-surface-card",
         elevated && "shadow-elevation-2",
-        hover && "transition-all duration-200 hover:border-white/10 hover:-translate-y-0.5",
+        hover && "transition-all duration-200 hover:border-overlay-strong hover:-translate-y-0.5",
         paddingMap[padding],
         className,
       )}

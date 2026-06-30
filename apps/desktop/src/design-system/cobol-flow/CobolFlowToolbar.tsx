@@ -1,0 +1,69 @@
+import { Download, Maximize2, Minus, Plus, RotateCcw } from "lucide-react";
+
+import { useReactFlow } from "@xyflow/react";
+
+import type { CobolFlowGraph } from "@/api/client";
+
+import { useCobolFlowExport } from "./CobolFlowEngine";
+
+interface CobolFlowToolbarProps {
+  onPopOut?: () => void;
+  onResetLayout?: () => void;
+  graph?: CobolFlowGraph;
+  programName?: string;
+}
+
+export function CobolFlowToolbar({ onPopOut, onResetLayout, graph, programName }: CobolFlowToolbarProps) {
+  const { zoomIn, zoomOut, fitView } = useReactFlow();
+  const { exportPng, exportJson } = useCobolFlowExport(programName);
+
+  return (
+    <div className="glass-panel flex shrink-0 flex-wrap items-center gap-1.5 border-b border-overlay px-3 py-2">
+      <span className="mr-2 text-[10px] font-semibold uppercase tracking-wider text-cx-muted">Graph</span>
+      <button type="button" className="graph-toolbar-btn" title="Zoom out" onClick={() => zoomOut({ duration: 200 })}>
+        <Minus size={14} />
+      </button>
+      <button type="button" className="graph-toolbar-btn" title="Zoom in" onClick={() => zoomIn({ duration: 200 })}>
+        <Plus size={14} />
+      </button>
+      <button
+        type="button"
+        className="graph-toolbar-btn text-xs px-2"
+        title="Fit view"
+        onClick={() => fitView({ padding: 0.15, duration: 300 })}
+      >
+        Fit
+      </button>
+      {onResetLayout && (
+        <button type="button" className="graph-toolbar-btn text-xs px-2" title="Reset layout" onClick={onResetLayout}>
+          <RotateCcw size={14} />
+          <span className="ml-1">Reset layout</span>
+        </button>
+      )}
+      <div className="mx-1 h-4 w-px bg-overlay-muted" />
+      <button type="button" className="graph-toolbar-btn text-xs px-2" title="Export PNG" onClick={() => void exportPng()}>
+        <Download size={14} />
+        <span className="ml-1">PNG</span>
+      </button>
+      {graph && (
+        <button type="button" className="graph-toolbar-btn text-xs px-2" title="Export JSON" onClick={() => exportJson(graph)}>
+          JSON
+        </button>
+      )}
+      {onPopOut && (
+        <>
+          <div className="mx-1 h-4 w-px bg-overlay-muted" />
+          <button
+            type="button"
+            className="graph-toolbar-btn flex items-center gap-1.5 border border-interactive/30 bg-interactive-muted px-2.5 text-interactive"
+            title="Pop out fullscreen"
+            onClick={onPopOut}
+          >
+            <Maximize2 size={14} />
+            <span className="text-xs font-medium">Pop out</span>
+          </button>
+        </>
+      )}
+    </div>
+  );
+}

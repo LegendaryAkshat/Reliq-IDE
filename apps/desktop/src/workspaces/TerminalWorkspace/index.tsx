@@ -94,7 +94,7 @@ export function TerminalWorkspace() {
     term.loadAddon(fit);
     term.open(containerRef.current);
     fit.fit();
-    term.write(MOCK_3270.replace(/\r?\n/g, "\r\n"));
+    term.writeln(MOCK_3270);
     term.write("\r\n DEV01> ");
     termRef.current = term;
     const ro = new ResizeObserver(() => fit.fit());
@@ -133,17 +133,17 @@ export function TerminalWorkspace() {
 
   const center = (
     <div className="relative h-full p-3">
-      <div className="absolute inset-3 rounded-xl border border-white/[0.06] shadow-elevation-3 overflow-hidden">
+      <div className="absolute inset-3 rounded-xl border border-overlay shadow-elevation-3 overflow-hidden">
         <div ref={containerRef} className="h-full" />
       </div>
-      <div className="absolute bottom-6 left-1/2 flex -translate-x-1/2 gap-1 rounded-xl border border-white/10 bg-surface-card/95 px-2 py-1.5 shadow-elevation-2 backdrop-blur-md">
+      <div className="absolute bottom-6 left-1/2 flex -translate-x-1/2 gap-1 rounded-xl border border-overlay-strong bg-surface-card/95 px-2 py-1.5 shadow-elevation-2 backdrop-blur-md">
         {pfKeys.map((k) => (
           <button
             key={k}
             type="button"
             title={PF_ACTIONS[k]?.label}
             onClick={() => handlePfKey(k)}
-            className="rounded-lg px-3 py-1.5 font-mono text-[10px] font-medium text-cx-muted transition-all hover:bg-white/[0.06] hover:text-cx-text"
+            className="rounded-lg px-3 py-1.5 font-mono text-[10px] font-medium text-cx-muted transition-all hover:bg-overlay-muted hover:text-cx-text"
           >
             {k}
           </button>

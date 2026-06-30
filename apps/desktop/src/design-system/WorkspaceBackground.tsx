@@ -64,6 +64,8 @@ export function PanelSection({
 
   action,
 
+  id,
+
 }: {
 
   title: string;
@@ -72,11 +74,13 @@ export function PanelSection({
 
   action?: ReactNode;
 
+  id?: string;
+
 }) {
 
   return (
 
-    <section className="border-b border-white/[0.04] last:border-b-0">
+    <section id={id} className="border-b border-overlay last:border-b-0">
 
       <div className="flex items-center justify-between px-3 py-2.5">
 

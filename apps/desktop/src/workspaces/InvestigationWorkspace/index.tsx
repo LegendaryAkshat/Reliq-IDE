@@ -6,6 +6,8 @@ import { api } from "@/api/client";
 
 import { AICard } from "@/design-system/AICard";
 
+import { PanelScrollArea } from "@/design-system/PanelScrollArea";
+
 import { ShellPanels } from "@/design-system/ShellPanels";
 
 import { Button } from "@/design-system/Button";
@@ -181,7 +183,7 @@ export function InvestigationWorkspace() {
               "max-w-[85%] rounded-2xl px-4 py-3 text-sm leading-relaxed animate-slide-up",
               m.role === "user"
                 ? "ml-auto bg-interactive/12 border border-interactive/20 text-cx-text"
-                : "mr-8 bg-surface-card border border-white/[0.06] text-cx-text/90",
+                : "mr-8 bg-surface-card border border-overlay text-cx-text/90",
             )}
           >
             {m.content}
@@ -194,7 +196,7 @@ export function InvestigationWorkspace() {
           </div>
         )}
       </div>
-      <div className="border-t border-white/[0.06] bg-surface-panel/80 p-4 flex gap-2 backdrop-blur-md">
+      <div className="border-t border-overlay bg-surface-panel/80 p-4 flex gap-2 backdrop-blur-md">
         <input
           value={input}
           onChange={(e) => setInput(e.target.value)}
@@ -208,11 +210,11 @@ export function InvestigationWorkspace() {
   );
 
   const right = (
-    <div className="flex h-full flex-col gap-3 overflow-auto p-4">
+    <PanelScrollArea className="gap-3 p-4">
       <SectionLabel>Root Cause AI</SectionLabel>
       {pendingTool && (
         <AICard title="Tool Approval Required" confidence={95} className="border-cx-warning/30">
-          <p className="text-xs mb-3">Allow AI to run <code className="rounded bg-white/5 px-1 py-0.5 font-mono text-interactive">{pendingTool}</code> on current focus?</p>
+          <p className="text-xs mb-3">Allow AI to run <code className="rounded bg-overlay-subtle px-1 py-0.5 font-mono text-interactive">{pendingTool}</code> on current focus?</p>
           <div className="flex gap-2">
             <Button variant="approval" size="sm" onClick={approveTool} icon={<Check size={12} />}>Approve</Button>
             <Button variant="reject" size="sm" onClick={() => setPendingTool(null)} icon={<X size={12} />}>Deny</Button>
@@ -226,7 +228,7 @@ export function InvestigationWorkspace() {
             <li key={t.step} className="relative flex items-center gap-3 py-2 text-xs">
               <span className={cn(
                 "relative z-10 h-3.5 w-3.5 rounded-full border-2",
-                t.done ? "border-interactive bg-interactive shadow-[0_0_8px_rgba(14,165,233,0.4)]" : "border-white/20 bg-surface-panel",
+                t.done ? "border-interactive bg-interactive shadow-[0_0_8px_rgba(14,165,233,0.4)]" : "border-overlay-strong bg-surface-panel",
               )} />
               {t.label}
             </li>
@@ -240,7 +242,7 @@ export function InvestigationWorkspace() {
               <button
                 type="button"
                 onClick={() => handleSuggestion(s)}
-                className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 hover:bg-white/[0.03] cursor-pointer transition-colors hover:text-interactive text-left"
+                className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 hover:bg-overlay-subtle cursor-pointer transition-colors hover:text-interactive text-left"
               >
                 <Sparkles size={11} className="text-interactive/50 shrink-0" /> {s}
               </button>
@@ -248,7 +250,7 @@ export function InvestigationWorkspace() {
           ))}
         </ul>
         {lastChatSources.length > 0 && (
-          <div className="mt-4 border-t border-white/10 pt-3">
+          <div className="mt-4 border-t border-overlay-strong pt-3">
             <div className="text-[10px] uppercase text-cx-muted mb-2">Sources</div>
             {lastChatSources.map((s, i) => (
               <button
@@ -266,7 +268,7 @@ export function InvestigationWorkspace() {
           </div>
         )}
       </AICard>
-    </div>
+    </PanelScrollArea>
   );
 
   const bottom = (
@@ -281,7 +283,7 @@ export function InvestigationWorkspace() {
       {bottomTab === "sources" && (
         <ul className="space-y-1 text-xs font-mono">
           {lastChatSources.map((s, i) => (
-            <li key={i} className="rounded px-2 py-1 hover:bg-white/[0.03]">{s.kind}: {s.label} — {s.detail}</li>
+            <li key={i} className="rounded px-2 py-1 hover:bg-overlay-subtle">{s.kind}: {s.label} — {s.detail}</li>
           ))}
           {!lastChatSources.length && <li className="text-cx-muted">Sources appear after AI responses.</li>}
         </ul>

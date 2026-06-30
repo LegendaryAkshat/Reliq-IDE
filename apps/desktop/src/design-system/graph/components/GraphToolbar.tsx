@@ -38,7 +38,7 @@ interface GraphToolbarProps {
   className?: string;
 }
 
-const LAYOUTS: LayoutKind[] = ["vertical", "horizontal", "radial", "force"];
+const LAYOUTS: LayoutKind[] = ["swimlane", "vertical", "horizontal", "radial", "force"];
 
 export function GraphToolbar({
   data,
@@ -58,6 +58,7 @@ export function GraphToolbar({
   const showLegend = useGraphStore((s) => s.showLegend);
   const showMinimap = useGraphStore((s) => s.showMinimap);
   const resetViewStore = useGraphStore((s) => s.resetView);
+  const clearPinnedNodes = useGraphStore((s) => s.clearPinnedNodes);
 
   const { zoomIn, zoomOut } = useReactFlow();
   const { fitGraph, centerGraph, resetView } = useGraphCamera();
@@ -80,7 +81,7 @@ export function GraphToolbar({
       {!compact && (
         <>
           <GraphSearch data={data} onSelectNode={handleSearchSelect} />
-          <div className="mx-0.5 h-5 w-px bg-white/10" />
+          <div className="mx-0.5 h-5 w-px bg-overlay-muted" />
         </>
       )}
 
@@ -102,7 +103,7 @@ export function GraphToolbar({
             snapshot();
             setLayoutKind(e.target.value as LayoutKind);
           }}
-          className="graph-toolbar-select appearance-none rounded-lg border border-white/10 bg-white/[0.03] py-1 pl-2 pr-6 text-[10px] text-cx-text outline-none"
+          className="graph-toolbar-select appearance-none rounded-lg border border-overlay-strong bg-overlay-subtle py-1 pl-2 pr-6 text-[10px] text-cx-text outline-none"
         >
           {LAYOUTS.map((l) => (
             <option key={l} value={l}>
@@ -113,7 +114,7 @@ export function GraphToolbar({
         <ChevronDown size={12} className="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 text-cx-muted" />
       </div>
 
-      <div className="mx-0.5 h-5 w-px bg-white/10" />
+      <div className="mx-0.5 h-5 w-px bg-overlay-muted" />
 
       <button type="button" title="Zoom in" onClick={() => zoomIn({ duration: 200 })} className="graph-toolbar-btn">
         <ZoomIn size={14} />
@@ -136,7 +137,7 @@ export function GraphToolbar({
         <LayoutGrid size={14} />
       </button>
 
-      <div className="mx-0.5 h-5 w-px bg-white/10" />
+      <div className="mx-0.5 h-5 w-px bg-overlay-muted" />
 
       <button
         type="button"
@@ -155,7 +156,7 @@ export function GraphToolbar({
         Map
       </button>
 
-      <div className="mx-0.5 h-5 w-px bg-white/10" />
+      <div className="mx-0.5 h-5 w-px bg-overlay-muted" />
 
       <button type="button" title="Undo" onClick={undo} className="graph-toolbar-btn">
         <Undo2 size={14} />
@@ -167,6 +168,7 @@ export function GraphToolbar({
         type="button"
         title="Reset view"
         onClick={() => {
+          clearPinnedNodes();
           resetView();
           resetViewStore();
         }}
@@ -179,14 +181,14 @@ export function GraphToolbar({
         <button type="button" title="Export" className="graph-toolbar-btn">
           <Download size={14} />
         </button>
-        <div className="absolute right-0 top-full mt-1 hidden min-w-[120px] rounded-lg border border-white/10 bg-surface-card py-1 shadow-elevation-3 group-hover:block group-focus-within:block">
-          <button type="button" className="block w-full px-3 py-1.5 text-left text-[10px] hover:bg-white/5" onClick={() => exportJson()}>
+        <div className="absolute right-0 top-full mt-1 hidden min-w-[120px] rounded-lg border border-overlay-strong bg-surface-card py-1 shadow-elevation-3 group-hover:block group-focus-within:block">
+          <button type="button" className="block w-full px-3 py-1.5 text-left text-[10px] hover:bg-overlay-subtle" onClick={() => exportJson()}>
             Export JSON
           </button>
-          <button type="button" className="block w-full px-3 py-1.5 text-left text-[10px] hover:bg-white/5" onClick={() => void exportPng()}>
+          <button type="button" className="block w-full px-3 py-1.5 text-left text-[10px] hover:bg-overlay-subtle" onClick={() => void exportPng()}>
             Export PNG
           </button>
-          <button type="button" className="block w-full px-3 py-1.5 text-left text-[10px] hover:bg-white/5" onClick={() => exportSvg()}>
+          <button type="button" className="block w-full px-3 py-1.5 text-left text-[10px] hover:bg-overlay-subtle" onClick={() => exportSvg()}>
             Export SVG
           </button>
         </div>

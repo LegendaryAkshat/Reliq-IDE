@@ -1,31 +1,42 @@
+use std::collections::HashSet;
 use std::time::Instant;
 
 use reliq_workspace::{entities_by_kind, EstateSnapshot};
 use serde_json::{json, Value};
+
+use crate::scoring::{confidence_label, entry_score};
 
 /// Scored entry point discovery (mirrors `ir_platform.entry_points.discover_entry_points`).
 pub fn discover_entry_points(store: &EstateSnapshot, max_results: usize) -> Value {
     let started = Instant::now();
     let mut entries: Vec<Value> = Vec::new();
 
+    let mut jcl_roots: HashSet<String> = HashSet::new();
+    for ent in store.entities.values() {
+        if ent.kind == "jcl_step" {
+            if let Some(pgm) = ent
+                .properties
+                .get("program")
+                .or_else(|| ent.properties.get("launcher"))
+                .and_then(|v| v.as_str())
+            {
+                jcl_roots.insert(pgm.to_uppercase());
+            }
+        }
+    }
+
     for ent in entities_by_kind(store, "program") {
-        let fan_in = reliq_workspace::dependents_of(store, &ent.id).len();
-        let fan_out = reliq_workspace::dependencies_of(store, &ent.id).len();
-        let score = 5.0 + fan_in as f64 * 0.5 + fan_out as f64 * 0.3
-            + if ent.properties.get("is_entry_point").and_then(|v| v.as_bool()).unwrap_or(false) {
-                3.0
-            } else {
-                0.0
-            };
+        let (score, reasons) = entry_score(store, &ent.id, &jcl_roots);
         if score > 0.0 {
+            let confidence = (0.5 + score / 20.0).min(0.98);
             entries.push(json!({
                 "type": "Program",
                 "name": ent.name,
                 "program": ent.name,
                 "score": score,
-                "confidence": (0.5 + score / 20.0).min(0.98),
-                "confidence_label": if score > 8.0 { "high" } else { "medium" },
-                "reasons": ["Program entity in knowledge graph"],
+                "confidence": confidence,
+                "confidence_label": confidence_label(confidence),
+                "reasons": reasons,
                 "graph_paths": [format!("PROGRAM:{}", ent.name)],
                 "source_files": ent.source_files,
             }));

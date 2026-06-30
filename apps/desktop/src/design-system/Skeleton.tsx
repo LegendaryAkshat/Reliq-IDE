@@ -21,7 +21,7 @@ export function Skeleton({ className, variant = "rectangular" }: SkeletonProps) 
 
 export function SkeletonCard() {
   return (
-    <div className="rounded-xl border border-white/5 bg-surface-card p-4 space-y-3">
+    <div className="rounded-xl border border-overlay bg-surface-card p-4 space-y-3">
       <Skeleton className="h-3 w-24" variant="text" />
       <Skeleton className="h-8 w-32" variant="text" />
     </div>

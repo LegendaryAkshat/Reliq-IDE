@@ -3,6 +3,8 @@ import { useCallback } from "react";
 import { getNodesBounds, getViewportForBounds, useReactFlow } from "@xyflow/react";
 import { toPng } from "html-to-image";
 
+import { getGraphExportBackground, readCssVar } from "@/lib/graphTheme";
+
 import type { GraphPayload } from "../utils/graphTransform";
 
 export function useGraphExport(data?: GraphPayload) {
@@ -24,7 +26,7 @@ export function useGraphExport(data?: GraphPayload) {
     const viewport = document.querySelector(".react-flow__viewport") as HTMLElement | null;
     if (!viewport) return false;
     const dataUrl = await toPng(viewport, {
-      backgroundColor: "#0d0c0c",
+      backgroundColor: getGraphExportBackground(),
       pixelRatio: 2,
     });
     const a = document.createElement("a");
@@ -37,13 +39,17 @@ export function useGraphExport(data?: GraphPayload) {
   const exportSvg = useCallback(() => {
     const nodes = getNodes();
     if (!nodes.length) return false;
+    const bg = getGraphExportBackground();
+    const nodeFill = readCssVar("--surface-raised", "#222120");
+    const textFill = readCssVar("--cx-text", "#e8ecf4");
+    const stroke = readCssVar("--graph-node-border", "#52525b");
     const bounds = getNodesBounds(nodes);
     const vp = getViewportForBounds(bounds, bounds.width + 100, bounds.height + 100, 0.05, 2, 0.2);
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${bounds.width + 100}" height="${bounds.height + 100}" viewBox="0 0 ${bounds.width + 100} ${bounds.height + 100}">
-      <rect width="100%" height="100%" fill="#0d0c0c"/>
+      <rect width="100%" height="100%" fill="${bg}"/>
       <g transform="translate(${vp.x},${vp.y}) scale(${vp.zoom})">
-        ${nodes.map((n) => `<rect x="${n.position.x}" y="${n.position.y}" width="160" height="56" rx="8" fill="#222120" stroke="#52525b" stroke-width="1"/>
-        <text x="${n.position.x + 8}" y="${n.position.y + 32}" fill="#e8ecf4" font-size="11">${(n.data as { label?: string }).label ?? n.id}</text>`).join("")}
+        ${nodes.map((n) => `<rect x="${n.position.x}" y="${n.position.y}" width="160" height="56" rx="8" fill="${nodeFill}" stroke="${stroke}" stroke-width="1"/>
+        <text x="${n.position.x + 8}" y="${n.position.y + 32}" fill="${textFill}" font-size="11">${(n.data as { label?: string }).label ?? n.id}</text>`).join("")}
       </g>
     </svg>`;
     const blob = new Blob([svg], { type: "image/svg+xml" });

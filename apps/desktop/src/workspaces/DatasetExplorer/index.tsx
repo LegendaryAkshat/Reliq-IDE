@@ -19,6 +19,8 @@ import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { SectionLabel } from "@/design-system/SectionLabel";
 
 import { cn } from "@/lib/utils";
+import { getMonacoTheme } from "@/lib/theme";
+import { useSettingsStore } from "@/stores/settingsStore";
 
 import Editor from "@monaco-editor/react";
 
@@ -31,8 +33,9 @@ export function DatasetExplorerWorkspace() {
   const [selected, setSelected] = useState<{ id: string; name: string; path?: string; kind: string } | null>(null);
 
   const bottomTab = useWorkspaceStore((s) => s.bottomPanelTab);
-
   const setBottomTab = useWorkspaceStore((s) => s.setBottomPanelTab);
+  const theme = useSettingsStore((s) => s.theme);
+  const monacoTheme = getMonacoTheme(theme);
 
 
 
@@ -71,7 +74,7 @@ export function DatasetExplorerWorkspace() {
 
     <div className="flex h-full flex-col overflow-hidden">
 
-      <div className="border-b border-white/[0.06] px-4 py-3 text-[11px] font-semibold uppercase tracking-wider text-cx-muted">Dataset Explorer</div>
+      <div className="border-b border-overlay px-4 py-3 text-[11px] font-semibold uppercase tracking-wider text-cx-muted">Dataset Explorer</div>
 
       <div className="flex-1 overflow-auto p-2">
 
@@ -97,7 +100,7 @@ export function DatasetExplorerWorkspace() {
 
                     "flex w-full items-center gap-2 truncate rounded-md px-2 py-1.5 text-left text-xs font-mono transition-colors",
 
-                    selected?.id === item.id ? "bg-white/[0.06] text-cx-text" : "hover:bg-white/[0.04]",
+                    selected?.id === item.id ? "bg-overlay-muted text-cx-text" : "hover:bg-overlay-hover",
 
                   )}
 
@@ -145,11 +148,11 @@ export function DatasetExplorerWorkspace() {
 
     <div className="flex h-full flex-col">
 
-      <div className="border-b border-white/[0.06] bg-surface-panel/80 px-4 py-2.5 font-mono text-sm font-medium">{selected.name}</div>
+      <div className="border-b border-overlay bg-surface-panel/80 px-4 py-2.5 font-mono text-sm font-medium">{selected.name}</div>
 
       <div className="flex-1 min-h-0">
 
-        <Editor height="100%" language="plaintext" value={fileData.content} theme="vs-dark" options={{ readOnly: true, minimap: { enabled: false }, fontFamily: '"IBM Plex Mono", monospace' }} />
+        <Editor height="100%" language="plaintext" value={fileData.content} theme={monacoTheme} options={{ readOnly: true, minimap: { enabled: false }, fontFamily: '"IBM Plex Mono", monospace' }} />
 
       </div>
 

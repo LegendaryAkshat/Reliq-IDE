@@ -17,6 +17,10 @@ pub use adapter::{
 pub use engine::{COBOLAnalysisEngine, COBOL_EXTENSIONS};
 pub use graph_builder::{build_copybook_graph, build_graph, merge_graphs};
 pub use models::*;
+pub use copy_catalog::{
+    collect_copybook_dependencies, collect_copybook_procedure_links, flatten_variables,
+    resolve_paragraph_for_line, CopyCatalog, CopyDependency, CopyProcedureLink,
+};
 pub use normalize::normalize_source;
 pub use output::{AnalysisResult, ProgramSummary};
 pub use parser::{build_ast_from_normalized, parse_cobol_source};

@@ -36,7 +36,7 @@ function Section({
 }) {
   const [open, setOpen] = useState(defaultOpen);
   return (
-    <div className="border-b border-white/[0.06] last:border-0">
+    <div className="border-b border-overlay last:border-0">
       <button
         type="button"
         onClick={() => setOpen(!open)}
@@ -80,7 +80,7 @@ export function NodeInspector({
         className,
       )}
     >
-      <div className="flex items-center justify-between border-b border-white/[0.06] px-4 py-3">
+      <div className="flex items-center justify-between border-b border-overlay px-4 py-3">
         <div className="flex items-center gap-2 min-w-0">
           <Box size={14} className="shrink-0 text-cx-muted" />
           <div className="min-w-0">
@@ -88,7 +88,7 @@ export function NodeInspector({
             <div className="text-[10px] uppercase text-cx-muted">{displayKind}</div>
           </div>
         </div>
-        <button type="button" onClick={onClose} className="rounded-lg p-1 text-cx-muted hover:bg-white/5 hover:text-cx-text">
+        <button type="button" onClick={onClose} className="rounded-lg p-1 text-cx-muted hover:bg-overlay-subtle hover:text-cx-text">
           <X size={14} />
         </button>
       </div>
@@ -172,7 +172,7 @@ export function NodeInspector({
         </Section>
       </div>
 
-      <div className="space-y-1.5 border-t border-white/[0.06] p-3">
+      <div className="space-y-1.5 border-t border-overlay p-3">
         <Button variant="secondary" size="sm" className="w-full justify-start" onClick={onOpenSource}>
           <ExternalLink size={12} className="mr-2" />
           Open Source

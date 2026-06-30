@@ -33,6 +33,7 @@ export function useEstateBuildPoll(projectId: string | null) {
       qc.invalidateQueries({ queryKey: ["jobs", projectId] });
       qc.invalidateQueries({ queryKey: ["tree", projectId] });
       qc.invalidateQueries({ queryKey: ["workspace", projectId] });
+      qc.removeQueries({ queryKey: ["search-business", projectId] });
     }
     wasBuilding.current = data.building;
   }, [data, projectId, qc]);

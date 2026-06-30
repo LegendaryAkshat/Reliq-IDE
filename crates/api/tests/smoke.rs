@@ -135,3 +135,67 @@ fn estate_build_force_rebuild() {
     .expect("force build");
     assert_eq!(build["status"], "started");
 }
+
+#[test]
+fn reindex_persists_index_and_viewer_cache_survives() {
+    let (_dir, root) = setup_fixture();
+    let reg = dispatch(
+        "POST".into(),
+        "/v1/projects/register".into(),
+        None,
+        Some(json!({ "root_path": root })),
+    )
+    .expect("register");
+    let project_id = reg["project_id"].as_str().unwrap();
+
+    let viewer1 = dispatch(
+        "GET".into(),
+        format!("/v1/projects/{project_id}/viewer"),
+        Some(HashMap::from([
+            ("path".into(), "sample.jcl".into()),
+            ("theme".into(), "dark".into()),
+        ])),
+        None,
+    )
+    .expect("viewer");
+    assert_eq!(viewer1["kind"], "jcl");
+    assert!(
+        viewer1["graph"]["nodes"]
+            .as_array()
+            .map(|a| !a.is_empty())
+            .unwrap_or(false)
+    );
+
+    let reindex = dispatch(
+        "POST".into(),
+        format!("/v1/projects/{project_id}/reindex"),
+        None,
+        Some(json!({ "extra_ignore": [] })),
+    )
+    .expect("reindex");
+    assert!(reindex["file_count"].as_u64().unwrap_or(0) >= 3);
+
+    // Second viewer call should still return graph (re-cached or stale-hit by mtime)
+    let viewer2 = dispatch(
+        "GET".into(),
+        format!("/v1/projects/{project_id}/viewer"),
+        Some(HashMap::from([
+            ("path".into(), "sample.jcl".into()),
+            ("theme".into(), "dark".into()),
+        ])),
+        None,
+    )
+    .expect("viewer2");
+    assert_eq!(viewer2["kind"], "jcl");
+
+    let ws = dispatch(
+        "GET".into(),
+        format!("/v1/projects/{project_id}/workspace"),
+        None,
+        None,
+    )
+    .expect("workspace");
+    let cache = &ws["cache"];
+    assert!(cache["indexed_files"].as_i64().unwrap_or(0) >= 3);
+    assert!(cache["viewer_cache"].as_i64().unwrap_or(0) >= 1);
+}

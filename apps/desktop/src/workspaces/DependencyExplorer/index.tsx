@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { useQuery } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, Loader2, Box } from "lucide-react";
@@ -7,6 +7,9 @@ import { api } from "@/api/client";
 import { ShellPanels } from "@/design-system/ShellPanels";
 import { PanelSection } from "@/design-system/WorkspaceBackground";
 import { StatusBadge } from "@/design-system/StatusBadge";
+import { EmptyState } from "@/design-system/EmptyState";
+import { AICard } from "@/design-system/AICard";
+import { Button } from "@/design-system/Button";
 import {
   GraphCanvasView,
   depthPresetToApi,
@@ -19,6 +22,11 @@ import { useGraphStore } from "@/stores/graphStore";
 import { openEntityInEditor } from "@/lib/workspaceActions";
 import { showToast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
+
+function validGraphCenter(center: { kind?: string; name?: string; id?: string } | null) {
+  if (!center?.name?.trim()) return null;
+  return center;
+}
 
 export function DependencyExplorerWorkspace() {
   const projectId = useWorkspaceStore((s) => s.projectId)!;
@@ -41,25 +49,38 @@ export function DependencyExplorerWorkspace() {
   const graphRef = useRef<GraphCanvasHandle>(null);
   const depth = depthPreset;
 
+  const validCenter = useMemo(() => validGraphCenter(graphCenter), [graphCenter]);
+
   const { data: tree } = useQuery({
     queryKey: ["tree", projectId],
     queryFn: () => api.tree(projectId),
     enabled: !!projectId,
   });
 
-  const { data: entryProgram } = useQuery({
+  const {
+    data: entryProgram,
+    isLoading: entryProgramLoading,
+    isError: entryProgramError,
+    error: entryProgramErr,
+  } = useQuery({
     queryKey: ["entry-program", projectId],
     queryFn: () => api.entryProgram(projectId),
-    enabled: !!projectId && !graphCenter,
+    enabled: !!projectId && !validCenter,
     staleTime: 60_000,
   });
 
   useEffect(() => {
-    if (graphCenter || !entryProgram?.found || !entryProgram.program) return;
+    if (validCenter || !entryProgram?.found || !entryProgram.program) return;
     const p = entryProgram.program;
     setGraphCenter({ kind: p.kind, name: p.name, id: p.id });
     setSelectedEntity({ kind: p.kind, name: p.name, id: p.id });
-  }, [entryProgram, graphCenter, setGraphCenter, setSelectedEntity]);
+  }, [entryProgram, validCenter, setGraphCenter, setSelectedEntity]);
+
+  useEffect(() => {
+    if (graphCenter && !validCenter) {
+      setGraphCenter(null);
+    }
+  }, [graphCenter, validCenter, setGraphCenter]);
 
   useEffect(() => {
     if (fullscreen) {
@@ -72,8 +93,8 @@ export function DependencyExplorerWorkspace() {
     };
   }, [fullscreen]);
 
-  const centerKind = graphCenter?.kind ?? "program";
-  const centerName = graphCenter?.name ?? "";
+  const centerKind = validCenter?.kind ?? "program";
+  const centerName = validCenter?.name ?? "";
   const apiDepth = depthPresetToApi(depth);
   const canQuery = !!projectId && !!centerName && !estateBuilding;
 
@@ -124,7 +145,7 @@ export function DependencyExplorerWorkspace() {
 
   const left = (
     <div className="flex h-full flex-col overflow-hidden">
-      <div className="flex items-center justify-between border-b border-white/[0.06] px-4 py-3">
+      <div className="flex items-center justify-between border-b border-overlay px-4 py-3">
         <h2 className="text-[11px] font-semibold uppercase tracking-wider text-cx-muted">Sources</h2>
         <button type="button" onClick={() => setLeftOpen(false)} className="text-cx-muted hover:text-cx-text">
           <ChevronLeft size={14} />
@@ -134,12 +155,14 @@ export function DependencyExplorerWorkspace() {
         <PanelSection title="Current Program">
           <button
             type="button"
-            className="w-full rounded-xl border border-white/20 bg-white/[0.06] px-3 py-2.5 text-left"
-            onClick={() => centerName && setGraphCenter({ kind: centerKind, name: centerName })}
+            className="w-full rounded-xl border border-overlay-strong bg-overlay-muted px-3 py-2.5 text-left"
+            onClick={() => centerName && setGraphCenter({ kind: centerKind, name: centerName, id: validCenter?.id })}
           >
             <div className="flex items-center gap-2">
               <Box size={14} className="text-cx-text" />
-              <span className="font-mono text-sm font-medium">{centerName || "Resolving…"}</span>
+              <span className="font-mono text-sm font-medium">
+                {centerName || (entryProgramLoading ? "Resolving…" : "No program selected")}
+              </span>
             </div>
             {data?.center?.health && (
               <div className="mt-1.5">
@@ -159,7 +182,7 @@ export function DependencyExplorerWorkspace() {
                       setGraphCenter({ kind: item.kind, name: item.name, id: item.id });
                       setSelectedEntity({ kind: item.kind, name: item.name, id: item.id });
                     }}
-                    className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left text-xs font-mono transition-colors hover:bg-white/[0.04]"
+                    className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left text-xs font-mono transition-colors hover:bg-overlay-hover"
                   >
                     <span className="truncate">{item.name}</span>
                     <span className="text-cx-muted">{item.dependency_count}</span>
@@ -183,12 +206,35 @@ export function DependencyExplorerWorkspace() {
       </div>
     );
   } else if (!centerName) {
-    centerContent = (
-      <div className="flex h-full flex-col items-center justify-center gap-3 text-cx-muted">
-        <Loader2 className="animate-spin text-cx-muted" size={24} />
-        <p className="text-sm">Resolving entry program…</p>
-      </div>
-    );
+    if (entryProgramLoading) {
+      centerContent = (
+        <div className="flex h-full flex-col items-center justify-center gap-3 text-cx-muted">
+          <Loader2 className="animate-spin text-cx-muted" size={24} />
+          <p className="text-sm">Resolving entry program…</p>
+        </div>
+      );
+    } else if (entryProgramError) {
+      centerContent = (
+        <div className="flex h-full flex-col items-center justify-center gap-2 px-8 text-center">
+          <p className="text-sm text-cx-danger">Failed to resolve entry program</p>
+          <p className="text-xs text-cx-muted">
+            {entryProgramErr instanceof Error ? entryProgramErr.message : "Unknown error"}
+          </p>
+        </div>
+      );
+    } else {
+      centerContent = (
+        <EmptyState
+          title="No entry program in estate"
+          description="Pick a program from Program Explorer or open a COBOL file in the Editor."
+          actions={
+            <Button variant="secondary" size="sm" onClick={() => setActiveWorkspace("program")}>
+              Open Program Explorer
+            </Button>
+          }
+        />
+      );
+    }
   } else if (isLoading) {
     centerContent = (
       <div className="flex h-full flex-col items-center justify-center gap-3 text-cx-muted">
@@ -252,7 +298,7 @@ export function DependencyExplorerWorkspace() {
       {bottomTab === "references" && (
         <ul className="space-y-0.5 font-mono text-xs">
           {(data?.nodes ?? []).slice(0, 30).map((n) => (
-            <li key={n.id} className={cn("rounded-md px-2 py-1.5 transition-colors hover:bg-white/[0.03]", n.is_center && "text-cx-text bg-white/[0.04]")}>
+            <li key={n.id} className={cn("rounded-md px-2 py-1.5 transition-colors hover:bg-overlay-subtle", n.is_center && "text-cx-text bg-overlay-hover")}>
               {n.kind}: {n.name}
             </li>
           ))}
@@ -261,7 +307,7 @@ export function DependencyExplorerWorkspace() {
       {bottomTab === "cross" && (
         <ul className="space-y-0.5 font-mono text-xs">
           {crossEdges.map((e, i) => (
-            <li key={i} className="rounded-md px-2 py-1.5 hover:bg-white/[0.03]">
+            <li key={i} className="rounded-md px-2 py-1.5 hover:bg-overlay-subtle">
               {e.label}: {e.from} → {e.to}
             </li>
           ))}
@@ -271,7 +317,7 @@ export function DependencyExplorerWorkspace() {
       {bottomTab === "callstack" && (
         <ul className="space-y-0.5 font-mono text-xs">
           {callStack.map((e, i) => (
-            <li key={i} className="rounded-md px-2 py-1.5 hover:bg-white/[0.03]">
+            <li key={i} className="rounded-md px-2 py-1.5 hover:bg-overlay-subtle">
               {e.from} → {e.to} ({e.rel_type})
             </li>
           ))}
@@ -281,15 +327,35 @@ export function DependencyExplorerWorkspace() {
       {bottomTab === "history" && (
         <ul className="space-y-0.5 font-mono text-xs">
           {historyNodes.map((n) => (
-            <li key={n.id} className="rounded-md px-2 py-1.5 hover:bg-white/[0.03]">
+            <li key={n.id} className="rounded-md px-2 py-1.5 hover:bg-overlay-subtle">
               {n.name} · {String(n.modified).slice(0, 10)}
             </li>
           ))}
           {!historyNodes.length && <li className="text-cx-muted">No modification dates available.</li>}
         </ul>
       )}
+      {selectedEntity && (
+        <div className="mt-4 border-t border-overlay pt-4">
+          <AICard title={`${selectedEntity.name} context`} confidence={82}>
+            Selected {selectedEntity.kind} · explore inbound and outbound edges in the graph inspector.
+          </AICard>
+        </div>
+      )}
     </BottomPanelTabs>
   );
+
+  const toolbar = centerName ? (
+    <div className="flex items-center justify-between gap-4">
+      <div>
+        <h1 className="font-mono text-sm font-semibold text-cx-text">{centerName}</h1>
+        <p className="text-[10px] uppercase tracking-wider text-cx-muted">Dependency Graph · depth {depth}</p>
+      </div>
+      <div className="flex items-center gap-2">
+        {data?.center?.health && <StatusBadge status={data.center.health} label={data.center.health} />}
+        <StatusBadge status="healthy" label={`${data?.nodes?.length ?? 0} nodes`} animated={false} />
+      </div>
+    </div>
+  ) : undefined;
 
   if (fullscreen) {
     return <div className="fixed inset-0 z-[100] bg-[#080a0e]">{centerContent}</div>;
@@ -305,7 +371,7 @@ export function DependencyExplorerWorkspace() {
             <button
               type="button"
               onClick={() => setLeftOpen(true)}
-              className="absolute left-0 top-1/2 z-10 flex h-10 w-6 -translate-y-1/2 items-center justify-center rounded-r-md border border-l-0 border-white/10 bg-surface-panel/90 text-cx-muted shadow-elevation-2 backdrop-blur-md hover:bg-surface-raised hover:text-cx-text"
+              className="absolute left-0 top-1/2 z-10 flex h-10 w-6 -translate-y-1/2 items-center justify-center rounded-r-md border border-l-0 border-overlay-strong bg-surface-panel/90 text-cx-muted shadow-elevation-2 backdrop-blur-md hover:bg-surface-raised hover:text-cx-text"
               title="Show sources"
             >
               <ChevronRight size={14} />
@@ -316,7 +382,7 @@ export function DependencyExplorerWorkspace() {
             <button
               type="button"
               onClick={() => setBottomOpen((v) => !v)}
-              className="absolute bottom-3 left-3 z-10 rounded-lg border border-white/10 bg-surface-card/90 px-2 py-1 text-[10px] text-cx-muted backdrop-blur-md hover:text-cx-text"
+              className="absolute bottom-3 left-3 z-10 rounded-lg border border-overlay-strong bg-surface-card/90 px-2 py-1 text-[10px] text-cx-muted backdrop-blur-md hover:text-cx-text"
             >
               {bottomOpen ? "Hide references" : "Show references"}
             </button>
@@ -324,7 +390,7 @@ export function DependencyExplorerWorkspace() {
         </div>
       }
       bottom={bottomOpen ? bottom : undefined}
-      toolbar={undefined}
+      toolbar={toolbar}
       background="graph"
       bottomOpen={bottomOpen}
       rightOpen={false}

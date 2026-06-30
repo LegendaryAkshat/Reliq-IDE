@@ -19,26 +19,5 @@ export async function pickFolder(): Promise<string | null> {
 }
 
 export async function startBackendSidecar(): Promise<void> {
-  if (!isTauri()) return;
-  try {
-    const { Command } = await import("@tauri-apps/plugin-shell");
-    const repoRoot = await getRepoRoot();
-    Command.create("python-backend", [], {
-      cwd: repoRoot,
-    }).spawn();
-  } catch {
-    // Sidecar not configured — user runs npm run dev:api manually
-  }
-}
-
-async function getRepoRoot(): Promise<string> {
-  if (isTauri()) {
-    try {
-      const { invoke } = await import("@tauri-apps/api/core");
-      return (await invoke("get_repo_root")) as string;
-    } catch {
-      return "..";
-    }
-  }
-  return "..";
+  // Pure Rust/Tauri backend — no Python sidecar required.
 }

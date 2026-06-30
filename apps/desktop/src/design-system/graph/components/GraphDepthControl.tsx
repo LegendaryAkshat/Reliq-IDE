@@ -33,8 +33,8 @@ export function GraphDepthControl({ value, onChange, className }: GraphDepthCont
           className={cn(
             "flex flex-col items-center rounded-lg px-2 py-1 transition-all",
             value === p.value
-              ? "bg-white/[0.06] text-cx-text ring-1 ring-white/20"
-              : "text-cx-muted hover:bg-white/5 hover:text-cx-text",
+              ? "bg-overlay-muted text-cx-text ring-1 ring-interactive/30"
+              : "text-cx-muted hover:bg-overlay-subtle hover:text-cx-text",
           )}
         >
           <span className="text-xs font-bold">{p.label}</span>

@@ -1,5 +1,6 @@
 export { GraphCanvasView, DependencyGraphCanvas, type GraphCanvasViewProps, type GraphCanvasHandle, type GraphPayload } from "./GraphCanvasView";
 export { GraphEngine } from "./engine/GraphEngine";
+export { FlowRelatedFilesPanel, FlowSummaryBanner, useFlowGraphNavigation } from "./shared";
 export { subgraphToPayload } from "./utils/graphTransform";
 export { depthPresetToApi } from "./components/GraphDepthControl";
 export { useGraphStore, type DepthPreset, type LayoutKind } from "@/stores/graphStore";

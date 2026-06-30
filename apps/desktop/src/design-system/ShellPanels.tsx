@@ -80,7 +80,7 @@ export function ShellPanels({
 
       {toolbar && (
 
-        <div className="shrink-0 border-b border-white/[0.06] bg-surface-panel/90 px-4 py-2 backdrop-blur-md">
+        <div className="shrink-0 border-b border-overlay bg-surface-panel/90 px-4 py-2 backdrop-blur-md">
 
           {toolbar}
 
@@ -92,9 +92,9 @@ export function ShellPanels({
 
         {leftOpen && (
           <>
-            <Panel defaultSize={leftDefaultSize} minSize={14} maxSize={35}>
+            <Panel defaultSize={leftDefaultSize} minSize={14} maxSize={35} className="min-h-0 flex flex-col">
 
-              <div className="flex h-full flex-col border-r border-white/[0.06] bg-surface-panel/60 backdrop-blur-sm overflow-hidden shadow-elevation-1">
+              <div className="flex h-full min-h-0 flex-col overflow-hidden border-r border-overlay bg-surface-panel/60 backdrop-blur-sm shadow-elevation-1">
 
                 {left}
 
@@ -102,29 +102,29 @@ export function ShellPanels({
 
             </Panel>
 
-            <PanelResizeHandle className="w-px bg-white/[0.06] hover:bg-white/20 transition-colors duration-150" />
+            <PanelResizeHandle className="w-px bg-overlay-muted hover:bg-overlay-muted transition-colors duration-150" />
           </>
         )}
 
-        <Panel defaultSize={centerDefaultSize} minSize={35}>
+        <Panel defaultSize={centerDefaultSize} minSize={35} className="min-h-0 flex flex-col">
 
-          <PanelGroup direction="vertical" className="h-full">
+          <PanelGroup direction="vertical" className="h-full min-h-0">
 
-            <Panel defaultSize={bottomOpen ? 100 - bottomDefaultSize : 100} minSize={30}>
+            <Panel defaultSize={bottomOpen ? 100 - bottomDefaultSize : 100} minSize={30} className="min-h-0 flex flex-col">
 
               <div className="flex h-full min-h-0">
 
-                <div className="flex-1 min-w-0 overflow-hidden">{center}</div>
+                <div className="flex min-h-0 flex-1 flex-col overflow-hidden">{center}</div>
 
                 {rightOpen && right && (
 
                   <>
 
-                    <PanelResizeHandle className="w-px bg-white/[0.06] hover:bg-white/20 transition-colors duration-150" />
+                    <PanelResizeHandle className="w-px bg-overlay-muted hover:bg-overlay-muted transition-colors duration-150" />
 
-                    <div className="w-[min(340px,28vw)] shrink-0 border-l border-white/[0.06] bg-surface-panel/60 backdrop-blur-sm overflow-hidden shadow-elevation-1 ai-panel">
+                    <div className="flex h-full min-h-0 w-[min(380px,32vw)] shrink-0 flex-col overflow-hidden border-l border-overlay bg-surface-panel/60 backdrop-blur-sm shadow-elevation-1 ai-panel">
 
-                      {right}
+                      <div className="flex min-h-0 flex-1 flex-col">{right}</div>
 
                     </div>
 
@@ -140,11 +140,11 @@ export function ShellPanels({
 
               <>
 
-                <PanelResizeHandle className="h-px bg-white/[0.06] hover:bg-white/20 transition-colors duration-150" />
+                <PanelResizeHandle className="h-px bg-overlay-muted hover:bg-overlay-muted transition-colors duration-150" />
 
-                <Panel defaultSize={bottomDefaultSize} minSize={15} maxSize={50}>
+                <Panel defaultSize={bottomDefaultSize} minSize={15} maxSize={50} className="min-h-0 flex flex-col">
 
-                  <div className="h-full border-t border-white/[0.06] bg-surface-panel/80 backdrop-blur-sm overflow-hidden shadow-elevation-2">
+                  <div className="flex h-full min-h-0 flex-col overflow-hidden border-t border-overlay bg-surface-panel/80 backdrop-blur-sm shadow-elevation-2">
 
                     {bottom}
 

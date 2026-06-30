@@ -91,6 +91,7 @@ interface WorkspaceState {
   setBottomPanelTab: (tab: string) => void;
   setSelectedEntity: (e: SelectedEntity | null) => void;
   setSelectedJobId: (id: string | null) => void;
+  openSpoolViewer: (jobId: string) => void;
   setGraphCenter: (e: SelectedEntity | null) => void;
   loadRecentWorkspaces: () => void;
   setEstateBuilding: (v: boolean) => void;
@@ -209,7 +210,8 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   setBottomPanelOpen: (v) => set({ bottomPanelOpen: v }),
   setBottomPanelTab: (tab) => set({ bottomPanelTab: tab, bottomPanelOpen: true }),
   setSelectedEntity: (e) => set({ selectedEntity: e }),
-  setSelectedJobId: (id) => set({ selectedJobId: id, activeWorkspace: id ? "spool" : get().activeWorkspace }),
+  setSelectedJobId: (id) => set({ selectedJobId: id }),
+  openSpoolViewer: (jobId) => set({ selectedJobId: jobId, activeWorkspace: "spool" }),
   setGraphCenter: (e) => set({ graphCenter: e }),
   loadRecentWorkspaces: () => set({ recentWorkspaces: loadRecent() }),
   setEstateBuilding: (v) => set({ estateBuilding: v }),

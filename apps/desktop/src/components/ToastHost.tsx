@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 import { subscribeToasts, type Toast } from "@/lib/toast";
 
 const kindStyles = {
-  info: "border-white/10 bg-surface-card text-cx-text",
+  info: "border-overlay-strong bg-surface-card text-cx-text",
   success: "border-cx-success/30 bg-surface-card text-cx-text",
   warning: "border-cx-warning/30 bg-surface-card text-cx-text",
   error: "border-cx-danger/30 bg-surface-card text-cx-text",

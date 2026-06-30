@@ -149,7 +149,7 @@ export function CommandPalette() {
 
       <div
 
-        className="w-full max-w-2xl overflow-hidden rounded-2xl border border-white/10 bg-surface-card/95 shadow-elevation-4 backdrop-blur-xl animate-slide-up"
+        className="w-full max-w-2xl overflow-hidden rounded-2xl border border-overlay-strong bg-surface-card/95 shadow-elevation-4 backdrop-blur-xl animate-slide-up"
 
         onClick={(e) => e.stopPropagation()}
 
@@ -157,7 +157,7 @@ export function CommandPalette() {
 
       >
 
-        <div className="flex items-center gap-3 border-b border-white/[0.06] px-4">
+        <div className="flex items-center gap-3 border-b border-overlay px-4">
 
           <Search size={18} className="shrink-0 text-cx-muted" />
 
@@ -185,7 +185,7 @@ export function CommandPalette() {
 
           />
 
-          <kbd className="hidden rounded-md border border-white/10 bg-white/5 px-2 py-0.5 text-[10px] text-cx-muted sm:inline-flex items-center gap-1">
+          <kbd className="hidden rounded-md border border-overlay-strong bg-overlay-subtle px-2 py-0.5 text-[10px] text-cx-muted sm:inline-flex items-center gap-1">
 
             <Command size={10} />K
 
@@ -213,7 +213,7 @@ export function CommandPalette() {
 
                   "flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm transition-colors",
 
-                  i === selectedIndex ? "bg-white/[0.06] text-cx-text" : "text-cx-muted hover:bg-white/[0.03]",
+                  i === selectedIndex ? "bg-overlay-muted text-cx-text" : "text-cx-muted hover:bg-overlay-subtle",
 
                 )}
 
@@ -227,7 +227,7 @@ export function CommandPalette() {
 
                   "shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase",
 
-                  item.type === "workspace" ? "bg-white/[0.08] text-cx-text" : "bg-white/5 text-cx-muted",
+                  item.type === "workspace" ? "bg-overlay-muted text-cx-text" : "bg-overlay-subtle text-cx-muted",
 
                 )}>
 

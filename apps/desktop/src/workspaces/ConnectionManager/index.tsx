@@ -112,7 +112,7 @@ export function ConnectionManagerWorkspace() {
               <div className="flex items-center gap-3 min-w-0">
                 <div className={cn(
                   "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl",
-                  c.status === "connected" ? "bg-cx-success/10 text-cx-success" : "bg-white/5 text-cx-muted",
+                  c.status === "connected" ? "bg-cx-success/10 text-cx-success" : "bg-overlay-subtle text-cx-muted",
                 )}>
                   <Plug size={18} />
                 </div>

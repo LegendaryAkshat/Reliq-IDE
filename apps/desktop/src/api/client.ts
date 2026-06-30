@@ -45,6 +45,23 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   }
 }
 
+async function requestWithTimeout<T>(path: string, init?: RequestInit, timeoutMs = 60_000): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      request<T>(path, init),
+      new Promise<T>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new ApiError("Search timed out after 60 seconds. The estate may still be indexing.", 408)),
+          timeoutMs,
+        );
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
 export interface RegisterResponse {
   project_id: string;
   name: string;
@@ -76,10 +93,142 @@ export interface FileResponse {
   line_count: number;
 }
 
+export interface CobolFlowNodePayload {
+  id: string;
+  cat: "para" | "res";
+  type: string;
+  shape: string;
+  sub?: string;
+  label: string;
+  detail?: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  line?: number;
+  blockId?: string;
+}
+
+export interface CobolFlowEdgePayload {
+  from: string;
+  to: string;
+  kind: "flow" | "perform" | "goto" | "res" | "copy";
+  thru?: boolean;
+  label?: string;
+  resType?: string;
+  linkKind?: string;
+  corridor?: number;
+  condition?: string;
+}
+
+export interface CobolFlowGraph {
+  nodes: CobolFlowNodePayload[];
+  edges: CobolFlowEdgePayload[];
+  swimlanes?: { id?: string; label: string; x: number; w: number }[];
+  sections?: { name: string; x: number; w: number; y1: number; y2: number }[];
+  resCols?: { x: number; w?: number; name?: string; label?: string; type?: string }[];
+  copyPanel?: {
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+    name?: string;
+    label?: string;
+    gapAfter?: number;
+    pad?: number;
+  };
+  thruGroups?: unknown[];
+  paraX?: number;
+  paraW?: number;
+  baseW?: number;
+  baseH?: number;
+  routeZone?: {
+    leftGutterLeft: number;
+    leftGutterRight: number;
+    rightGutterLeft: number;
+    labelLaneRight?: number;
+  };
+  gutterW?: number;
+  corridorGap?: number;
+  corridorCols?: number;
+  leftCorridorCols?: number;
+  rightCorridorCols?: number;
+  divInfo?: Record<string, unknown>;
+  programMeta?: Record<string, unknown>;
+  ui?: {
+    bg?: string;
+    nodeText?: string;
+    nodeSub?: string;
+    flowColor?: string;
+    perfColor?: string;
+    gotoColor?: string;
+    resColor?: string;
+    selColor?: string;
+    colors?: Record<string, [string, string]>;
+    resColors?: Record<string, string>;
+  };
+}
+
+export interface JclFlowNodePayload {
+  id: string;
+  type: string;
+  label: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  line?: number;
+  file?: string;
+  subtitle?: string;
+  tooltip?: string;
+  cond?: string;
+  section?: number;
+  externalKey?: string;
+  procGroupId?: string;
+  hasChildren?: boolean;
+  childIds?: string[];
+  boxX?: number;
+  boxY?: number;
+  boxW?: number;
+  boxH?: number;
+  spineY?: number;
+  collapsedY?: number;
+  bandTop?: number;
+  bandH?: number;
+  meta?: Record<string, unknown>;
+}
+
+export interface JclFlowEdgePayload {
+  from: string;
+  to: string;
+  label: string;
+  kind: string;
+  role?: string;
+  dashed?: boolean;
+}
+
+export interface JclFlowGraph {
+  nodes: JclFlowNodePayload[];
+  edges: JclFlowEdgePayload[];
+  swimlanes?: { id?: string; label: string; x: number; w: number }[];
+  sections?: { label: string; x: number; w: number }[];
+  baseW?: number;
+  baseH?: number;
+  sectionGap?: number;
+  colors?: Record<string, [string, string]>;
+  themes?: Record<string, Record<string, string>>;
+  ui?: Record<string, string>;
+  extMap?: Record<string, string>;
+  related?: Record<string, string>;
+  summaryHtml?: string;
+}
+
 export interface ViewerResponse {
   path: string;
   kind: "cobol" | "jcl" | "generic";
   html: string;
+  graph?: CobolFlowGraph | JclFlowGraph | null;
+  summary_html?: string | null;
 }
 
 export interface ChatResponse {
@@ -145,8 +294,11 @@ export const api = {
       `/v1/projects/${projectId}/file/references?path=${encodeURIComponent(path)}`,
     ),
 
-  viewer: (projectId: string, path: string) =>
-    request<ViewerResponse>(`/v1/projects/${projectId}/viewer?path=${encodeURIComponent(path)}`),
+  viewer: (projectId: string, path: string, theme?: string) => {
+    const params = new URLSearchParams({ path });
+    if (theme) params.set("theme", theme);
+    return request<ViewerResponse>(`/v1/projects/${projectId}/viewer?${params}`);
+  },
 
   reindex: (projectId: string) =>
     request<{ file_count: number }>(`/v1/projects/${projectId}/reindex`, {
@@ -190,11 +342,23 @@ export const api = {
     history: { role: string; content: string }[],
     focus?: Record<string, string>,
   ): AsyncGenerator<{ token?: string; done?: boolean; sources?: ChatResponse["sources"]; actions?: { type: string; name: string }[] }> {
-    const res = await request<ChatResponse>(`/v1/projects/${projectId}/chat`, {
-      method: "POST",
-      body: JSON.stringify({ message, history, focus }),
-    });
-    yield { token: res.answer, done: true, sources: res.sources };
+    const res = await request<{
+      events: {
+        token?: string;
+        done?: boolean;
+        sources?: ChatResponse["sources"];
+        actions?: { type: string; name: string }[];
+      }[];
+    }>(
+      `/v1/projects/${projectId}/chat/stream`,
+      {
+        method: "POST",
+        body: JSON.stringify({ message, history, focus }),
+      },
+    );
+    for (const event of res.events ?? []) {
+      yield event;
+    }
   },
 
   knowledgeInventory: (projectId: string) =>
@@ -213,7 +377,7 @@ export const api = {
     request<{ cypher: string; entity_count: number; edge_count: number }>(`/v1/projects/${projectId}/knowledge/neo4j-export`),
 
   searchBusinessLogic: (projectId: string, query: string, max_results = 10) =>
-    request<Record<string, unknown>>(`/v1/projects/${projectId}/search_business_logic`, {
+    requestWithTimeout<Record<string, unknown>>(`/v1/projects/${projectId}/search_business_logic`, {
       method: "POST",
       body: JSON.stringify({ query, max_results }),
     }),
@@ -234,6 +398,13 @@ export const api = {
     request<{ entities: Record<string, unknown>[]; edges: Record<string, unknown>[]; total_entities: number }>(
       `/v1/projects/${projectId}/estate/graph?limit=${limit}`,
     ),
+
+  entity: (projectId: string, type: string, name: string) =>
+    request<{
+      entity: Record<string, unknown>;
+      dependencies: Record<string, unknown>[];
+      dependents: Record<string, unknown>[];
+    }>(`/v1/projects/${projectId}/entity?type=${encodeURIComponent(type)}&name=${encodeURIComponent(name)}`),
 
   dashboard: (projectId: string) =>
     request<Record<string, unknown>>(`/v1/projects/${projectId}/dashboard`),

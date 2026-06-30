@@ -1,6 +1,9 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{OnceLock, RwLock};
+
+use rayon::prelude::*;
+
 use crate::{RegisterResponse, WorkspaceResponse, ExtensionStat, TreeResponse, TreeGroup, TreeFile, FileResponse, SaveFileResponse, WorkspaceError};
 
 static PROJECTS: OnceLock<RwLock<HashMap<String, ProjectCache>>> = OnceLock::new();
@@ -34,6 +37,7 @@ pub struct ProjectCache {
     pub name: String,
     pub index: Option<IndexResult>,
     pub estate: Option<crate::EstateSnapshot>,
+    pub ignore_dirs: Vec<String>,
 }
 
 const DEFAULT_IGNORE_DIRS: &[&str] = &[
@@ -128,79 +132,175 @@ fn display_name(ext: &str) -> String {
     }
 }
 
-fn scan_dir_recursive(
-    dir: &Path,
-    root: &Path,
-    files: &mut Vec<FileEntry>,
-    skipped_dirs: &mut usize,
-) {
-    if let Ok(entries) = std::fs::read_dir(dir) {
-        for entry in entries.flatten() {
-            if let Ok(file_type) = entry.file_type() {
-                let path = entry.path();
-                if file_type.is_dir() {
-                    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-                    if DEFAULT_IGNORE_DIRS.contains(&name.to_lowercase().as_str()) || name.starts_with('.') {
-                        *skipped_dirs += 1;
-                    } else {
-                        scan_dir_recursive(&path, root, files, skipped_dirs);
-                    }
-                } else if file_type.is_file() {
-                    if let Ok(metadata) = entry.metadata() {
-                        let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("").to_string();
-                        let relative_path = path.strip_prefix(root)
-                            .map(|p| p.to_string_lossy().replace('\\', "/"))
-                            .unwrap_or_else(|_| path.to_string_lossy().to_string());
-                        let extension = path.extension()
-                            .and_then(|e| e.to_str())
-                            .unwrap_or("")
-                            .to_lowercase();
-                        
-                        let modified_ts = metadata.modified()
-                            .ok()
-                            .and_then(|t| t.duration_since(std::time::SystemTime::UNIX_EPOCH).ok())
-                            .map(|d| d.as_secs_f64())
-                            .unwrap_or(0.0);
-
-                        files.push(FileEntry {
-                            name,
-                            relative_path,
-                            extension,
-                            size_bytes: metadata.len(),
-                            modified_ts,
-                        });
-                    }
-                }
+fn build_ignore_set(extra: Option<&[String]>) -> HashSet<String> {
+    let mut set: HashSet<String> = DEFAULT_IGNORE_DIRS
+        .iter()
+        .map(|s| s.to_lowercase())
+        .collect();
+    if let Some(extra) = extra {
+        for d in extra {
+            let t = d.trim().to_lowercase();
+            if !t.is_empty() {
+                set.insert(t);
             }
+        }
+    }
+    set
+}
+
+fn should_skip_dir(name: &str, ignore: &HashSet<String>) -> bool {
+    ignore.contains(&name.to_lowercase()) || name.starts_with('.')
+}
+
+struct ScanBatch {
+    entries: Vec<FileEntry>,
+    skipped_dirs: usize,
+    pending_dirs: Vec<PathBuf>,
+}
+
+fn scan_one_dir(directory: &Path, root: &Path, ignore: &HashSet<String>) -> ScanBatch {
+    let mut entries = Vec::new();
+    let mut pending_dirs = Vec::new();
+    let mut skipped_dirs = 0;
+
+    let Ok(read_dir) = std::fs::read_dir(directory) else {
+        return ScanBatch {
+            entries,
+            skipped_dirs,
+            pending_dirs,
+        };
+    };
+
+    for entry in read_dir.flatten() {
+        let Ok(file_type) = entry.file_type() else { continue };
+        let path = entry.path();
+        if file_type.is_dir() {
+            let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+            if should_skip_dir(name, ignore) {
+                skipped_dirs += 1;
+            } else {
+                pending_dirs.push(path);
+            }
+        } else if file_type.is_file() {
+            let Ok(metadata) = entry.metadata() else { continue };
+            let name = path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("")
+                .to_string();
+            let relative_path = path
+                .strip_prefix(root)
+                .map(|p| p.to_string_lossy().replace('\\', "/"))
+                .unwrap_or_else(|_| path.to_string_lossy().to_string());
+            let extension = path
+                .extension()
+                .and_then(|e| e.to_str())
+                .unwrap_or("")
+                .to_lowercase();
+            let modified_ts = metadata
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(std::time::SystemTime::UNIX_EPOCH).ok())
+                .map(|d| d.as_secs_f64())
+                .unwrap_or(0.0);
+            entries.push(FileEntry {
+                name,
+                relative_path,
+                extension,
+                size_bytes: metadata.len(),
+                modified_ts,
+            });
+        }
+    }
+
+    ScanBatch {
+        entries,
+        skipped_dirs,
+        pending_dirs,
+    }
+}
+
+pub fn index_codebase(
+    root_path: &Path,
+    ignore_dirs: Option<&[String]>,
+) -> Result<IndexResult, WorkspaceError> {
+    let root_path = root_path
+        .canonicalize()
+        .unwrap_or_else(|_| root_path.to_path_buf());
+    if !root_path.is_dir() {
+        return Err(WorkspaceError::OperationFailed(format!(
+            "Not a directory: {}",
+            root_path.display()
+        )));
+    }
+
+    let ignore = build_ignore_set(ignore_dirs);
+    let start = std::time::Instant::now();
+    let mut frontier = vec![root_path.clone()];
+    let mut all_files = Vec::new();
+    let mut total_skipped = 0usize;
+
+    while !frontier.is_empty() {
+        let batches: Vec<ScanBatch> = frontier
+            .par_iter()
+            .map(|dir| scan_one_dir(dir, &root_path, &ignore))
+            .collect();
+        frontier.clear();
+        for batch in batches {
+            all_files.extend(batch.entries);
+            total_skipped += batch.skipped_dirs;
+            frontier.extend(batch.pending_dirs);
+        }
+    }
+
+    let mut by_extension: HashMap<String, Vec<FileEntry>> = HashMap::new();
+    for file in &all_files {
+        by_extension
+            .entry(file.extension.clone())
+            .or_default()
+            .push(file.clone());
+    }
+
+    for list in by_extension.values_mut() {
+        list.sort_by(|a, b| {
+            a.relative_path
+                .to_lowercase()
+                .cmp(&b.relative_path.to_lowercase())
+        });
+    }
+
+    Ok(IndexResult {
+        root: root_path.to_string_lossy().to_string(),
+        files: all_files,
+        by_extension,
+        scan_seconds: start.elapsed().as_secs_f64(),
+        skipped_dirs: total_skipped,
+    })
+}
+
+pub fn project_ignore_dirs(project_id: &str) -> Vec<String> {
+    get_projects()
+        .read()
+        .ok()
+        .and_then(|map| map.get(project_id).map(|c| c.ignore_dirs.clone()))
+        .unwrap_or_default()
+}
+
+pub fn set_project_index(project_id: &str, index: IndexResult, ignore_dirs: Vec<String>) {
+    if let Ok(mut map) = get_projects().write() {
+        if let Some(cache) = map.get_mut(project_id) {
+            cache.index = Some(index);
+            cache.ignore_dirs = ignore_dirs;
         }
     }
 }
 
-pub fn index_codebase(root_path: &Path) -> Result<IndexResult, WorkspaceError> {
-    let start = std::time::Instant::now();
-    let mut files = Vec::new();
-    let mut skipped_dirs = 0;
-    
-    scan_dir_recursive(root_path, root_path, &mut files, &mut skipped_dirs);
-    
-    let mut by_extension: HashMap<String, Vec<FileEntry>> = HashMap::new();
-    for file in &files {
-        by_extension.entry(file.extension.clone()).or_default().push(file.clone());
+pub fn invalidate_project_estate(project_id: &str) {
+    if let Ok(mut map) = get_projects().write() {
+        if let Some(cache) = map.get_mut(project_id) {
+            cache.estate = None;
+        }
     }
-    
-    // Sort files under each extension alphabetically by relative path (case-insensitive)
-    for list in by_extension.values_mut() {
-        list.sort_by(|a, b| a.relative_path.to_lowercase().cmp(&b.relative_path.to_lowercase()));
-    }
-    
-    let scan_seconds = start.elapsed().as_secs_f64();
-    Ok(IndexResult {
-        root: root_path.to_string_lossy().to_string(),
-        files,
-        by_extension,
-        scan_seconds,
-        skipped_dirs,
-    })
 }
 
 fn safe_path(root: &Path, rel: &str) -> Result<PathBuf, WorkspaceError> {
@@ -279,6 +379,7 @@ impl WorkspaceService {
                                     name: path.file_name().and_then(|n| n.to_str()).unwrap_or("").to_string(),
                                     index: None,
                                     estate: None,
+                                    ignore_dirs: Vec::new(),
                                 });
                                 return Ok(path);
                             }
@@ -326,6 +427,7 @@ impl WorkspaceService {
                 name: project_name.clone(),
                 index: None,
                 estate: None,
+                ignore_dirs: Vec::new(),
             });
         }
         
@@ -364,7 +466,13 @@ impl WorkspaceService {
             let mut map = get_projects().write().map_err(|e| WorkspaceError::OperationFailed(e.to_string()))?;
             let cache = map.get_mut(project_id).ok_or_else(|| WorkspaceError::OperationFailed("Project not found in cache".to_string()))?;
             if cache.index.is_none() {
-                cache.index = Some(index_codebase(&cache.root)?);
+                let ignore = &cache.ignore_dirs;
+                let ignore_opt = if ignore.is_empty() {
+                    None
+                } else {
+                    Some(ignore.as_slice())
+                };
+                cache.index = Some(index_codebase(&cache.root, ignore_opt)?);
             }
             cache.index.clone().unwrap()
         };
@@ -409,24 +517,7 @@ impl WorkspaceService {
             }
         }).collect();
         
-        let mut estate_entities = 0;
-        let mut estate_edges = 0;
-        let mut file_analysis = 0;
-        if let Ok(est) = self.get_estate(project_id) {
-            estate_entities = est.entities.len();
-            estate_edges = est.edges.len();
-            file_analysis = est.files.len();
-        }
-
-        let mut cache_stats = HashMap::new();
-        cache_stats.insert("indexed_files".to_string(), serde_json::Value::from(index.files.len()));
-        cache_stats.insert("file_analysis".to_string(), serde_json::Value::from(file_analysis));
-        cache_stats.insert("estate_entities".to_string(), serde_json::Value::from(estate_entities));
-        cache_stats.insert("estate_edges".to_string(), serde_json::Value::from(estate_edges));
-        cache_stats.insert("vector_chunks".to_string(), serde_json::Value::from(0));
-        cache_stats.insert("viewer_cache".to_string(), serde_json::Value::from(0));
-        cache_stats.insert("db_path".to_string(), serde_json::Value::from(""));
-        cache_stats.insert("db_size_mb".to_string(), serde_json::Value::from(0.0));
+        let cache_stats = HashMap::new();
         
         Ok(WorkspaceResponse {
             project_id: project_id.to_string(),
@@ -447,7 +538,13 @@ impl WorkspaceService {
             let mut map = get_projects().write().map_err(|e| WorkspaceError::OperationFailed(e.to_string()))?;
             let cache = map.get_mut(project_id).ok_or_else(|| WorkspaceError::OperationFailed("Project not found in cache".to_string()))?;
             if cache.index.is_none() {
-                cache.index = Some(index_codebase(&cache.root)?);
+                let ignore = &cache.ignore_dirs;
+                let ignore_opt = if ignore.is_empty() {
+                    None
+                } else {
+                    Some(ignore.as_slice())
+                };
+                cache.index = Some(index_codebase(&cache.root, ignore_opt)?);
             }
             cache.index.clone().unwrap()
         };
@@ -583,14 +680,14 @@ impl WorkspaceService {
 
     pub fn ensure_index(&self, project_id: &str) -> Result<IndexResult, WorkspaceError> {
         let _root = self.resolve_project(project_id)?;
-        let mut map = get_projects().write().map_err(|e| WorkspaceError::OperationFailed(e.to_string()))?;
+        let map = get_projects().read().map_err(|e| WorkspaceError::OperationFailed(e.to_string()))?;
         let cache = map
-            .get_mut(project_id)
+            .get(project_id)
             .ok_or_else(|| WorkspaceError::OperationFailed("Project not found in cache".to_string()))?;
-        if cache.index.is_none() {
-            cache.index = Some(index_codebase(&cache.root)?);
-        }
-        Ok(cache.index.clone().unwrap())
+        cache
+            .index
+            .clone()
+            .ok_or_else(|| WorkspaceError::OperationFailed("Index not loaded.".to_string()))
     }
 
     fn load_estate_from_json(root: &Path) -> Option<crate::EstateSnapshot> {
@@ -632,25 +729,19 @@ impl WorkspaceService {
         ))
     }
 
-    pub fn reindex(&self, project_id: &str) -> Result<serde_json::Value, WorkspaceError> {
+    pub fn reindex(
+        &self,
+        project_id: &str,
+        extra_ignore: Option<Vec<String>>,
+    ) -> Result<IndexResult, WorkspaceError> {
         let root = self.resolve_project(project_id)?;
-        let index = index_codebase(&root)?;
-        let file_count = index.files.len();
-        let scan_seconds = index.scan_seconds;
-
-        {
-            let mut map = get_projects().write().map_err(|e| WorkspaceError::OperationFailed(e.to_string()))?;
-            if let Some(cache) = map.get_mut(project_id) {
-                cache.index = Some(index);
-                cache.estate = None;
-            }
-        }
-
-        Ok(serde_json::json!({
-            "project_id": project_id,
-            "file_count": file_count,
-            "scan_seconds": scan_seconds,
-        }))
+        let ignore = extra_ignore.unwrap_or_else(|| project_ignore_dirs(project_id));
+        let ignore_slice = if ignore.is_empty() {
+            None
+        } else {
+            Some(ignore.as_slice())
+        };
+        index_codebase(&root, ignore_slice)
     }
 
     pub fn file_references(

@@ -38,7 +38,7 @@ export function GraphAIOverlay({ mode, onModeChange, onExplain, className }: Gra
         AI Overlays
       </button>
       {open && (
-        <div className="mt-2 w-48 rounded-xl border border-white/10 bg-surface-card/95 p-2 shadow-elevation-3 backdrop-blur-xl">
+        <div className="mt-2 w-48 rounded-xl border border-overlay-strong bg-surface-card/95 p-2 shadow-elevation-3 backdrop-blur-xl">
           {MODES.map(({ id, label, icon: Icon }) => (
             <button
               key={id}
@@ -46,7 +46,7 @@ export function GraphAIOverlay({ mode, onModeChange, onExplain, className }: Gra
               onClick={() => onModeChange(id)}
               className={cn(
                 "flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[10px]",
-                mode === id ? "bg-interactive-muted text-interactive" : "text-cx-muted hover:bg-white/5",
+                mode === id ? "bg-interactive-muted text-interactive" : "text-cx-muted hover:bg-overlay-subtle",
               )}
             >
               <Icon size={12} />

@@ -31,7 +31,7 @@ export function DataTable<T>({
     <div className={cn("overflow-auto", className)}>
       <table className="w-full border-collapse text-xs">
         <thead className={cn(stickyHeader && "sticky top-0 z-10")}>
-          <tr className="border-b border-white/5 bg-surface-raised">
+          <tr className="border-b border-overlay bg-surface-raised">
             {columns.map((col) => (
               <th
                 key={col.key}
@@ -54,9 +54,9 @@ export function DataTable<T>({
                 key={key}
                 onClick={() => onRowClick?.(row, index)}
                 className={cn(
-                  "border-b border-white/[0.03] transition-colors",
-                  onRowClick && "cursor-pointer hover:bg-white/[0.03]",
-                  selected && "bg-white/[0.06]",
+                  "border-b border-overlay transition-colors",
+                  onRowClick && "cursor-pointer hover:bg-overlay-subtle",
+                  selected && "bg-overlay-muted",
                 )}
               >
                 {columns.map((col) => (

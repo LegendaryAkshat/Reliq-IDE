@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Loader2, Target } from "lucide-react";
 import { api } from "@/api/client";
+import { PanelScrollArea } from "@/design-system/PanelScrollArea";
 import { ShellPanels } from "@/design-system/ShellPanels";
 import { AICard } from "@/design-system/AICard";
 import { Card } from "@/design-system/Card";
@@ -34,7 +35,7 @@ export function EntryPointsWorkspace() {
   const entryPoints = (data?.entry_points as EntryPoint[]) ?? [];
 
   const center = (
-    <div className="h-full overflow-auto p-8 animate-fade-in">
+    <PanelScrollArea className="p-8 animate-fade-in">
       <PageHeader
         title="Entry Points"
         subtitle="Scored root programs and JCL jobs for estate discovery"
@@ -81,7 +82,7 @@ export function EntryPointsWorkspace() {
           {!entryPoints.length && <p className="text-cx-muted text-sm">No entry points found. Build the estate first.</p>}
         </div>
       )}
-    </div>
+    </PanelScrollArea>
   );
 
   const right = (

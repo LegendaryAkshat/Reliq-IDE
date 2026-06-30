@@ -14,7 +14,7 @@ const legacyStyles: Record<string, string> = {
 
   running: "bg-interactive-muted text-interactive border-interactive/30 animate-pulse-soft",
 
-  queued: "bg-cx-muted/15 text-cx-muted border-white/10",
+  queued: "bg-cx-muted/15 text-cx-muted border-overlay-strong",
 
   completed: "bg-cx-success/15 text-cx-success border-cx-success/30",
 
@@ -22,9 +22,9 @@ const legacyStyles: Record<string, string> = {
 
   output: "bg-cx-accent/15 text-cx-accent border-cx-accent/30",
 
-  scheduled: "bg-cx-muted/15 text-cx-muted border-white/10",
+  scheduled: "bg-cx-muted/15 text-cx-muted border-overlay-strong",
 
-  unknown: "bg-cx-muted/10 text-cx-muted border-white/10",
+  unknown: "bg-cx-muted/10 text-cx-muted border-overlay-strong",
 
 };
 
@@ -68,7 +68,7 @@ export function ProgressRing({ value, size = 28 }: { value: number; size?: numbe
 
     <svg width={size} height={size} className="shrink-0 -rotate-90">
 
-      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth={2} />
+      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--overlay-strong)" strokeWidth={2} />
 
       <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={color} strokeWidth={2} strokeDasharray={circ} strokeDashoffset={offset} strokeLinecap="round" />
 
@@ -84,7 +84,7 @@ export function MetricPill({ label, value }: { label: string; value: string | nu
 
   return (
 
-    <div className="rounded-xl border border-white/5 bg-surface-card px-3 py-2.5 shadow-elevation-1 transition-colors hover:border-white/10">
+    <div className="rounded-xl border border-overlay bg-surface-card px-3 py-2.5 shadow-elevation-1 transition-colors hover:border-overlay-strong">
 
       <div className="text-[10px] font-semibold uppercase tracking-wider text-cx-muted">{label}</div>
 

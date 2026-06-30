@@ -3,6 +3,8 @@ import { Loader2 } from "lucide-react";
 import { useState } from "react";
 import { api } from "@/api/client";
 import { GraphCanvasView } from "@/design-system/graph";
+import { openEntityInEditor } from "@/lib/workspaceActions";
+import { showToast } from "@/lib/toast";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import type { DepthPreset } from "@/stores/graphStore";
 
@@ -83,11 +85,28 @@ export function EntryPointsPanel() {
 
 export function GraphExplorerPanel() {
   const projectId = useWorkspaceStore((s) => s.projectId)!;
+  const openFile = useWorkspaceStore((s) => s.openFile);
+  const setActiveWorkspace = useWorkspaceStore((s) => s.setActiveWorkspace);
   const { data, isLoading } = useQuery({
     queryKey: ["estate-graph", projectId],
     queryFn: () => api.estateGraph(projectId, 150),
     enabled: !!projectId,
   });
+
+  const { data: tree } = useQuery({
+    queryKey: ["tree", projectId],
+    queryFn: () => api.tree(projectId),
+    enabled: !!projectId,
+  });
+
+  function handleOpenNode(_id: string, kind: string, name: string) {
+    if (openEntityInEditor(tree?.groups, name, kind, openFile)) {
+      setActiveWorkspace("editor");
+      showToast(`Opened source for ${name}`, "success");
+    } else {
+      showToast(`No source file found for ${name}`, "warning");
+    }
+  }
 
   const subgraphPayload = data
     ? {
@@ -129,7 +148,13 @@ export function GraphExplorerPanel() {
             <Loader2 className="animate-spin" />
           </div>
         ) : subgraphPayload ? (
-          <GraphCanvasView data={subgraphPayload} depth={2 as DepthPreset} onDepthChange={() => {}} compact />
+          <GraphCanvasView
+            data={subgraphPayload}
+            depth={2 as DepthPreset}
+            onDepthChange={() => {}}
+            onOpenNode={handleOpenNode}
+            compact
+          />
         ) : (
           <p className="p-4 text-sm text-cx-muted">No graph data.</p>
         )}

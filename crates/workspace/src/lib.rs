@@ -17,7 +17,10 @@ pub use feedback::{apply_feedback, list_feedback, new_feedback};
 pub use neo4j_export::export_estate_cypher_script;
 
 pub use error::WorkspaceError;
-pub use service::{WorkspaceService, FileEntry, IndexResult};
+pub use service::{
+    index_codebase, invalidate_project_estate, project_ignore_dirs, set_project_index,
+    WorkspaceService, FileEntry, IndexResult,
+};
 
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;

@@ -32,7 +32,7 @@ import {
 
 } from "lucide-react";
 
-import { ReliqLogo } from "@reliq/icons";
+import { ProductBrand } from "@/design-system/ProductBrand";
 import { cn } from "@/lib/utils";
 
 import type { WorkspaceId } from "@/stores/workspaceStore";
@@ -127,12 +127,10 @@ export function ActivityBar() {
 
   return (
 
-    <aside className="flex w-[52px] shrink-0 flex-col items-center border-r border-white/[0.06] bg-surface-panel py-3 glass-panel">
+    <aside className="flex w-[52px] shrink-0 flex-col items-center border-r border-overlay bg-surface-panel py-3 glass-panel">
 
-      <div className="mb-4 flex h-9 w-9 items-center justify-center rounded-xl bg-white/[0.06] ring-1 ring-white/10">
-
-        <ReliqLogo size={20} />
-
+      <div className="mb-4">
+        <ProductBrand size="sm" monogramOnly />
       </div>
 
       <div className="flex flex-1 flex-col items-center gap-1 overflow-y-auto">
@@ -143,7 +141,7 @@ export function ActivityBar() {
 
             {group.label && gi > 0 && (
 
-              <div className="my-1.5 h-px w-6 bg-white/[0.06]" />
+              <div className="my-1.5 h-px w-6 bg-overlay-muted" />
 
             )}
 
@@ -168,8 +166,8 @@ export function ActivityBar() {
                     "group relative flex h-10 w-10 items-center justify-center rounded-lg transition-all duration-150",
 
                     active
-                      ? "bg-white/[0.08] text-cx-text"
-                      : "text-cx-muted hover:bg-white/[0.05] hover:text-cx-text",
+                      ? "bg-interactive/10 text-interactive activity-bar-glow"
+                      : "text-cx-muted hover:bg-overlay-hover hover:text-cx-text",
 
                   )}
 
@@ -177,7 +175,7 @@ export function ActivityBar() {
 
                   {active && (
 
-                    <span className="absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-r-full bg-white/50" />
+                    <span className="absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-r-full bg-interactive" />
 
                   )}
 
