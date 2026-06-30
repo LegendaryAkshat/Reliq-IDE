@@ -10,5 +10,6 @@ license.workspace = true
 reliq-core = { workspace = true }
 serde = { workspace = true }
 thiserror = { workspace = true }
+sysinfo = "0.33"
 
 [dev-dependencies]

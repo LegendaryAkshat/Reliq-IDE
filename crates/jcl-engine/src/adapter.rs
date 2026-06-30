@@ -7,6 +7,7 @@ use reliq_workspace::{entity_id, DependencyEdge, EstateEntity};
 
 use crate::engine::JCLAnalysisEngine;
 use crate::models::graph::JCLGraph;
+use crate::models::output::AnalysisResult;
 
 /// Normalized output from JCL analysis for estate indexing.
 #[derive(Debug, Clone, Default)]
@@ -48,6 +49,38 @@ fn properties_to_map(props: &HashMap<String, serde_json::Value>) -> HashMap<Stri
     props.clone()
 }
 
+/// Build estate artifacts from an already-computed JCL analysis (avoids double parse).
+pub fn artifacts_from_jcl_analysis(path: &Path, result: &AnalysisResult) -> AdapterArtifacts {
+    let p = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+    let ext = p
+        .extension()
+        .map(|e| e.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
+    let line_count = std::fs::read_to_string(&p)
+        .map(|c| c.lines().count())
+        .unwrap_or(0);
+    let byte_size = std::fs::metadata(&p).map(|m| m.len() as usize).unwrap_or(0);
+
+    let mut artifacts = AdapterArtifacts {
+        source_file: p.to_string_lossy().to_string(),
+        extension: ext.clone(),
+        engine: "jcl".to_string(),
+        line_count,
+        byte_size,
+        is_entry_point: ext == "jcl",
+        errors: result.errors.clone(),
+        ..Default::default()
+    };
+
+    if result.graph.nodes.is_empty() {
+        return artifacts;
+    }
+
+    let id_remap = remap_graph(&result.graph, &p.to_string_lossy(), &mut artifacts);
+    build_edges(&result.graph, &p.to_string_lossy(), &id_remap, &mut artifacts);
+    artifacts
+}
+
 /// Analyze a JCL file and produce estate adapter artifacts.
 pub fn analyze_jcl_for_estate(path: &Path, engine: Option<&mut JCLAnalysisEngine>) -> AdapterArtifacts {
     let p = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
@@ -73,7 +106,7 @@ pub fn analyze_jcl_for_estate(path: &Path, engine: Option<&mut JCLAnalysisEngine
         line_count,
         byte_size,
         is_entry_point: ext == "jcl",
-        errors: result.errors,
+        errors: result.errors.clone(),
         ..Default::default()
     };
 

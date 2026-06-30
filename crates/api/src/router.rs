@@ -130,6 +130,7 @@ pub fn dispatch(
         }
         ["file"] => handle_file(&service, project_id, &method, &query, body),
         ["viewer"] => {
+            ensure_index_cached(&service, project_id).map_err(|e| e.to_string())?;
             let file_path = q_param(&query, "path")?;
             let theme = query
                 .as_ref()
@@ -399,6 +400,7 @@ fn chat_context(
     Option<reliq_workspace::IndexResult>,
     Option<reliq_workspace::EstateSnapshot>,
 ) {
+    let _ = ensure_index_cached(service, project_id);
     let ws = service.get_workspace(project_id).ok();
     let root = service.resolve_project(project_id).ok();
     let index = ensure_index_cached(service, project_id).ok();
@@ -530,6 +532,7 @@ fn handle_entity(
 }
 
 fn handle_knowledge_inventory(project_id: &str, service: &reliq_workspace::WorkspaceService) -> Result<Value, String> {
+    ensure_index_cached(service, project_id).map_err(|e| e.to_string())?;
     let ws = service.get_workspace(project_id).map_err(|e| e.to_string())?;
     let snap = service.get_estate(project_id).map_err(|e| e.to_string())?;
     let qe = EstateQueryEngine::new(&snap);
@@ -609,6 +612,7 @@ fn handle_impact(project_id: &str, service: &reliq_workspace::WorkspaceService, 
 }
 
 fn handle_dashboard(project_id: &str, service: &reliq_workspace::WorkspaceService) -> Result<Value, String> {
+    ensure_index_cached(service, project_id).map_err(|e| e.to_string())?;
     let ws = service.get_workspace(project_id).map_err(|e| e.to_string())?;
     let snap = service.get_estate(project_id).unwrap_or_else(|_| empty_snapshot(&ws.root_path));
     let qe = EstateQueryEngine::new(&snap);
@@ -786,6 +790,7 @@ fn handle_jobs_explorer(project_id: &str, service: &reliq_workspace::WorkspaceSe
 }
 
 fn handle_datasets_explorer(project_id: &str, service: &reliq_workspace::WorkspaceService) -> Result<Value, String> {
+    ensure_index_cached(service, project_id).map_err(|e| e.to_string())?;
     let ws = service.get_workspace(project_id).map_err(|e| e.to_string())?;
     let snap = service.get_estate(project_id).ok();
     let mut tree: HashMap<String, Vec<Value>> = HashMap::new();

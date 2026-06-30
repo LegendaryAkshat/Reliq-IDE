@@ -4,12 +4,30 @@ use std::sync::{OnceLock, RwLock};
 
 use rayon::prelude::*;
 
+use reliq_config::hardware_limits;
+
 use crate::{RegisterResponse, WorkspaceResponse, ExtensionStat, TreeResponse, TreeGroup, TreeFile, FileResponse, SaveFileResponse, WorkspaceError};
 
 static PROJECTS: OnceLock<RwLock<HashMap<String, ProjectCache>>> = OnceLock::new();
 
 fn get_projects() -> &'static RwLock<HashMap<String, ProjectCache>> {
     PROJECTS.get_or_init(|| RwLock::new(HashMap::new()))
+}
+
+/// Bounded thread pool for filesystem indexing — avoids saturating low-core machines.
+fn index_pool() -> &'static rayon::ThreadPool {
+    static POOL: OnceLock<rayon::ThreadPool> = OnceLock::new();
+    POOL.get_or_init(|| {
+        let threads = hardware_limits().index_threads;
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(threads)
+            .build()
+            .expect("index thread pool")
+    })
+}
+
+fn max_file_bytes() -> u64 {
+    hardware_limits().max_file_bytes
 }
 
 #[derive(Debug, Clone)]
@@ -240,18 +258,20 @@ pub fn index_codebase(
     let mut all_files = Vec::new();
     let mut total_skipped = 0usize;
 
-    while !frontier.is_empty() {
-        let batches: Vec<ScanBatch> = frontier
-            .par_iter()
-            .map(|dir| scan_one_dir(dir, &root_path, &ignore))
-            .collect();
-        frontier.clear();
-        for batch in batches {
-            all_files.extend(batch.entries);
-            total_skipped += batch.skipped_dirs;
-            frontier.extend(batch.pending_dirs);
+    index_pool().install(|| {
+        while !frontier.is_empty() {
+            let batches: Vec<ScanBatch> = frontier
+                .par_iter()
+                .map(|dir| scan_one_dir(dir, &root_path, &ignore))
+                .collect();
+            frontier.clear();
+            for batch in batches {
+                all_files.extend(batch.entries);
+                total_skipped += batch.skipped_dirs;
+                frontier.extend(batch.pending_dirs);
+            }
         }
-    }
+    });
 
     let mut by_extension: HashMap<String, Vec<FileEntry>> = HashMap::new();
     for file in &all_files {
@@ -466,13 +486,9 @@ impl WorkspaceService {
             let mut map = get_projects().write().map_err(|e| WorkspaceError::OperationFailed(e.to_string()))?;
             let cache = map.get_mut(project_id).ok_or_else(|| WorkspaceError::OperationFailed("Project not found in cache".to_string()))?;
             if cache.index.is_none() {
-                let ignore = &cache.ignore_dirs;
-                let ignore_opt = if ignore.is_empty() {
-                    None
-                } else {
-                    Some(ignore.as_slice())
-                };
-                cache.index = Some(index_codebase(&cache.root, ignore_opt)?);
+                return Err(WorkspaceError::OperationFailed(
+                    "Index not loaded. Open workspace or reindex first.".to_string(),
+                ));
             }
             cache.index.clone().unwrap()
         };
@@ -538,13 +554,9 @@ impl WorkspaceService {
             let mut map = get_projects().write().map_err(|e| WorkspaceError::OperationFailed(e.to_string()))?;
             let cache = map.get_mut(project_id).ok_or_else(|| WorkspaceError::OperationFailed("Project not found in cache".to_string()))?;
             if cache.index.is_none() {
-                let ignore = &cache.ignore_dirs;
-                let ignore_opt = if ignore.is_empty() {
-                    None
-                } else {
-                    Some(ignore.as_slice())
-                };
-                cache.index = Some(index_codebase(&cache.root, ignore_opt)?);
+                return Err(WorkspaceError::OperationFailed(
+                    "Index not loaded. Open workspace or reindex first.".to_string(),
+                ));
             }
             cache.index.clone().unwrap()
         };
@@ -616,8 +628,25 @@ impl WorkspaceService {
             return Err(WorkspaceError::OperationFailed(format!("File not found: {file_path}")));
         }
         
-        let data = std::fs::read(&full).map_err(|e| WorkspaceError::OperationFailed(format!("Failed to read file: {e}")))?;
-        let content = String::from_utf8_lossy(&data).to_string();
+        let meta = std::fs::metadata(&full).map_err(|e| WorkspaceError::OperationFailed(format!("Failed to read file: {e}")))?;
+        let size_bytes = meta.len();
+        let limit = max_file_bytes();
+        let truncated = size_bytes > limit;
+        let read_len = size_bytes.min(limit) as usize;
+
+        let data = if truncated {
+            use std::io::Read;
+            let mut f = std::fs::File::open(&full).map_err(|e| WorkspaceError::OperationFailed(format!("Failed to read file: {e}")))?;
+            let mut buf = vec![0u8; read_len];
+            f.read_exact(&mut buf).map_err(|e| WorkspaceError::OperationFailed(format!("Failed to read file: {e}")))?;
+            buf
+        } else {
+            std::fs::read(&full).map_err(|e| WorkspaceError::OperationFailed(format!("Failed to read file: {e}")))?
+        };
+        let mut content = String::from_utf8_lossy(&data).to_string();
+        if truncated {
+            content.push_str(&reliq_config::file_truncation_notice(limit));
+        }
         
         // Remove trailing whitespaces per line and replace carriage returns to normalize, matching python
         let normalized: String = content.replace("\r\n", "\n").replace('\r', "\n")
@@ -639,7 +668,7 @@ impl WorkspaceService {
             label: get_extension_label(&extension).to_string(),
             content: normalized,
             encoding: "utf-8".to_string(),
-            size_bytes: data.len() as u64,
+            size_bytes,
             line_count,
         })
     }

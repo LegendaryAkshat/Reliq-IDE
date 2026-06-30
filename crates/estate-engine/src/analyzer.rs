@@ -9,7 +9,7 @@ use reliq_workspace::{
     AdapterArtifacts, DependencyEdge, EstateEntity, EstateSnapshot, FileRecord, IndexResult,
 };
 
-use crate::adapters::{analyze_file_for_estate, EngineContext};
+use crate::adapters::{analyze_file_for_estate, jcl_estate_artifacts_from_analysis, EngineContext};
 use crate::registry::analyzable_extensions;
 
 pub type ProgressCallback = Box<dyn Fn(usize, usize, &str) + Send>;
@@ -90,6 +90,8 @@ impl EstateAnalyzer {
 
         let total = files.len();
         let mut snap = EstateSnapshot::empty(&self.root);
+        let mut jcl_summaries = Vec::new();
+        let mut jcl_errors = Vec::new();
 
         for (i, path) in files.iter().enumerate() {
             if let Some(ref cb) = progress {
@@ -102,6 +104,28 @@ impl EstateAnalyzer {
                 None
             };
             let art = art.unwrap_or_else(|| {
+                let ext = path
+                    .extension()
+                    .map(|e| e.to_string_lossy().to_lowercase())
+                    .unwrap_or_default();
+                if matches!(ext.as_str(), "jcl" | "prc" | "proc") {
+                    let result = self.jcl_engine.analyze_file(path);
+                    let artifacts = jcl_estate_artifacts_from_analysis(path, &result);
+                    jcl_summaries.extend(result.summaries);
+                    jcl_errors.extend(result.errors);
+                    let (entities, edges) = artifacts_to_cache(&artifacts);
+                    db.put_file_analysis(
+                        path,
+                        &artifacts.engine,
+                        artifacts.line_count,
+                        artifacts.is_entry_point,
+                        &artifacts.errors,
+                        &entities,
+                        &edges,
+                        None,
+                    );
+                    return artifacts;
+                }
                 let mut ctx = EngineContext {
                     cobol: &self.cobol_engine,
                     jcl: &mut self.jcl_engine,
@@ -126,15 +150,15 @@ impl EstateAnalyzer {
         infer_entry_points(&mut snap);
         recompute_stats(&mut snap);
         persist_estate(&db, &mut snap, &fp);
-        persist_jcl_estate_batch(&db, &mut self.jcl_engine, index, &fp, force_rebuild);
+        persist_jcl_estate_batch(&db, &jcl_summaries, &jcl_errors, &fp, force_rebuild);
         snap
     }
 }
 
 fn persist_jcl_estate_batch(
     db: &CacheDb,
-    engine: &mut JCLAnalysisEngine,
-    index: &IndexResult,
+    summaries: &[reliq_jcl_engine::models::output::JobSummary],
+    errors: &[String],
     index_fp: &str,
     force_rebuild: bool,
 ) {
@@ -142,25 +166,8 @@ fn persist_jcl_estate_batch(
         return;
     }
 
-    let mut summaries = Vec::new();
-    let mut errors = Vec::new();
-    for ext in ["jcl", "prc", "proc"] {
-        let Some(entries) = index.by_extension.get(ext) else {
-            continue;
-        };
-        for entry in entries {
-            let path = Path::new(&index.root).join(&entry.relative_path);
-            if !path.is_file() {
-                continue;
-            }
-            let result = engine.analyze_file(&path);
-            summaries.extend(result.summaries);
-            errors.extend(result.errors);
-        }
-    }
-
-    let summaries_json = serde_json::to_value(&summaries).unwrap_or_else(|_| serde_json::json!([]));
-    db.save_jcl_batch(&summaries_json, &errors, index_fp);
+    let summaries_json = serde_json::to_value(summaries).unwrap_or_else(|_| serde_json::json!([]));
+    db.save_jcl_batch(&summaries_json, errors, index_fp);
 }
 
 fn walkdir_light(root: &Path) -> Vec<PathBuf> {

@@ -2,10 +2,12 @@
 
 mod environment;
 mod error;
+mod hardware;
 mod settings;
 
 pub use environment::Environment;
 pub use error::ConfigError;
+pub use hardware::{file_truncation_notice, hardware_limits, HardwareLimits, HardwareTier};
 pub use settings::{AppConfig, LoggingConfig};
 
 /// Loads application configuration for the given environment.

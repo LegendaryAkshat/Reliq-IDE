@@ -21,6 +21,7 @@ reliq-datasets = { workspace = true }
 reliq-runtime = { workspace = true }
 reliq-estate-engine = { workspace = true }
 reliq-cache-db = { workspace = true }
+reliq-config = { workspace = true }
 
 [dev-dependencies]
 tempfile = "3"

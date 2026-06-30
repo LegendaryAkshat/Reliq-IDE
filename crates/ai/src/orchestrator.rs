@@ -8,9 +8,8 @@ use serde_json::{json, Value};
 
 use crate::answer_sanitize::sanitize_llm_answer;
 use crate::browse_context::{build_focus_context, enrich_question_for_focus, focus_search_terms};
-use crate::config::{get_openai_api_key, CHAT_MODEL, MAX_CONTEXT_CHUNKS, MAX_REGEX_MATCHES};
+use crate::config::{get_openai_api_key, max_context_chunks, max_regex_matches, CHAT_MODEL};
 use crate::graph_retriever::GraphRetriever;
-use crate::index_builder::build_rag_index;
 use crate::regex_search::{regex_search_index, suggest_regex_from_question};
 use crate::vector_store::load_vector_store;
 
@@ -182,35 +181,39 @@ fn build_rag_context(
         });
     }
 
-    let mut vector = load_vector_store(root, Some(index));
+    let vector = load_vector_store(root, Some(index));
     if vector.chunks.is_empty() {
-        vector = build_rag_index(store, root, index)?;
-    }
-    let search_q = format!("{} {}", enriched, focus_search_terms(focus));
-    let hits = vector.search(search_q.trim(), MAX_CONTEXT_CHUNKS)?;
-    if !hits.is_empty() {
-        parts.push("## Vector search results".into());
-        for h in &hits {
-            let chunk_type = h
-                .chunk
-                .metadata
-                .get("type")
-                .and_then(|v| v.as_str())
-                .unwrap_or("chunk");
-            parts.push(format!("### [{chunk_type}] score={:.3}", h.score));
-            parts.push(h.chunk.text.chars().take(1500).collect());
-            sources.push(ChatSource {
-                kind: "vector".into(),
-                label: h
+        // Do not build embeddings inline — blocks UI for minutes on large estates.
+        parts.push(
+            "## Vector index\nNot built yet. Build the knowledge base (POST /estate/build) and ensure OPENAI_KEY is set to pre-build the RAG index.".into(),
+        );
+    } else {
+        let search_q = format!("{} {}", enriched, focus_search_terms(focus));
+        let hits = vector.search(search_q.trim(), max_context_chunks())?;
+        if !hits.is_empty() {
+            parts.push("## Vector search results".into());
+            for h in &hits {
+                let chunk_type = h
                     .chunk
                     .metadata
-                    .get("name")
+                    .get("type")
                     .and_then(|v| v.as_str())
-                    .unwrap_or(&h.chunk.id)
-                    .to_string(),
-                detail: h.chunk.text.chars().take(200).collect(),
-                score: Some(h.score),
-            });
+                    .unwrap_or("chunk");
+                parts.push(format!("### [{chunk_type}] score={:.3}", h.score));
+                parts.push(h.chunk.text.chars().take(1500).collect());
+                sources.push(ChatSource {
+                    kind: "vector".into(),
+                    label: h
+                        .chunk
+                        .metadata
+                        .get("name")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or(&h.chunk.id)
+                        .to_string(),
+                    detail: h.chunk.text.chars().take(200).collect(),
+                    score: Some(h.score),
+                });
+            }
         }
     }
 
@@ -223,7 +226,7 @@ fn build_rag_context(
         }
     }
     if let Some(tok) = token {
-        let regex_result = regex_search_index(index, &regex::escape(&tok), MAX_REGEX_MATCHES);
+        let regex_result = regex_search_index(index, &regex::escape(&tok), max_regex_matches());
         let rctx = regex_result.to_context(20);
         parts.push("## Regex source search".into());
         parts.push(rctx.clone());

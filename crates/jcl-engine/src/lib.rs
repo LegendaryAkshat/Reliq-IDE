@@ -13,7 +13,7 @@ pub mod proc_catalog;
 pub mod proc_expander;
 pub mod symbolic;
 
-pub use adapter::{analyze_jcl_for_estate, AdapterArtifacts};
+pub use adapter::{analyze_jcl_for_estate, artifacts_from_jcl_analysis, AdapterArtifacts};
 pub use engine::JCLAnalysisEngine;
 pub use models::{
     ast::{DDNode, ExecNode, JobNode, ProcNode, StepNode},

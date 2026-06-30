@@ -7,9 +7,15 @@ use std::collections::HashMap;
 
 pub const EMBEDDING_MODEL: &str = "text-embedding-3-small";
 pub const CHAT_MODEL: &str = "gpt-4o-mini";
-pub const MAX_CONTEXT_CHUNKS: usize = 12;
 pub const MAX_GRAPH_HOPS: usize = 2;
-pub const MAX_REGEX_MATCHES: usize = 25;
+
+pub fn max_context_chunks() -> usize {
+    reliq_config::hardware_limits().max_context_chunks
+}
+
+pub fn max_regex_matches() -> usize {
+    reliq_config::hardware_limits().max_regex_matches
+}
 
 static ENV_LOADED: OnceLock<()> = OnceLock::new();
 

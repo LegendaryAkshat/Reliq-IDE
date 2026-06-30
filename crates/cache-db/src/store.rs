@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use chrono::Utc;
+use reliq_config::hardware_limits;
 use reliq_workspace::{
     DependencyEdge, EstateEntity, EstateSnapshot, FileEntry, FileRecord, IndexResult, UserFeedback,
 };
@@ -127,6 +128,19 @@ pub struct CacheDb {
     path: PathBuf,
 }
 
+fn apply_pragmas(conn: &Connection) {
+    let limits = hardware_limits();
+    let sql = format!(
+        "PRAGMA journal_mode=WAL;
+         PRAGMA synchronous=NORMAL;
+         PRAGMA temp_store=MEMORY;
+         PRAGMA cache_size={};
+         PRAGMA mmap_size={};",
+        limits.sqlite_cache_size_kb, limits.sqlite_mmap_bytes
+    );
+    let _ = conn.execute_batch(&sql);
+}
+
 impl CacheDb {
     pub fn new(root: &Path) -> Self {
         let root = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
@@ -140,7 +154,9 @@ impl CacheDb {
     }
 
     fn conn(&self) -> rusqlite::Result<Connection> {
-        Connection::open(&self.path)
+        let c = Connection::open(&self.path)?;
+        apply_pragmas(&c);
+        Ok(c)
     }
 
     fn init_schema(&self) {
@@ -173,6 +189,7 @@ impl CacheDb {
     pub fn save_index(&self, result: &IndexResult, ignore_dirs: Option<&[String]>) {
         let fp = index_fingerprint(result, ignore_dirs);
         let Ok(conn) = self.conn() else { return };
+        let _ = conn.execute_batch("BEGIN IMMEDIATE");
         let _ = conn.execute("DELETE FROM indexed_files", []);
         for e in &result.files {
             let _ = conn.execute(
@@ -197,6 +214,7 @@ impl CacheDb {
         self.set_meta(&conn, "index_scan_seconds", &result.scan_seconds.to_string());
         self.set_meta(&conn, "index_skipped_dirs", &result.skipped_dirs.to_string());
         self.set_meta(&conn, "index_saved_at", &Utc::now().to_rfc3339());
+        let _ = conn.execute_batch("COMMIT");
     }
 
     pub fn load_index(&self, ignore_dirs: Option<&[String]>) -> Option<IndexResult> {
@@ -254,20 +272,54 @@ impl CacheDb {
     }
 
     pub fn validate_index(&self, result: &IndexResult) -> bool {
+        self.validate_index_fast(result, usize::MAX)
+    }
+
+    /// Sample-based validation for large indexes — avoids stat-ing every file on low-end disks.
+    pub fn validate_index_fast(&self, result: &IndexResult, max_checks: usize) -> bool {
         let root = Path::new(&result.root);
-        for entry in &result.files {
-            let p = root.join(&entry.relative_path);
-            if !p.is_file() {
-                return false;
+        let n = result.files.len();
+        if n == 0 {
+            return false;
+        }
+        if n <= max_checks {
+            return self.validate_index_entries(root, &result.files);
+        }
+        let step = (n / max_checks).max(1);
+        for (i, entry) in result.files.iter().enumerate() {
+            if i % step != 0 && i != n - 1 {
+                continue;
             }
-            let Ok((mtime, size)) = file_sig(&p) else {
-                return false;
-            };
-            if mtime != entry.modified_ts || size != entry.size_bytes {
+            if !self.validate_entry(root, entry) {
                 return false;
             }
         }
         true
+    }
+
+    pub fn index_fingerprint_matches(
+        &self,
+        result: &IndexResult,
+        ignore_dirs: Option<&[String]>,
+    ) -> bool {
+        let stored = self.get_meta("index_fingerprint");
+        let current = index_fingerprint(result, ignore_dirs);
+        stored.as_deref() == Some(current.as_str())
+    }
+
+    fn validate_index_entries(&self, root: &Path, entries: &[FileEntry]) -> bool {
+        entries.iter().all(|entry| self.validate_entry(root, entry))
+    }
+
+    fn validate_entry(&self, root: &Path, entry: &FileEntry) -> bool {
+        let p = root.join(&entry.relative_path);
+        if !p.is_file() {
+            return false;
+        }
+        let Ok((mtime, size)) = file_sig(&p) else {
+            return false;
+        };
+        mtime == entry.modified_ts && size == entry.size_bytes
     }
 
     pub fn get_file_analysis(&self, path: &Path) -> Option<Value> {

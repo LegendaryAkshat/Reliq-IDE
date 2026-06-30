@@ -11,6 +11,11 @@ use serde_json::{json, Value};
 use crate::scoring::{business_score, compute_confidence, confidence_label, simple_semantic_similarity};
 use crate::semantic_ir::ir_for_query;
 
+fn regex_limits() -> (usize, u64) {
+    let h = reliq_config::hardware_limits();
+    (h.max_regex_files, h.max_regex_file_bytes)
+}
+
 static SYNONYMS: &[(&str, &[&str])] = &[
     ("interest", &["accrual", "rate", "apr", "finance charge", "mortgage"]),
     ("fee", &["charge", "premium", "commission"]),
@@ -249,6 +254,8 @@ fn regex_hits(
         return;
     }
     let root_path = PathBuf::from(&index.root);
+    let (max_regex_files, max_regex_file_bytes) = regex_limits();
+    let mut files_scanned = 0usize;
     for term in terms.iter().take(5) {
         let pattern = regex::escape(term);
         let rx = match Regex::new(&format!("(?i){pattern}")) {
@@ -258,6 +265,9 @@ fn regex_hits(
         let mut match_count = 0usize;
         for entries in index.by_extension.values() {
             for entry in entries {
+                if files_scanned >= max_regex_files {
+                    break;
+                }
                 if match_count >= 5 {
                     break;
                 }
@@ -265,6 +275,14 @@ fn regex_hits(
                 if !path.is_file() {
                     continue;
                 }
+                let meta = match std::fs::metadata(&path) {
+                    Ok(m) => m,
+                    Err(_) => continue,
+                };
+                if meta.len() > max_regex_file_bytes {
+                    continue;
+                }
+                files_scanned += 1;
                 let Ok(text) = std::fs::read_to_string(&path) else {
                     continue;
                 };

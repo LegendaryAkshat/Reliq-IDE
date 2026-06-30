@@ -1,4 +1,5 @@
 use reliq_core::platform_version;
+use reliq_config::hardware_limits;
 use serde::Serialize;
 
 #[derive(Debug, Serialize)]
@@ -6,6 +7,7 @@ pub struct DiagnosticsResponse {
     pub platform_version: String,
     pub rust_edition: String,
     pub services: ServiceDiagnostics,
+    pub hardware: reliq_config::HardwareLimits,
 }
 
 #[derive(Debug, Serialize)]
@@ -29,6 +31,7 @@ pub fn get_diagnostics() -> DiagnosticsResponse {
             datasets: reliq_datasets::create_service().status().to_string(),
             workspace: reliq_workspace::create_service().status().to_string(),
         },
+        hardware: hardware_limits().clone(),
     }
 }
 

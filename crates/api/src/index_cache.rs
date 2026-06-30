@@ -1,6 +1,7 @@
 //! SQLite-backed index load/save — mirrors Python `ensure_indexed` + `reindex`.
 
 use reliq_cache_db::CacheDb;
+use reliq_config::hardware_limits;
 use reliq_workspace::{
     index_codebase, invalidate_project_estate, project_ignore_dirs, set_project_index, IndexResult,
     WorkspaceError, WorkspaceService,
@@ -25,7 +26,16 @@ pub fn ensure_index_cached(
 
     let db = CacheDb::new(&root);
     if let Some(cached) = db.load_index(ignore_opt) {
-        if db.validate_index(&cached) {
+        let limits = hardware_limits();
+        let valid = if db.index_fingerprint_matches(&cached, ignore_opt) {
+            db.validate_index_fast(&cached, limits.index_validate_samples)
+        } else {
+            db.validate_index_fast(
+                &cached,
+                cached.files.len().min(limits.index_validate_max_checks),
+            )
+        };
+        if valid {
             set_project_index(project_id, cached.clone(), ignore);
             return Ok(cached);
         }

@@ -5,7 +5,8 @@ mod lightweight;
 use std::path::Path;
 
 use reliq_cobol_engine::{analyze_cobol_for_estate, COBOLAnalysisEngine};
-use reliq_jcl_engine::{analyze_jcl_for_estate, JCLAnalysisEngine};
+use reliq_jcl_engine::{analyze_jcl_for_estate, artifacts_from_jcl_analysis, JCLAnalysisEngine};
+use reliq_jcl_engine::models::output::AnalysisResult;
 
 use crate::registry::engine_for_extension;
 use reliq_workspace::{AdapterArtifacts, DependencyEdge, EstateEntity};
@@ -32,6 +33,11 @@ pub fn analyze_file_for_estate(path: &Path, ctx: &mut EngineContext<'_>) -> Adap
         "script" => analyze_script_for_estate(path),
         _ => analyze_generic_for_estate(path),
     }
+}
+
+/// JCL estate artifacts from an existing analysis result (single parse).
+pub fn jcl_estate_artifacts_from_analysis(path: &Path, result: &AnalysisResult) -> AdapterArtifacts {
+    from_jcl(artifacts_from_jcl_analysis(path, result))
 }
 
 fn from_cobol(art: reliq_cobol_engine::AdapterArtifacts) -> AdapterArtifacts {

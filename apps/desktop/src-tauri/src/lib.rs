@@ -19,7 +19,9 @@ async fn call_codebase_api(
     query: Option<std::collections::HashMap<String, String>>,
     body: Option<serde_json::Value>,
 ) -> Result<serde_json::Value, String> {
-    dispatch(method, path, query, body)
+    tauri::async_runtime::spawn_blocking(move || dispatch(method, path, query, body))
+        .await
+        .map_err(|e| format!("API worker panicked: {e}"))?
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]

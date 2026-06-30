@@ -5,7 +5,13 @@ use std::path::Path;
 use regex::Regex;
 use reliq_workspace::IndexResult;
 
-use crate::config::MAX_REGEX_MATCHES;
+use crate::config::max_regex_matches;
+
+/// Max source files scanned per regex search (keeps low-end disks responsive).
+fn regex_scan_limits() -> (usize, u64) {
+    let h = reliq_config::hardware_limits();
+    (h.max_regex_files, h.max_regex_file_bytes)
+}
 
 #[derive(Debug, Clone)]
 pub struct RegexMatch {
@@ -68,11 +74,22 @@ pub fn regex_search_index(
     let mut matches = Vec::new();
     let mut scanned = 0;
     let root = Path::new(&index.root);
+    let (max_regex_files, max_regex_file_bytes) = regex_scan_limits();
 
     for entries in index.by_extension.values() {
         for entry in entries {
+            if scanned >= max_regex_files {
+                break;
+            }
             let path = root.join(&entry.relative_path);
             if !path.is_file() {
+                continue;
+            }
+            let meta = match std::fs::metadata(&path) {
+                Ok(m) => m,
+                Err(_) => continue,
+            };
+            if meta.len() > max_regex_file_bytes {
                 continue;
             }
             let text = match std::fs::read_to_string(&path) {
@@ -130,7 +147,7 @@ pub fn suggest_regex_from_question(question: &str) -> Option<String> {
 pub fn regex_search_for_question(index: &IndexResult, question: &str) -> RegexSearchResult {
     if let Some(token) = suggest_regex_from_question(question) {
         let escaped = regex::escape(&token);
-        return regex_search_index(index, &escaped, MAX_REGEX_MATCHES);
+        return regex_search_index(index, &escaped, max_regex_matches());
     }
     RegexSearchResult {
         pattern: String::new(),
