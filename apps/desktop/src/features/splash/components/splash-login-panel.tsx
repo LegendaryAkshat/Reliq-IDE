@@ -98,7 +98,7 @@ export function SplashLoginPanel() {
         </div>
 
         <h1 className="text-[#f5e6c0] text-2xl font-extrabold tracking-[0.3em] pl-[0.3em] mb-1">
-          RELIQ
+          Reliq
         </h1>
         <div className="w-6 h-[1px] bg-[#c5a059]/30 my-2" />
 

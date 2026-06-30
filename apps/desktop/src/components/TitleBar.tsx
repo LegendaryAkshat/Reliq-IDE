@@ -1,16 +1,20 @@
 import { useCallback, useEffect, useState, type MouseEvent } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Minus, Square, X } from "lucide-react";
-import { ReliqLogo } from "@reliq/icons";
+
+import { ProductBrand } from "@/design-system/ProductBrand";
+import { isTauri } from "@/lib/tauri";
 
 export function TitleBar() {
   const [isMaximized, setIsMaximized] = useState(false);
-  const appWindow = getCurrentWindow();
+  const inTauri = isTauri();
 
   const handleDragMouseDown = useCallback(
     (event: MouseEvent<HTMLDivElement>) => {
-      if (event.button !== 0) return;
+      if (!inTauri || event.button !== 0) return;
       if ((event.target as HTMLElement).closest("button")) return;
+
+      const appWindow = getCurrentWindow();
 
       if (event.detail === 2) {
         appWindow.toggleMaximize().catch((err) => console.error(err));
@@ -19,72 +23,79 @@ export function TitleBar() {
 
       appWindow.startDragging().catch((err) => console.error("Failed to start dragging:", err));
     },
-    [appWindow],
+    [inTauri],
   );
 
   useEffect(() => {
+    if (!inTauri) return;
+
+    const appWindow = getCurrentWindow();
     const checkMaximized = async () => {
       try {
-        const maximized = await appWindow.isMaximized();
-        setIsMaximized(maximized);
+        setIsMaximized(await appWindow.isMaximized());
       } catch (err) {
         console.error("Failed to check maximized state:", err);
       }
     };
     checkMaximized();
-    
+
     const unlisten = appWindow.onResized(() => {
       checkMaximized();
     });
-    
+
     return () => {
       unlisten.then((fn) => fn());
     };
-  }, [appWindow]);
+  }, [inTauri]);
 
   const handleMinimize = () => {
-    appWindow.minimize().catch(err => console.error(err));
+    getCurrentWindow().minimize().catch((err) => console.error(err));
   };
 
   const handleMaximize = async () => {
     try {
+      const appWindow = getCurrentWindow();
       await appWindow.toggleMaximize();
-      const maximized = await appWindow.isMaximized();
-      setIsMaximized(maximized);
+      setIsMaximized(await appWindow.isMaximized());
     } catch (err) {
       console.error(err);
     }
   };
 
   const handleClose = () => {
-    appWindow.close().catch(err => console.error(err));
+    getCurrentWindow().close().catch((err) => console.error(err));
   };
+
+  if (!inTauri) {
+    return null;
+  }
 
   return (
     <div
       data-tauri-drag-region
       onMouseDown={handleDragMouseDown}
-      className="relative flex h-9 w-full cursor-default select-none items-center justify-between border-b border-white/[0.06] bg-surface-panel px-3 text-cx-muted glass-panel z-50 shrink-0 animate-fade-in"
+      className="relative z-50 flex h-9 w-full shrink-0 cursor-default select-none items-center justify-between border-b border-overlay bg-surface-panel/95 px-2 backdrop-blur-md"
       style={{ userSelect: "none" }}
     >
-      {/* Left: App Icon & Name */}
-      <div className="flex items-center gap-2 pointer-events-none">
-        <ReliqLogo size={14} />
-        <span className="text-[11px] font-semibold tracking-widest text-[#f5e6c0] opacity-80 pl-1">RELIQ</span>
+      {/* Draggable brand — matches ActivityBar / StatusBar LS monogram */}
+      <div className="pointer-events-none flex min-w-0 items-center gap-2 pl-1" data-tauri-drag-region>
+        <ProductBrand size="sm" logoOnly />
+        <span className="truncate text-[11px] font-semibold tracking-tight text-cx-text">Reliq</span>
       </div>
 
-      {/* Center: System Title */}
-      <div className="text-[11px] font-normal text-white/40 pointer-events-none tracking-wide hidden sm:block">
-        Engineering the Future of Legacy Systems
+      <div
+        className="mx-2 hidden flex-1 text-center text-[10px] tracking-wide text-cx-muted sm:block"
+        data-tauri-drag-region
+      >
+        AI-native mainframe intelligence
       </div>
 
-      {/* Right: Window Controls */}
       <div className="flex items-center">
         <button
           type="button"
           onMouseDown={(event) => event.stopPropagation()}
           onClick={handleMinimize}
-          className="flex h-9 w-11 items-center justify-center text-white/50 transition-colors hover:bg-white/[0.06] hover:text-white"
+          className="flex h-9 w-11 items-center justify-center text-cx-muted transition-colors hover:bg-overlay-hover hover:text-cx-text"
           title="Minimize"
         >
           <Minus size={13} />
@@ -93,8 +104,8 @@ export function TitleBar() {
           type="button"
           onMouseDown={(event) => event.stopPropagation()}
           onClick={handleMaximize}
-          className="flex h-9 w-11 items-center justify-center text-white/50 transition-colors hover:bg-white/[0.06] hover:text-white"
-          title={isMaximized ? "Restore Down" : "Maximize"}
+          className="flex h-9 w-11 items-center justify-center text-cx-muted transition-colors hover:bg-overlay-hover hover:text-cx-text"
+          title={isMaximized ? "Restore" : "Maximize"}
         >
           <Square size={10} className={isMaximized ? "scale-90 border border-current" : ""} />
         </button>
@@ -102,7 +113,7 @@ export function TitleBar() {
           type="button"
           onMouseDown={(event) => event.stopPropagation()}
           onClick={handleClose}
-          className="flex h-9 w-11 items-center justify-center text-white/50 transition-colors hover:bg-red-600 hover:text-white"
+          className="flex h-9 w-11 items-center justify-center text-cx-muted transition-colors hover:bg-red-600/90 hover:text-white"
           title="Close"
         >
           <X size={13} />
@@ -111,4 +122,5 @@ export function TitleBar() {
     </div>
   );
 }
+
 export default TitleBar;

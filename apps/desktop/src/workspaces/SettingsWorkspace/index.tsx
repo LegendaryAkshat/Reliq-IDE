@@ -42,7 +42,7 @@ export function SettingsWorkspace() {
         <div className="space-y-5 text-sm">
           <label className="block">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-cx-muted">Product</span>
-            <div className="mt-2 rounded-lg border border-overlay bg-overlay-subtle px-3 py-2">Legacy Studio</div>
+            <div className="mt-2 rounded-lg border border-overlay bg-overlay-subtle px-3 py-2">Reliq</div>
           </label>
           <label className="flex items-center gap-3 cursor-pointer">
             <input

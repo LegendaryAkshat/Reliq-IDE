@@ -7,7 +7,7 @@ export interface ReliqLogoProps extends Omit<ImgHTMLAttributes<HTMLImageElement>
 
 const LOGO_SRC = '/logo.png';
 
-export function ReliqLogo({ size = 48, alt = 'RELIQ', className, style, ...props }: ReliqLogoProps) {
+export function ReliqLogo({ size = 48, alt = 'Reliq', className, style, ...props }: ReliqLogoProps) {
   return (
     <img
       src={LOGO_SRC}

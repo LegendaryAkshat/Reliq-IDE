@@ -88,7 +88,12 @@ export function WelcomeScreen() {
     <div className="flex h-full overflow-auto workspace-bg-dashboard animate-fade-in">
       <div className="mx-auto grid w-full max-w-5xl gap-10 px-6 py-12 lg:grid-cols-2 lg:items-start">
         <div className="stagger-1 animate-slide-up">
-          <ProductBrand size="md" showTagline className="!items-start" />
+          <ProductBrand
+            size="md"
+            showTagline
+            tagline="AI-native mainframe intelligence"
+            className="!items-start"
+          />
           <p className="mt-6 max-w-md text-sm leading-relaxed text-cx-muted">
             AI-native investigation workspace for COBOL estates — dependency graphs, job intelligence, and semantic program understanding.
           </p>
@@ -112,7 +117,7 @@ export function WelcomeScreen() {
         <div className="space-y-6 stagger-2 animate-slide-up">
           <Card padding="lg" elevated>
             <h2 className="text-sm font-semibold tracking-tight text-cx-text">Open Workspace</h2>
-            <p className="mt-1 text-xs text-cx-muted">Point Legacy Studio at a COBOL or JCL codebase folder.</p>
+            <p className="mt-1 text-xs text-cx-muted">Point Reliq at a COBOL or JCL codebase folder.</p>
             <div className="mt-4 flex gap-2">
               <input
                 ref={pathRef}

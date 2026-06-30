@@ -130,7 +130,7 @@ export function ActivityBar() {
     <aside className="flex w-[52px] shrink-0 flex-col items-center border-r border-overlay bg-surface-panel py-3 glass-panel">
 
       <div className="mb-4">
-        <ProductBrand size="sm" monogramOnly />
+        <ProductBrand size="sm" logoOnly />
       </div>
 
       <div className="flex flex-1 flex-col items-center gap-1 overflow-y-auto">

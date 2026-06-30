@@ -1,3 +1,6 @@
+import { ReliqLogo } from "@reliq/icons";
+import { APPLICATION_NAME, APPLICATION_TAGLINE } from "@reliq/shared";
+
 import { cn } from "@/lib/utils";
 
 interface ProductBrandProps {
@@ -6,25 +9,30 @@ interface ProductBrandProps {
   tagline?: string;
   className?: string;
   glow?: boolean;
-  /** Show only the LS monogram tile (for narrow chrome). */
+  /** Show only the Reliq logo (activity bar, title bar icon). */
+  logoOnly?: boolean;
+  /** @deprecated Use logoOnly */
   monogramOnly?: boolean;
 }
 
 const sizes = {
   sm: {
-    tile: "h-7 w-7 rounded-md text-[10px]",
+    tile: "h-7 w-7 rounded-md",
+    logo: 28,
     title: "text-sm font-semibold",
     tagline: "text-[10px]",
     gap: "gap-2",
   },
   md: {
-    tile: "h-12 w-12 rounded-xl text-base",
+    tile: "h-12 w-12 rounded-xl",
+    logo: 48,
     title: "text-xl font-bold tracking-tight",
     tagline: "text-sm",
     gap: "gap-3",
   },
   lg: {
-    tile: "h-24 w-24 rounded-2xl text-3xl",
+    tile: "h-20 w-20 rounded-2xl",
+    logo: 80,
     title: "text-display font-bold tracking-tight",
     tagline: "text-sm",
     gap: "gap-4",
@@ -34,15 +42,17 @@ const sizes = {
 export function ProductBrand({
   size = "md",
   showTagline = false,
-  tagline = "AI-native mainframe intelligence",
+  tagline = APPLICATION_TAGLINE,
   className,
   glow = false,
+  logoOnly = false,
   monogramOnly = false,
 }: ProductBrandProps) {
   const s = sizes[size];
+  const iconOnly = logoOnly || monogramOnly;
 
   const tile = (
-    <div className="relative">
+    <div className="relative shrink-0">
       {glow && (
         <>
           <div className="absolute -inset-8 rounded-full bg-interactive/[0.08] blur-2xl" />
@@ -51,17 +61,17 @@ export function ProductBrand({
       )}
       <div
         className={cn(
-          "relative flex items-center justify-center bg-gradient-to-br from-white/[0.08] to-white/[0.02] font-bold text-cx-text ring-1 ring-white/10",
+          "relative flex items-center justify-center overflow-hidden bg-black/40 ring-1 ring-white/10",
           s.tile,
           glow && "animate-glow-pulse",
         )}
       >
-        LS
+        <ReliqLogo size={s.logo} alt={APPLICATION_NAME} className="h-[88%] w-[88%] object-contain" />
       </div>
     </div>
   );
 
-  if (monogramOnly) {
+  if (iconOnly) {
     return <div className={cn("flex items-center justify-center", className)}>{tile}</div>;
   }
 
@@ -70,7 +80,7 @@ export function ProductBrand({
       <div className={cn("relative flex items-center", s.gap, size === "lg" ? "flex-col" : "flex-row")}>
         {tile}
         <div className={cn(size === "lg" ? "text-center" : "")}>
-          <span className={cn(s.title, "text-cx-text")}>Legacy Studio</span>
+          <span className={cn(s.title, "text-cx-text")}>{APPLICATION_NAME}</span>
           {showTagline && <p className={cn(s.tagline, "mt-1 text-cx-muted")}>{tagline}</p>}
         </div>
       </div>

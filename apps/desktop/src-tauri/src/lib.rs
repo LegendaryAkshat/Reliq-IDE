@@ -67,7 +67,7 @@ pub fn run() {
         .setup(|app| {
             info!("RELIQ application setup complete");
             if let Some(window) = app.get_webview_window("main") {
-                let _ = window.set_title("RELIQ — Engineering the Future of Legacy Systems");
+                let _ = window.set_title("Reliq — Engineering the Future of Legacy Systems");
             }
             Ok(())
         })

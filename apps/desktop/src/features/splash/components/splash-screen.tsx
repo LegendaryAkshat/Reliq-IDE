@@ -156,7 +156,7 @@ export function SplashScreen({ initialPhase = 'initializing' }: SplashScreenProp
           {/* Typography */}
           <div className="text-center">
             <h1 className="text-[#f5e6c0] text-5xl font-extrabold tracking-[0.45em] pl-[0.45em] drop-shadow-[0_2px_12px_rgba(212,175,55,0.15)]">
-              RELIQ
+              Reliq
             </h1>
             <p className="mt-3 font-mono text-[10px] tracking-[0.4em] text-[#c5a059]/80 pl-[0.4em] uppercase">
               AI-Native Mainframe IDE

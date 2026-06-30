@@ -522,7 +522,7 @@ export function EditorWorkspace() {
   const bottom = (
     <BottomPanelTabs tabs={[{ id: "problems", label: "Problems" }, { id: "output", label: "Output" }, { id: "references", label: "References" }]} active={bottomTab} onChange={setBottomTab}>
       {bottomTab === "problems" && <p className="text-xs text-cx-muted">No problems detected in current file.</p>}
-      {bottomTab === "output" && <p className="font-mono text-xs text-cx-success/80">Legacy Studio — ready · {active?.name ?? "no file"}</p>}
+      {bottomTab === "output" && <p className="font-mono text-xs text-cx-success/80">Reliq — ready · {active?.name ?? "no file"}</p>}
       {bottomTab === "references" && (
         <ReferenceList
           dependencies={(refs?.dependencies ?? []).map((d) => mapFileReferenceRow(d, "dependency"))}

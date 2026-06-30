@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "RELIQ",
+  "productName": "Reliq",
   "version": "0.1.0",
   "identifier": "com.reliq.desktop",
   "build": {
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "RELIQ",
+        "title": "Reliq",
         "width": 1440,
         "height": 900,
         "minWidth": 1024,
@@ -26,7 +26,7 @@
       },
       {
         "label": "splashscreen",
-        "title": "RELIQ",
+        "title": "Reliq",
         "width": 800,
         "height": 600,
         "resizable": false,

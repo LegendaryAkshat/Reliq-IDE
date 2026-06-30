@@ -13,25 +13,24 @@ import { SettingsPage } from '@/pages/settings-page';
 import { SplashPage } from '@/pages/splash-page';
 import { WelcomePage } from '@/pages/welcome-page';
 import { WorkspaceGatePage } from '@/pages/workspace-gate-page';
+import { TitleBar } from '@/components/TitleBar';
+import { isTauri } from '@/lib/tauri';
 
 const rootRoute = createRootRoute({
   component: RootComponent,
 });
 
-/** Routes that use full-bleed IDE / Legacy Studio chrome (no custom title bar). */
-const FULL_BLEED_PATHS = new Set(['/', '/login', '/welcome', '/workspace', '/ide']);
+/** Splash uses its own window; main window gets a draggable title bar elsewhere. */
+const HIDE_TITLE_BAR = new Set(['/']);
 
 function RootComponent() {
   const location = useLocation();
-  const fullBleed = FULL_BLEED_PATHS.has(location.pathname);
+  const showTitleBar = isTauri() && !HIDE_TITLE_BAR.has(location.pathname);
 
   return (
-    <div
-      className={`flex h-screen flex-col overflow-hidden ${
-        fullBleed ? 'bg-surface-canvas text-cx-text' : 'bg-[rgb(var(--color-background-primary))] text-white'
-      }`}
-    >
-      <div className="flex-1 min-h-0 relative">
+    <div className="flex h-screen flex-col overflow-hidden bg-surface-canvas text-cx-text">
+      {showTitleBar && <TitleBar />}
+      <div className="relative min-h-0 min-w-0 flex-1">
         <Outlet />
       </div>
     </div>
