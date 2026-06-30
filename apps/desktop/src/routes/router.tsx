@@ -7,24 +7,30 @@ import {
 } from '@tanstack/react-router';
 
 import { AboutPage } from '@/pages/about-page';
-import { IdePage } from '@/pages/ide-page';
+import { IdeRedirectPage } from '@/pages/ide-redirect-page';
 import { LoginPage } from '@/pages/login-page';
 import { SettingsPage } from '@/pages/settings-page';
 import { SplashPage } from '@/pages/splash-page';
-import { WorkspacePage } from '@/pages/workspace-page';
-import { TitleBar } from '@/components/TitleBar';
+import { WelcomePage } from '@/pages/welcome-page';
+import { WorkspaceGatePage } from '@/pages/workspace-gate-page';
 
 const rootRoute = createRootRoute({
   component: RootComponent,
 });
 
+/** Routes that use full-bleed IDE / Legacy Studio chrome (no custom title bar). */
+const FULL_BLEED_PATHS = new Set(['/', '/login', '/welcome', '/workspace', '/ide']);
+
 function RootComponent() {
   const location = useLocation();
-  const isSplash = location.pathname === "/";
+  const fullBleed = FULL_BLEED_PATHS.has(location.pathname);
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-[rgb(var(--color-background-primary))] text-white">
-      {!isSplash && <TitleBar />}
+    <div
+      className={`flex h-screen flex-col overflow-hidden ${
+        fullBleed ? 'bg-surface-canvas text-cx-text' : 'bg-[rgb(var(--color-background-primary))] text-white'
+      }`}
+    >
       <div className="flex-1 min-h-0 relative">
         <Outlet />
       </div>
@@ -44,16 +50,22 @@ const loginRoute = createRoute({
   component: LoginPage,
 });
 
+const welcomeRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/welcome',
+  component: WelcomePage,
+});
+
 const workspaceRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/workspace',
-  component: WorkspacePage,
+  component: WorkspaceGatePage,
 });
 
 const ideRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/ide',
-  component: IdePage,
+  component: IdeRedirectPage,
 });
 
 const settingsRoute = createRoute({
@@ -71,6 +83,7 @@ const aboutRoute = createRoute({
 const routeTree = rootRoute.addChildren([
   splashRoute,
   loginRoute,
+  welcomeRoute,
   workspaceRoute,
   ideRoute,
   settingsRoute,

@@ -1,15 +1,16 @@
-import { getResolvedTheme } from '@reliq/theme';
 import { useEffect } from 'react';
 
-import { useThemeStore } from '@/stores';
+import { applyTheme } from '@/lib/theme';
+import { loadSettings } from '@/stores/settingsStore';
 
+/**
+ * IDE theme (graphite-dark / graphite-light) — matches AI_Code_Analyzer.
+ * Does not override with @reliq/theme enterprise tokens on IDE routes.
+ */
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const mode = useThemeStore((state) => state.mode);
-
   useEffect(() => {
-    const resolved = getResolvedTheme(mode);
-    document.documentElement.setAttribute('data-theme', resolved);
-  }, [mode]);
+    applyTheme(loadSettings().theme);
+  }, []);
 
   return <>{children}</>;
 }

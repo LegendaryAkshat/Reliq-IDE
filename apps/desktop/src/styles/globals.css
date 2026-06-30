@@ -1,5 +1,71 @@
 @import 'tailwindcss';
 
+@theme {
+  --font-sans: "IBM Plex Sans", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --color-cx-bg: var(--cx-bg);
+  --color-cx-surface: var(--cx-surface);
+  --color-cx-raised: var(--cx-raised);
+  --color-cx-border: var(--cx-border);
+  --color-cx-text: var(--cx-text);
+  --color-cx-muted: var(--cx-muted);
+  --color-cx-accent: var(--cx-accent);
+  --color-cx-ai: var(--cx-ai);
+  --color-cx-danger: var(--cx-danger);
+  --color-cx-success: var(--cx-success);
+  --color-cx-warning: var(--cx-warning);
+  --color-interactive: var(--color-interactive);
+  --color-primary: var(--color-primary);
+  --color-surface-canvas: var(--surface-canvas);
+  --color-surface-panel: var(--surface-panel);
+}
+
+/* Legacy Studio graphite IDE tokens (AI_Code_Analyzer parity) */
+[data-theme="graphite-dark"],
+:root {
+  --color-primary: #e4e4e7;
+  --color-primary-hover: #fafafa;
+  --color-primary-muted: rgba(228, 228, 231, 0.08);
+  --color-primary-on: #0d0d0d;
+  --color-interactive: #0ea5e9;
+  --color-interactive-hover: #38bdf8;
+  --color-interactive-muted: rgba(14, 165, 233, 0.12);
+  --color-focus-ring: rgba(14, 165, 233, 0.45);
+  --color-text-primary: #fafafa;
+  --color-text-secondary: #a1a1aa;
+  --color-border-subtle: rgba(255, 255, 255, 0.06);
+  --color-border-strong: rgba(255, 255, 255, 0.12);
+
+  --cx-bg: #0d0c0c;
+  --cx-surface: #161514;
+  --cx-raised: #222120;
+  --cx-border: var(--color-border-subtle);
+  --cx-text: var(--color-text-primary);
+  --cx-muted: var(--color-text-secondary);
+  --cx-accent: var(--color-primary);
+  --cx-ai: var(--color-interactive);
+  --cx-ai-glow: rgba(14, 165, 233, 0.2);
+  --cx-ai-muted: var(--color-interactive-muted);
+  --cx-success: #22c55e;
+  --cx-warning: #eab308;
+  --cx-danger: #ef4444;
+  --cx-running: var(--color-interactive);
+  --cx-queued: #71717a;
+  --cx-offline: #52525b;
+
+  --surface-canvas: #0d0c0c;
+  --surface-workspace: #121110;
+  --surface-panel: #161514;
+  --surface-card: #1c1b1a;
+  --surface-raised: #222120;
+  --surface-float: #2c2b2a;
+
+  --overlay-subtle: rgba(255, 255, 255, 0.03);
+  --overlay-muted: rgba(255, 255, 255, 0.06);
+  --overlay-hover: rgba(255, 255, 255, 0.04);
+  --overlay-border: rgba(255, 255, 255, 0.06);
+}
+
 @layer base {
   * {
     @apply border-[rgb(var(--color-border-default))];
@@ -13,47 +79,11 @@
   }
 
   body {
-    @apply font-[family-name:var(--font-family-sans)] text-[rgb(var(--color-foreground-primary))] antialiased;
+    @apply font-sans text-cx-text antialiased;
   }
 }
 
 :root {
-  /* Warm Graphite dynamic mapping to RELIQ design system variables */
-  --color-primary: rgb(var(--color-foreground-primary));
-  --color-primary-hover: rgb(var(--color-foreground-inverse));
-  --color-primary-muted: rgba(var(--color-foreground-primary), 0.08);
-  --color-primary-on: rgb(var(--color-background-primary));
-  
-  --color-interactive: rgb(var(--color-accent-primary));
-  --color-interactive-hover: rgb(var(--color-accent-primary-hover));
-  --color-interactive-muted: rgba(var(--color-accent-primary), 0.12);
-  --color-focus-ring: rgba(var(--color-accent-primary), 0.45);
-  
-  --color-text-primary: rgb(var(--color-foreground-primary));
-  --color-text-secondary: rgb(var(--color-foreground-secondary));
-  
-  --color-border-subtle: rgb(var(--color-border-default));
-  --color-border-strong: rgb(var(--color-border-strong));
-
-  /* Legacy aliases mapping */
-  --cx-bg: rgb(var(--color-background-primary));
-  --cx-surface: rgb(var(--color-background-secondary));
-  --cx-raised: rgb(var(--color-background-tertiary));
-  --cx-border: rgb(var(--color-border-default));
-  --cx-text: rgb(var(--color-foreground-primary));
-  --cx-muted: rgb(var(--color-foreground-muted));
-  --cx-accent: rgb(var(--color-accent-primary));
-  --cx-ai: rgb(var(--color-accent-primary));
-  --cx-ai-glow: rgba(var(--color-accent-primary), 0.2);
-  --cx-ai-muted: rgba(var(--color-accent-primary), 0.12);
-  
-  --cx-success: rgb(var(--color-accent-success));
-  --cx-warning: rgb(var(--color-accent-warning));
-  --cx-danger: rgb(var(--color-accent-error));
-  --cx-running: rgb(var(--color-accent-primary));
-  --cx-queued: rgb(var(--color-foreground-muted));
-  --cx-offline: 82 82 91;
-
   /* Spacing scale */
   --space-1: 4px;
   --space-2: 8px;
@@ -65,19 +95,11 @@
   --space-10: 40px;
   --space-12: 48px;
 
-  /* Surface ladder mapping */
-  --surface-canvas: rgb(var(--color-background-primary));
-  --surface-workspace: rgb(var(--color-background-primary));
-  --surface-panel: rgb(var(--color-background-secondary));
-  --surface-card: rgb(var(--color-background-secondary));
-  --surface-raised: rgb(var(--color-background-tertiary));
-  --surface-float: rgb(var(--color-background-elevated));
-
-  /* Radius mapping */
-  --radius-sm: var(--radius-sm);
-  --radius-md: var(--radius-md);
-  --radius-lg: var(--radius-lg);
-  --radius-xl: var(--radius-xl);
+  /* Radius — IDE defaults */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 18px;
 
   /* Elevation mapping */
   --elevation-1: 0 1px 0 rgba(255, 255, 255, 0.03) inset;

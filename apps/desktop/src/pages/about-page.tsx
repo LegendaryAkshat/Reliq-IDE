@@ -21,7 +21,7 @@ export function AboutPage() {
             RELIQ is an AI-native engineering platform for IBM Mainframe ecosystems including COBOL,
             JCL, CICS, VSAM, DB2, IMS, and PL/I.
           </p>
-          <Link to="/ide">
+          <Link to="/workspace">
             <Button className="w-full">Return to IDE</Button>
           </Link>
         </CardContent>

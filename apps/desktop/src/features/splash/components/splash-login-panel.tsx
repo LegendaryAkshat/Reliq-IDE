@@ -36,7 +36,7 @@ export function SplashLoginPanel() {
     
     // Check credentials
     if (email.trim() === 'admin@reliq.ai' && password === 'password123') {
-      void navigate({ to: '/workspace' });
+      void navigate({ to: '/welcome' });
     } else {
       setError('Invalid credentials. Use: admin@reliq.ai / password123');
     }
@@ -71,7 +71,7 @@ export function SplashLoginPanel() {
       setProject(reg.project_id, reg.root_path, 'Direct Mainframe Connection');
 
       // 4. Navigate directly to IDE view
-      void navigate({ to: '/ide' });
+      void navigate({ to: '/workspace' });
     } catch (err: any) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
