@@ -16,7 +16,7 @@ import {
 import { useReactFlow } from "@xyflow/react";
 
 import { cn } from "@/lib/utils";
-import { useGraphStore, type LayoutKind } from "@/stores/graphStore";
+import { useGraphStore, type LayoutKind, type GraphViewMode } from "@/stores/graphStore";
 
 import { layoutKindLabel } from "../layouts/layoutPipeline";
 import { useGraphExport } from "../hooks/useGraphExport";
@@ -34,6 +34,7 @@ interface GraphToolbarProps {
   onDepthChange: (d: DepthPreset) => void;
   onSelectNode: (id: string, kind: string, name: string) => void;
   onFocusNode: (id: string) => void;
+  totalNodeCount?: number;
   compact?: boolean;
   className?: string;
 }
@@ -46,11 +47,14 @@ export function GraphToolbar({
   onDepthChange,
   onSelectNode,
   onFocusNode,
+  totalNodeCount,
   compact = false,
   className,
 }: GraphToolbarProps) {
   const layoutKind = useGraphStore((s) => s.layoutKind);
   const setLayoutKind = useGraphStore((s) => s.setLayoutKind);
+  const viewMode = useGraphStore((s) => s.viewMode);
+  const setViewMode = useGraphStore((s) => s.setViewMode);
   const fullscreen = useGraphStore((s) => s.fullscreen);
   const setFullscreen = useGraphStore((s) => s.setFullscreen);
   const toggleLegend = useGraphStore((s) => s.toggleLegend);
@@ -70,6 +74,15 @@ export function GraphToolbar({
     onFocusNode(id);
   };
 
+  const visibleCount = data?.nodes.length ?? 0;
+  const totalCount = totalNodeCount ?? visibleCount;
+
+  function handleViewModeChange(mode: GraphViewMode) {
+    if (mode === viewMode) return;
+    snapshot();
+    setViewMode(mode);
+  }
+
   return (
     <div
       className={cn(
@@ -78,6 +91,45 @@ export function GraphToolbar({
         className,
       )}
     >
+      <div className="flex rounded-lg border border-overlay-strong bg-overlay-subtle p-0.5">
+        <button
+          type="button"
+          title="Guide view — high-level relationships for learning"
+          onClick={() => handleViewModeChange("guide")}
+          className={cn(
+            "rounded-md px-2.5 py-1 text-[10px] font-semibold transition-colors",
+            viewMode === "guide"
+              ? "bg-interactive-muted text-interactive ring-1 ring-interactive/30"
+              : "text-cx-muted hover:text-cx-text",
+          )}
+        >
+          Guide
+        </button>
+        <button
+          type="button"
+          title="Expert view — full dependency graph"
+          onClick={() => handleViewModeChange("expert")}
+          className={cn(
+            "rounded-md px-2.5 py-1 text-[10px] font-semibold transition-colors",
+            viewMode === "expert"
+              ? "bg-overlay-muted text-cx-text ring-1 ring-overlay-strong"
+              : "text-cx-muted hover:text-cx-text",
+          )}
+        >
+          Expert
+        </button>
+      </div>
+
+      {viewMode === "guide" && totalCount > visibleCount && (
+        <span
+          className="hidden max-w-[220px] truncate rounded-lg border border-interactive/20 bg-interactive-muted px-2 py-1 text-[10px] text-interactive sm:inline"
+          title="Switch to Expert view for the complete graph"
+        >
+          {visibleCount} of {totalCount} on graph
+        </span>
+      )}
+
+      <div className="mx-0.5 h-5 w-px bg-overlay-muted" />
       {!compact && (
         <>
           <GraphSearch data={data} onSelectNode={handleSearchSelect} />
@@ -94,7 +146,16 @@ export function GraphToolbar({
         {fullscreen ? <Minimize2 size={14} /> : <Expand size={14} />}
       </button>
 
-      <GraphDepthControl value={depth} onChange={onDepthChange} />
+      {viewMode === "guide" ? (
+        <span
+          className="rounded-lg border border-interactive/20 bg-interactive-muted px-2.5 py-1.5 text-[10px] font-medium text-interactive"
+          title="Guide view shows direct connections only"
+        >
+          Direct connections
+        </span>
+      ) : (
+        <GraphDepthControl value={depth} onChange={onDepthChange} />
+      )}
 
       <div className="relative">
         <select

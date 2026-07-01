@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { isTauri } from "@/lib/tauri";
 
 export class ApiError extends Error {
   constructor(
@@ -254,7 +255,8 @@ export interface SubgraphResponse {
   center: { id: string; kind: string; name: string; health: string; dependency_count: number; modified?: string | null } | null;
   nodes: SubgraphNode[];
   edges: { from: string; to: string; rel_type: string; label: string }[];
-  groups: { kind: string; count: number; status: string; items: SubgraphNode[] }[];
+  groups: { kind: string; count: number; hidden_count?: number; status: string; items: SubgraphNode[] }[];
+  meta?: { total_nodes: number; visible_nodes: number; filtered: boolean };
   error?: string;
 }
 
@@ -465,14 +467,56 @@ export const api = {
     request<{ ir_count: number }>(`/v1/projects/${projectId}/build_semantic_ir`, { method: "POST" }),
 };
 
-export async function waitForBackend(maxAttempts = 40, intervalMs = 500): Promise<boolean> {
+function formatInvokeError(error: unknown): string {
+  if (typeof error === "string") return error;
+  if (error instanceof Error) return error.message;
+  return "Failed to contact backend service.";
+}
+
+export async function checkBackendReady(): Promise<void> {
+  if (!isTauri()) {
+    throw new ApiError(
+      "Backend requires the Reliq desktop app. Run npm run tauri dev instead of opening localhost in a browser.",
+      503,
+    );
+  }
+
+  try {
+    await invoke<string>("health_check");
+    return;
+  } catch (error) {
+    console.warn("[checkBackendReady] health_check failed, falling back to /health:", formatInvokeError(error));
+  }
+
+  await api.health();
+}
+
+export interface BackendWaitResult {
+  ready: boolean;
+  error?: string;
+}
+
+export async function waitForBackendDetailed(
+  maxAttempts = 40,
+  intervalMs = 500,
+): Promise<BackendWaitResult> {
+  let lastError = "Backend not reachable";
+
   for (let i = 0; i < maxAttempts; i++) {
     try {
-      await api.health();
-      return true;
-    } catch {
+      await checkBackendReady();
+      return { ready: true };
+    } catch (error) {
+      lastError = formatInvokeError(error);
+      console.error(`[waitForBackend] attempt ${i + 1}/${maxAttempts}: ${lastError}`);
       await new Promise((r) => setTimeout(r, intervalMs));
     }
   }
-  return false;
+
+  return { ready: false, error: lastError };
+}
+
+export async function waitForBackend(maxAttempts = 40, intervalMs = 500): Promise<boolean> {
+  const result = await waitForBackendDetailed(maxAttempts, intervalMs);
+  return result.ready;
 }

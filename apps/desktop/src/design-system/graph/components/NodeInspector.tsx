@@ -59,6 +59,8 @@ export function NodeInspector({
   className,
 }: NodeInspectorProps) {
   const selectedIds = useGraphStore((s) => s.selectedNodeIds);
+  const viewMode = useGraphStore((s) => s.viewMode);
+  const setViewMode = useGraphStore((s) => s.setViewMode);
   if (!entity && selectedIds.length === 0) return null;
 
   const node =
@@ -72,6 +74,7 @@ export function NodeInspector({
   const callers = (data?.edges ?? []).filter((e) => e.to === node?.id);
   const copybooks = (data?.nodes ?? []).filter((n) => n.kind === "copybook");
   const variables = (data?.nodes ?? []).filter((n) => n.kind === "variable");
+  const hiddenGroups = (data?.groups ?? []).filter((g) => (g.hidden_count ?? 0) > 0);
 
   return (
     <div
@@ -103,6 +106,15 @@ export function NodeInspector({
               </span>
             )}
           </p>
+          {viewMode === "guide" && hiddenGroups.length > 0 && (
+            <p className="mt-2 text-[10px] leading-relaxed text-cx-muted">
+              {hiddenGroups.map((g) => (
+                <span key={g.kind} className="block">
+                  {g.hidden_count} {g.kind.replace(/_/g, " ")} hidden on graph — use Expert view to see all.
+                </span>
+              ))}
+            </p>
+          )}
         </Section>
 
         <Section title="Business Explanation">
@@ -113,7 +125,7 @@ export function NodeInspector({
           </AICard>
         </Section>
 
-        <Section title="Dependencies" defaultOpen={deps.length > 0}>
+        <Section title="What it uses" defaultOpen={deps.length > 0}>
           <ul className="max-h-32 space-y-0.5 overflow-auto font-mono text-[10px]">
             {deps.slice(0, 15).map((e, i) => (
               <li key={i} className="truncate text-cx-muted">
@@ -124,7 +136,7 @@ export function NodeInspector({
           </ul>
         </Section>
 
-        <Section title="Callers" defaultOpen={callers.length > 0}>
+        <Section title="What uses it" defaultOpen={callers.length > 0}>
           <ul className="max-h-32 space-y-0.5 overflow-auto font-mono text-[10px]">
             {callers.slice(0, 15).map((e, i) => (
               <li key={i} className="truncate text-cx-muted">
@@ -173,6 +185,11 @@ export function NodeInspector({
       </div>
 
       <div className="space-y-1.5 border-t border-overlay p-3">
+        {viewMode === "guide" && (
+          <Button variant="secondary" size="sm" className="w-full justify-start" onClick={() => setViewMode("expert")}>
+            Show full graph (Expert view)
+          </Button>
+        )}
         <Button variant="secondary" size="sm" className="w-full justify-start" onClick={onOpenSource}>
           <ExternalLink size={12} className="mr-2" />
           Open Source

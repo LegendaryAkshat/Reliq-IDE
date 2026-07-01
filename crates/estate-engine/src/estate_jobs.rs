@@ -1,13 +1,14 @@
 //! Background estate build jobs — mirrors `api/estate_jobs.py`.
 
 use std::collections::HashMap;
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
 
 use chrono::Utc;
 use reliq_cache_db::{index_fingerprint, CacheDb};
-use reliq_workspace::{EstateSnapshot, IndexResult};
+use reliq_workspace::{create_service, EstateSnapshot, IndexResult};
 
 use crate::analyzer::{load_or_build_estate, recompute_stats};
 
@@ -105,6 +106,7 @@ pub fn start_estate_build(
     }
 
     let root = root.to_path_buf();
+    let pid = project_id.to_string();
 
     thread::spawn(move || {
         let job_ref = job.clone();
@@ -115,18 +117,49 @@ pub fn start_estate_build(
             }
         });
 
-        let snap = load_or_build_estate(&root, &index, force, Some(progress));
-        let mut stats_snap = snap.clone();
-        recompute_stats(&mut stats_snap);
+        let partial_pid = pid.clone();
+        let partial_job = job.clone();
+        let partial = Box::new(move |snap: &EstateSnapshot| {
+            let svc = create_service();
+            let _ = svc.cache_estate(&partial_pid, snap.clone());
+            if let Ok(mut j) = partial_job.lock() {
+                j.entity_count = snap.entities.len();
+                j.edge_count = snap.edges.len();
+            }
+        });
 
-        if let Ok(mut j) = job.lock() {
-            j.entity_count = stats_snap.entities.len();
-            j.edge_count = stats_snap.edges.len();
-            j.progress_pct = 100;
-            j.building = false;
-            j.finished_at = Utc::now().to_rfc3339();
+        let build_result = catch_unwind(AssertUnwindSafe(|| {
+            load_or_build_estate(
+                &root,
+                &index,
+                force,
+                Some(progress),
+                Some(partial),
+            )
+        }));
+
+        match build_result {
+            Ok(snap) => {
+                let mut stats_snap = snap.clone();
+                recompute_stats(&mut stats_snap);
+
+                if let Ok(mut j) = job.lock() {
+                    j.entity_count = stats_snap.entities.len();
+                    j.edge_count = stats_snap.edges.len();
+                    j.progress_pct = 100;
+                    j.building = false;
+                    j.finished_at = Utc::now().to_rfc3339();
+                }
+                on_complete(snap);
+            }
+            Err(_) => {
+                if let Ok(mut j) = job.lock() {
+                    j.building = false;
+                    j.error = "Estate build failed unexpectedly".to_string();
+                    j.finished_at = Utc::now().to_rfc3339();
+                }
+            }
         }
-        on_complete(snap);
     });
 
     serde_json::json!({

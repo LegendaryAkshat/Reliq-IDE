@@ -1,0 +1,19 @@
+[[permission]]
+identifier = "allow-app-commands"
+description = "Allows all RELIQ desktop application IPC commands."
+commands.allow = [
+  "call_codebase_api",
+  "health_check",
+  "get_diagnostics",
+  "get_settings",
+  "close_splashscreen",
+  "get_repo_root",
+  "get_terminal_status",
+  "list_terminal_sessions",
+  "get_jobs_status",
+  "list_jobs",
+  "get_datasets_status",
+  "list_datasets",
+  "get_workspace_status",
+  "list_workspaces",
+]

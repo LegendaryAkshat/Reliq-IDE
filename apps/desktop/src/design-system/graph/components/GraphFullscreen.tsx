@@ -83,7 +83,7 @@ export function GraphFullscreen({
   if (!fullscreen) return null;
 
   return createPortal(
-    <div className="graph-fullscreen fixed inset-0 z-[100] bg-surface-canvas">
+    <div className="graph-fullscreen fixed inset-0 z-[100] bg-surface-workspace">
       <FullscreenToolbar
         data={data}
         depth={depth}

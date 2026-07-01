@@ -32,7 +32,7 @@ export function JclFlowToolbar({
 
   return (
     <div className="glass-panel flex shrink-0 flex-wrap items-center gap-1.5 border-b border-overlay px-3 py-2">
-      <span className="mr-2 text-[10px] font-semibold uppercase tracking-wider text-cx-muted">JCL Analysis</span>
+      <span className="graph-toolbar-label mr-2 text-[10px] font-semibold uppercase tracking-wider">JCL Analysis</span>
       <span className="mr-2 text-[10px] text-cx-muted">
         {nodeCount} nodes · {edgeCount} edges
       </span>

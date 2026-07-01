@@ -32,6 +32,12 @@ reliq/
 - Rust 1.85+ (Edition 2024)
 - Platform dependencies for [Tauri v2](https://v2.tauri.app/start/prerequisites/)
 
+**Windows:** Use the `x86_64-pc-windows-msvc` Rust toolchain with [Visual Studio Build Tools 2022](https://visualstudio.microsoft.com/visual-cpp-build-tools/) (Desktop development with C++ / MSVC v143 + Windows SDK). The GNU/MinGW toolchain is unsupported for Tauri builds on this project.
+
+```powershell
+rustup default stable-x86_64-pc-windows-msvc
+```
+
 ## Getting Started
 
 ```bash

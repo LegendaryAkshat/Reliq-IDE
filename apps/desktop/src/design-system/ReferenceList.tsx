@@ -21,6 +21,8 @@ function refKindIcon(kind: string) {
 interface ReferenceListProps {
   dependencies?: ReferenceItem[];
   dependents?: ReferenceItem[];
+  dependenciesLabel?: string;
+  dependentsLabel?: string;
   onSelect?: (item: ReferenceItem, direction: "dependency" | "dependent") => void;
   emptyMessage?: string;
   className?: string;
@@ -31,6 +33,8 @@ interface ReferenceListProps {
 export function ReferenceList({
   dependencies = [],
   dependents = [],
+  dependenciesLabel = "Dependencies",
+  dependentsLabel = "Dependents",
   onSelect,
   emptyMessage = "No references found.",
   className,
@@ -53,7 +57,7 @@ export function ReferenceList({
     >
       {hasDeps && (
         <div>
-          <SectionLabel className="mb-1.5">Dependencies</SectionLabel>
+          <SectionLabel className="mb-1.5">{dependenciesLabel}</SectionLabel>
           <ul className="space-y-0.5">
             {dependencies.map((d, i) => {
               const Icon = refKindIcon(String(d.kind ?? "program"));
@@ -84,7 +88,7 @@ export function ReferenceList({
       )}
       {hasUsers && (
         <div>
-          <SectionLabel className="mb-1.5">Used by</SectionLabel>
+          <SectionLabel className="mb-1.5">{dependentsLabel}</SectionLabel>
           <ul className="space-y-0.5">
             {dependents.map((d, i) => {
               const Icon = refKindIcon(String(d.kind ?? "program"));

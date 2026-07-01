@@ -23,6 +23,16 @@ export function useEstateBuildPoll(projectId: string | null) {
     setEstateReady(data.built && !data.building);
   }, [data, setEstateBuilding, setEstateReady]);
 
+  const prevEntityCount = useRef(0);
+  useEffect(() => {
+    if (!projectId || !data) return;
+    if (data.building && data.entity_count > prevEntityCount.current) {
+      qc.invalidateQueries({ queryKey: ["subgraph", projectId] });
+      qc.invalidateQueries({ queryKey: ["entry-program", projectId] });
+    }
+    prevEntityCount.current = data.entity_count;
+  }, [data, projectId, qc]);
+
   useEffect(() => {
     if (!projectId || !data) return;
     if (wasBuilding.current && !data.building && data.built) {

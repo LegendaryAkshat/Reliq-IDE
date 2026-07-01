@@ -3,14 +3,21 @@ import { applyTheme, normalizeTheme, type AppTheme } from "@/lib/theme";
 
 const SETTINGS_KEY = "legacy-studio-settings";
 
+export type GraphViewMode = "guide" | "expert";
+export type DependencyCenterTab = "brief" | "map";
+
 export interface AppSettings {
   autoBuildEstate: boolean;
   theme: AppTheme;
+  graphViewMode: GraphViewMode;
+  dependencyCenterTab: DependencyCenterTab;
 }
 
 const defaults: AppSettings = {
   autoBuildEstate: true,
   theme: "graphite-dark",
+  graphViewMode: "guide",
+  dependencyCenterTab: "brief",
 };
 
 function loadSettings(): AppSettings {
@@ -21,6 +28,8 @@ function loadSettings(): AppSettings {
     return {
       autoBuildEstate: parsed.autoBuildEstate ?? defaults.autoBuildEstate,
       theme: normalizeTheme(parsed.theme),
+      graphViewMode: parsed.graphViewMode === "expert" ? "expert" : "guide",
+      dependencyCenterTab: parsed.dependencyCenterTab === "map" ? "map" : "brief",
     };
   } catch {
     return defaults;
@@ -38,20 +47,41 @@ function saveSettings(settings: AppSettings) {
 interface SettingsState extends AppSettings {
   setAutoBuildEstate: (v: boolean) => void;
   setTheme: (v: AppTheme) => void;
+  setGraphViewMode: (v: GraphViewMode) => void;
+  setDependencyCenterTab: (v: DependencyCenterTab) => void;
+}
+
+function persistSettings(state: AppSettings) {
+  saveSettings({
+    autoBuildEstate: state.autoBuildEstate,
+    theme: state.theme,
+    graphViewMode: state.graphViewMode,
+    dependencyCenterTab: state.dependencyCenterTab,
+  });
 }
 
 export const useSettingsStore = create<SettingsState>((set, get) => ({
   ...loadSettings(),
   setAutoBuildEstate: (v) => {
     const next = { ...get(), autoBuildEstate: v };
-    saveSettings({ autoBuildEstate: next.autoBuildEstate, theme: next.theme });
+    persistSettings(next);
     set({ autoBuildEstate: v });
   },
   setTheme: (v) => {
     applyTheme(v);
     const next = { ...get(), theme: v };
-    saveSettings({ autoBuildEstate: next.autoBuildEstate, theme: next.theme });
+    persistSettings(next);
     set({ theme: v });
+  },
+  setGraphViewMode: (v) => {
+    const next = { ...get(), graphViewMode: v };
+    persistSettings(next);
+    set({ graphViewMode: v });
+  },
+  setDependencyCenterTab: (v) => {
+    const next = { ...get(), dependencyCenterTab: v };
+    persistSettings(next);
+    set({ dependencyCenterTab: v });
   },
 }));
 

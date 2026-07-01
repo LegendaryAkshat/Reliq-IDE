@@ -13,6 +13,7 @@ use crate::adapters::{analyze_file_for_estate, jcl_estate_artifacts_from_analysi
 use crate::registry::analyzable_extensions;
 
 pub type ProgressCallback = Box<dyn Fn(usize, usize, &str) + Send>;
+pub type PartialSnapshotCallback = Box<dyn Fn(&EstateSnapshot) + Send>;
 
 pub struct EstateAnalyzer {
     root: PathBuf,
@@ -58,6 +59,7 @@ impl EstateAnalyzer {
         index: &IndexResult,
         force_rebuild: bool,
         progress: Option<ProgressCallback>,
+        partial: Option<PartialSnapshotCallback>,
     ) -> EstateSnapshot {
         let db = CacheDb::new(&self.root);
         let fp = index_fingerprint(index, None);
@@ -145,6 +147,11 @@ impl EstateAnalyzer {
                 result
             });
             merge_artifacts(&mut snap, &art);
+            if let Some(ref cb) = partial {
+                if (i + 1) % 10 == 0 || i + 1 == total {
+                    cb(&snap);
+                }
+            }
         }
 
         infer_entry_points(&mut snap);
@@ -341,6 +348,7 @@ pub fn load_or_build_estate(
     index: &IndexResult,
     force_rebuild: bool,
     progress: Option<ProgressCallback>,
+    partial: Option<PartialSnapshotCallback>,
 ) -> EstateSnapshot {
     let db = CacheDb::new(root);
     let fp = index_fingerprint(index, None);
@@ -365,5 +373,5 @@ pub fn load_or_build_estate(
     }
 
     let mut analyzer = EstateAnalyzer::new(root);
-    analyzer.analyze_index(index, force_rebuild, progress)
+    analyzer.analyze_index(index, force_rebuild, progress, partial)
 }

@@ -10,15 +10,18 @@ import { StatusBadge } from "@/design-system/StatusBadge";
 import { EmptyState } from "@/design-system/EmptyState";
 import { AICard } from "@/design-system/AICard";
 import { Button } from "@/design-system/Button";
+import { ProgramBriefPanel } from "@/design-system/ProgramBriefPanel";
 import {
   GraphCanvasView,
   depthPresetToApi,
   type GraphCanvasHandle,
   type DepthPreset,
 } from "@/design-system/graph";
+import { GUIDE_VIEW_KINDS, GUIDE_VIEW_MAX_NODES, groupKindLabel } from "@/design-system/graph/constants/guideViewKinds";
 import { BottomPanelTabs } from "@/shell/BottomPanel";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { useGraphStore } from "@/stores/graphStore";
+import { useSettingsStore, type DependencyCenterTab } from "@/stores/settingsStore";
 import { openEntityInEditor } from "@/lib/workspaceActions";
 import { showToast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
@@ -35,6 +38,7 @@ export function DependencyExplorerWorkspace() {
   const selectedEntity = useWorkspaceStore((s) => s.selectedEntity);
   const setSelectedEntity = useWorkspaceStore((s) => s.setSelectedEntity);
   const estateBuilding = useWorkspaceStore((s) => s.estateBuilding);
+  const estateReady = useWorkspaceStore((s) => s.estateReady);
   const bottomTab = useWorkspaceStore((s) => s.bottomPanelTab);
   const setBottomTab = useWorkspaceStore((s) => s.setBottomPanelTab);
   const openFile = useWorkspaceStore((s) => s.openFile);
@@ -43,11 +47,18 @@ export function DependencyExplorerWorkspace() {
   const fullscreen = useGraphStore((s) => s.fullscreen);
   const depthPreset = useGraphStore((s) => s.depthPreset);
   const setDepthPreset = useGraphStore((s) => s.setDepthPreset);
+  const viewMode = useGraphStore((s) => s.viewMode);
+  const setViewMode = useGraphStore((s) => s.setViewMode);
+  const setLayoutKind = useGraphStore((s) => s.setLayoutKind);
+  const centerTab = useSettingsStore((s) => s.dependencyCenterTab);
+  const setCenterTab = useSettingsStore((s) => s.setDependencyCenterTab);
 
   const [leftOpen, setLeftOpen] = useState(true);
   const [bottomOpen, setBottomOpen] = useState(false);
+  const [mapMounted, setMapMounted] = useState(centerTab === "map");
   const graphRef = useRef<GraphCanvasHandle>(null);
   const depth = depthPreset;
+  const pendingFitRef = useRef(false);
 
   const validCenter = useMemo(() => validGraphCenter(graphCenter), [graphCenter]);
 
@@ -93,19 +104,64 @@ export function DependencyExplorerWorkspace() {
     };
   }, [fullscreen]);
 
+  const { data: estateStatus } = useQuery({
+    queryKey: ["estate-status", projectId],
+    queryFn: () => api.estateStatus(projectId),
+    enabled: !!projectId,
+    refetchInterval: estateBuilding ? 2000 : 10000,
+  });
+
+  const hasEstateData =
+    estateReady ||
+    (estateStatus?.built ?? false) ||
+    (estateStatus?.entity_count ?? 0) > 0;
+  const initialBuild = estateBuilding && !hasEstateData;
+
   const centerKind = validCenter?.kind ?? "program";
   const centerName = validCenter?.name ?? "";
-  const apiDepth = depthPresetToApi(depth);
-  const canQuery = !!projectId && !!centerName && !estateBuilding;
+  const apiDepth = viewMode === "guide" ? 1 : depthPresetToApi(depth);
+  const canQuery = !!projectId && !!centerName && (!estateBuilding || hasEstateData);
+
+  useEffect(() => {
+    if (centerTab === "map") {
+      setMapMounted(true);
+    }
+  }, [centerTab]);
 
   const { data, isLoading, isError, error } = useQuery({
-    queryKey: ["subgraph", projectId, centerKind, centerName, apiDepth],
+    queryKey: ["subgraph", projectId, centerKind, centerName, apiDepth, viewMode],
     queryFn: () =>
       api.dependencySubgraph(projectId, centerKind, centerName, apiDepth, {
-        maxNodes: apiDepth === 0 ? 500 : undefined,
+        kindFilter: viewMode === "guide" ? [...GUIDE_VIEW_KINDS] : undefined,
+        maxNodes:
+          viewMode === "guide"
+            ? GUIDE_VIEW_MAX_NODES
+            : apiDepth === 0
+              ? 500
+              : undefined,
       }),
     enabled: canQuery,
   });
+
+  useEffect(() => {
+    if (!pendingFitRef.current || centerTab !== "map" || !data?.center) return;
+    pendingFitRef.current = false;
+    requestAnimationFrame(() => graphRef.current?.fitView());
+  }, [centerTab, data?.center]);
+
+  function handleOpenMap() {
+    setViewMode("guide");
+    setLayoutKind("radial");
+    setDepthPreset(1);
+    setMapMounted(true);
+    setCenterTab("map");
+    pendingFitRef.current = true;
+  }
+
+  function handleCenterTabChange(tab: DependencyCenterTab) {
+    if (tab === "map") setMapMounted(true);
+    setCenterTab(tab);
+  }
 
   function handleOpenSource() {
     const name = selectedEntity?.name ?? centerName;
@@ -151,6 +207,11 @@ export function DependencyExplorerWorkspace() {
           <ChevronLeft size={14} />
         </button>
       </div>
+      {centerTab === "brief" && centerName && (
+        <p className="border-b border-overlay px-4 py-2 text-[10px] leading-snug text-cx-muted">
+          Lists show everything; the map hides detail in Guide view.
+        </p>
+      )}
       <div className="flex-1 overflow-auto">
         <PanelSection title="Current Program">
           <button
@@ -171,8 +232,14 @@ export function DependencyExplorerWorkspace() {
             )}
           </button>
         </PanelSection>
-        {(data?.groups ?? []).map((g) => (
-          <PanelSection key={g.kind} title={g.kind}>
+        {(data?.groups ?? []).map((g) => {
+          const hidden = g.hidden_count ?? 0;
+          const title =
+            hidden > 0
+              ? `${groupKindLabel(g.kind)} (${g.count}${hidden > 0 ? `, ${hidden} in Expert view` : ""})`
+              : `${groupKindLabel(g.kind)} (${g.count})`;
+          return (
+          <PanelSection key={g.kind} title={title}>
             <ul className="space-y-0.5">
               {(g.items ?? []).map((item) => (
                 <li key={item.id}>
@@ -189,20 +256,35 @@ export function DependencyExplorerWorkspace() {
                   </button>
                 </li>
               ))}
+              {hidden > 0 && (
+                <li className="px-2 py-1 text-[10px] text-cx-muted">
+                  +{hidden} more in Expert view
+                </li>
+              )}
             </ul>
           </PanelSection>
-        ))}
+          );
+        })}
       </div>
     </div>
   );
 
   let centerContent: React.ReactNode;
 
-  if (estateBuilding) {
+  if (initialBuild) {
     centerContent = (
-      <div className="flex h-full flex-col items-center justify-center gap-3 text-cx-muted">
+      <div className="flex h-full flex-col items-center justify-center gap-3 px-8 text-center text-cx-muted">
         <Loader2 className="animate-spin text-cx-muted" size={32} />
-        <p className="text-sm">Indexing estate… graph available when complete.</p>
+        <p className="text-sm">
+          Indexing estate… {estateStatus?.progress_pct != null ? `${estateStatus.progress_pct}%` : ""}
+        </p>
+        {estateStatus?.current_file && (
+          <p className="max-w-lg truncate font-mono text-xs text-cx-muted/80">{estateStatus.current_file}</p>
+        )}
+        {estateStatus?.build_error && (
+          <p className="text-xs text-cx-danger">{estateStatus.build_error}</p>
+        )}
+        <p className="text-xs">Graph will appear once enough programs are indexed.</p>
       </div>
     );
   } else if (!centerName) {
@@ -240,7 +322,8 @@ export function DependencyExplorerWorkspace() {
       <div className="flex h-full flex-col items-center justify-center gap-3 text-cx-muted">
         <Loader2 className="animate-spin text-cx-muted" size={32} />
         <p className="text-sm">
-          Loading dependency graph for <span className="font-mono text-cx-text">{centerName}</span>…
+          Loading {centerTab === "brief" ? "program summary" : "dependency graph"} for{" "}
+          <span className="font-mono text-cx-text">{centerName}</span>…
         </p>
       </div>
     );
@@ -260,22 +343,81 @@ export function DependencyExplorerWorkspace() {
     );
   } else {
     centerContent = (
-      <GraphCanvasView
-        ref={graphRef}
-        data={data}
-        depth={depth}
-        onDepthChange={handleDepthChange}
-        onSelect={handleGraphSelect}
-        onRecenter={handleGraphRecenter}
-        onOpenNode={handleOpenNode}
-        selectedEntity={selectedEntity}
-        onCloseInspector={clearSelection}
-        onOpenSource={handleOpenSource}
-        onInspectorRecenter={(kind, name, id) => {
-          setGraphCenter({ kind, name, id });
-          setSelectedEntity({ kind, name, id });
-        }}
-      />
+      <div className="flex h-full min-h-0 flex-col">
+        <div className="shrink-0 border-b border-overlay px-4 py-3">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex w-fit gap-1 rounded-lg border border-overlay-strong bg-overlay-subtle p-0.5">
+              <button
+                type="button"
+                onClick={() => handleCenterTabChange("brief")}
+                className={cn(
+                  "rounded-md px-3 py-1.5 text-xs font-semibold transition-colors",
+                  centerTab === "brief"
+                    ? "bg-interactive-muted text-interactive ring-1 ring-interactive/30"
+                    : "text-cx-muted hover:text-cx-text",
+                )}
+              >
+                Brief
+              </button>
+              <button
+                type="button"
+                onClick={() => handleCenterTabChange("map")}
+                className={cn(
+                  "rounded-md px-3 py-1.5 text-xs font-semibold transition-colors",
+                  centerTab === "map"
+                    ? "bg-overlay-muted text-cx-text ring-1 ring-overlay-strong"
+                    : "text-cx-muted hover:text-cx-text",
+                )}
+              >
+                Map
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={() => setBottomOpen((v) => !v)}
+              className="shrink-0 rounded-lg border border-overlay-strong bg-surface-card/90 px-2.5 py-1.5 text-[10px] text-cx-muted hover:text-cx-text"
+            >
+              {bottomOpen ? "Hide references" : "Show references"}
+            </button>
+          </div>
+          <p className="mt-1.5 text-[10px] text-cx-muted">
+            {centerTab === "brief" ? "Summary and connections" : "Visual dependency map"}
+          </p>
+        </div>
+        <div className="relative min-h-0 flex-1">
+          {centerTab === "brief" ? (
+            <ProgramBriefPanel
+              projectId={projectId}
+              kind={centerKind}
+              name={centerName}
+              subgraphGroups={data.groups}
+              onSelectEntity={(item) => {
+                setGraphCenter({ kind: item.kind, name: item.name, id: item.id });
+                setSelectedEntity({ kind: item.kind, name: item.name, id: item.id });
+              }}
+              onOpenMap={handleOpenMap}
+              onOpenSource={handleOpenSource}
+            />
+          ) : mapMounted ? (
+            <GraphCanvasView
+              ref={graphRef}
+              data={data}
+              depth={depth}
+              onDepthChange={handleDepthChange}
+              onSelect={handleGraphSelect}
+              onRecenter={handleGraphRecenter}
+              onOpenNode={handleOpenNode}
+              selectedEntity={selectedEntity}
+              onCloseInspector={clearSelection}
+              onOpenSource={handleOpenSource}
+              onInspectorRecenter={(kind, name, id) => {
+                setGraphCenter({ kind, name, id });
+                setSelectedEntity({ kind, name, id });
+              }}
+            />
+          ) : null}
+        </div>
+      </div>
     );
   }
 
@@ -348,7 +490,9 @@ export function DependencyExplorerWorkspace() {
     <div className="flex items-center justify-between gap-4">
       <div>
         <h1 className="font-mono text-sm font-semibold text-cx-text">{centerName}</h1>
-        <p className="text-[10px] uppercase tracking-wider text-cx-muted">Dependency Graph · depth {depth}</p>
+        <p className="text-[10px] uppercase tracking-wider text-cx-muted">
+          {centerTab === "brief" ? "Program Brief" : `Dependency Map · depth ${viewMode === "guide" ? 1 : depth}`}
+        </p>
       </div>
       <div className="flex items-center gap-2">
         {data?.center?.health && <StatusBadge status={data.center.health} label={data.center.health} />}
@@ -358,7 +502,7 @@ export function DependencyExplorerWorkspace() {
   ) : undefined;
 
   if (fullscreen) {
-    return <div className="fixed inset-0 z-[100] bg-[#080a0e]">{centerContent}</div>;
+    return <div className="fixed inset-0 z-[100] bg-surface-workspace">{centerContent}</div>;
   }
 
   return (
@@ -366,27 +510,25 @@ export function DependencyExplorerWorkspace() {
       left={left}
       leftOpen={leftOpen}
       center={
-        <div className="relative h-full">
-          {!leftOpen && (
-            <button
-              type="button"
-              onClick={() => setLeftOpen(true)}
-              className="absolute left-0 top-1/2 z-10 flex h-10 w-6 -translate-y-1/2 items-center justify-center rounded-r-md border border-l-0 border-overlay-strong bg-surface-panel/90 text-cx-muted shadow-elevation-2 backdrop-blur-md hover:bg-surface-raised hover:text-cx-text"
-              title="Show sources"
-            >
-              <ChevronRight size={14} />
-            </button>
+        <div className="relative flex h-full flex-col">
+          {estateBuilding && hasEstateData && (
+            <div className="shrink-0 border-b border-interactive/20 bg-interactive-muted px-4 py-2 text-xs text-interactive">
+              Re-indexing estate ({estateStatus?.progress_pct ?? "…"}%) — graph may update as indexing continues.
+            </div>
           )}
-          {centerContent}
-          {data?.center && (
-            <button
-              type="button"
-              onClick={() => setBottomOpen((v) => !v)}
-              className="absolute bottom-3 left-3 z-10 rounded-lg border border-overlay-strong bg-surface-card/90 px-2 py-1 text-[10px] text-cx-muted backdrop-blur-md hover:text-cx-text"
-            >
-              {bottomOpen ? "Hide references" : "Show references"}
-            </button>
-          )}
+          <div className="relative min-h-0 flex-1">
+            {centerContent}
+            {!leftOpen && (
+              <button
+                type="button"
+                onClick={() => setLeftOpen(true)}
+                className="absolute left-0 top-1/2 z-10 flex h-10 w-6 -translate-y-1/2 items-center justify-center rounded-r-md border border-l-0 border-overlay-strong bg-surface-panel/90 text-cx-muted shadow-elevation-2 backdrop-blur-md hover:bg-surface-raised hover:text-cx-text"
+                title="Show sources"
+              >
+                <ChevronRight size={14} />
+              </button>
+            )}
+          </div>
         </div>
       }
       bottom={bottomOpen ? bottom : undefined}

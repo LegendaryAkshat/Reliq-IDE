@@ -61,7 +61,7 @@ export function ProductBrand({
       )}
       <div
         className={cn(
-          "relative flex items-center justify-center overflow-hidden bg-black/40 ring-1 ring-white/10",
+          "relative flex items-center justify-center overflow-hidden bg-surface-raised shadow-elevation-1 ring-1 ring-[var(--overlay-border)]",
           s.tile,
           glow && "animate-glow-pulse",
         )}

@@ -3,8 +3,14 @@ export { GraphEngine } from "./engine/GraphEngine";
 export { FlowRelatedFilesPanel, FlowSummaryBanner, useFlowGraphNavigation } from "./shared";
 export { subgraphToPayload } from "./utils/graphTransform";
 export { depthPresetToApi } from "./components/GraphDepthControl";
-export { useGraphStore, type DepthPreset, type LayoutKind } from "@/stores/graphStore";
-export { clusterGraphPayload, shouldCluster } from "./engine/ClusterEngine";
+export { useGraphStore, type DepthPreset, type LayoutKind, type GraphViewMode } from "@/stores/graphStore";
+export {
+  clusterGraphPayload,
+  shouldCluster,
+  simplifyGraphPayload,
+  rollupParagraphs,
+} from "./engine/ClusterEngine";
+export { GUIDE_VIEW_KINDS, groupKindLabel } from "./constants/guideViewKinds";
 export { progressiveGraphLoader } from "./engine/ProgressiveGraphLoader";
 export { GraphAIOverlay } from "./overlays/GraphAIOverlay";
 export { buildShareUrl, saveGraphView, loadSavedViews, addBookmark } from "./collaboration/graphViews";

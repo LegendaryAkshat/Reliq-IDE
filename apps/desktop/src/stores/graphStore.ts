@@ -2,6 +2,8 @@ import { create } from "zustand";
 
 import type { Edge, Node, Viewport } from "@xyflow/react";
 
+import { loadSettings, useSettingsStore, type GraphViewMode } from "@/stores/settingsStore";
+
 export type LayoutKind = "swimlane" | "vertical" | "horizontal" | "radial" | "force";
 
 export type DepthPreset = 1 | 2 | 3 | 4 | 0;
@@ -13,7 +15,13 @@ export interface GraphViewSnapshot {
   focusMode: boolean;
 }
 
+interface ExpertViewSnapshot {
+  depthPreset: DepthPreset;
+  layoutKind: LayoutKind;
+}
+
 interface GraphState {
+  viewMode: GraphViewMode;
   layoutKind: LayoutKind;
   depthPreset: DepthPreset;
   fullscreen: boolean;
@@ -33,7 +41,10 @@ interface GraphState {
   historyIndex: number;
   layoutAnimating: boolean;
   pinnedNodeIds: Set<string>;
+  swimlaneUserOverride: boolean;
+  expertViewSnapshot: ExpertViewSnapshot | null;
 
+  setViewMode: (mode: GraphViewMode) => void;
   setLayoutKind: (kind: LayoutKind) => void;
   setDepthPreset: (depth: DepthPreset) => void;
   setFullscreen: (v: boolean) => void;
@@ -62,10 +73,12 @@ interface GraphState {
 }
 
 const defaultViewport: Viewport = { x: 0, y: 0, zoom: 1 };
+const initialViewMode = loadSettings().graphViewMode;
 
 export const useGraphStore = create<GraphState>((set, get) => ({
-  layoutKind: "swimlane",
-  depthPreset: 2,
+  viewMode: initialViewMode,
+  layoutKind: initialViewMode === "guide" ? "radial" : "swimlane",
+  depthPreset: initialViewMode === "guide" ? 1 : 2,
   fullscreen: false,
   showLegend: true,
   showMinimap: true,
@@ -84,8 +97,34 @@ export const useGraphStore = create<GraphState>((set, get) => ({
   layoutAnimating: false,
   pinnedNodeIds: new Set<string>(),
   relayoutTick: 0,
+  swimlaneUserOverride: false,
+  expertViewSnapshot: null,
 
-  setLayoutKind: (kind) => set({ layoutKind: kind }),
+  setViewMode: (mode) => {
+    const state = get();
+    if (mode === "guide") {
+      set({
+        viewMode: mode,
+        expertViewSnapshot: { depthPreset: state.depthPreset, layoutKind: state.layoutKind },
+        depthPreset: 1,
+        layoutKind: "radial",
+        swimlaneUserOverride: false,
+      });
+    } else {
+      const snap = state.expertViewSnapshot;
+      set({
+        viewMode: mode,
+        depthPreset: snap?.depthPreset ?? 2,
+        layoutKind: snap?.layoutKind ?? "swimlane",
+      });
+    }
+    useSettingsStore.getState().setGraphViewMode(mode);
+  },
+  setLayoutKind: (kind) =>
+    set({
+      layoutKind: kind,
+      swimlaneUserOverride: kind === "swimlane",
+    }),
   setDepthPreset: (depth) => set({ depthPreset: depth }),
   setFullscreen: (v) => set({ fullscreen: v }),
   toggleLegend: () => set((s) => ({ showLegend: !s.showLegend })),
@@ -157,4 +196,4 @@ export const useGraphStore = create<GraphState>((set, get) => ({
   requestRelayout: () => set({ relayoutTick: get().relayoutTick + 1 }),
 }));
 
-export type { Node, Edge };
+export type { Node, Edge, GraphViewMode };

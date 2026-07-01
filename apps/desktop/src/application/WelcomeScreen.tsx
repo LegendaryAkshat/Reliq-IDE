@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { CheckCircle2, Clock, FolderOpen, Loader2, Sparkles } from "lucide-react";
-import { api, waitForBackend } from "@/api/client";
-import { pickFolder } from "@/lib/tauri";
+import { api, waitForBackendDetailed } from "@/api/client";
+import { isTauri, pickFolder } from "@/lib/tauri";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { useSettingsStore } from "@/stores/settingsStore";
 import { Button } from "@/design-system/Button";
@@ -34,7 +34,7 @@ export function WelcomeScreen() {
   const pathRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    waitForBackend(15, 400).then(setBackendReady);
+    waitForBackendDetailed(40, 400).then((result) => setBackendReady(result.ready));
   }, [setBackendReady]);
 
   function resolvePath(): string {
@@ -47,10 +47,10 @@ export function WelcomeScreen() {
     setLoading(true);
     try {
       setStatus("Connecting…");
-      const ok = await waitForBackend(20, 400);
-      setBackendReady(ok);
-      if (!ok) {
-        setError("Services are starting. Please wait a moment and try again.");
+      const backend = await waitForBackendDetailed(40, 400);
+      setBackendReady(backend.ready);
+      if (!backend.ready) {
+        setError(backend.error ?? "Services are starting. Please wait a moment and try again.");
         return;
       }
       setStatus("Opening workspace…");
@@ -83,6 +83,20 @@ export function WelcomeScreen() {
   }
 
   const sampleRecent = recent[0];
+
+  if (!isTauri()) {
+    return (
+      <div className="flex h-full items-center justify-center p-8">
+        <Card padding="lg" elevated className="max-w-lg text-center">
+          <h2 className="text-sm font-semibold text-cx-text">Desktop app required</h2>
+          <p className="mt-2 text-sm text-cx-muted">
+            The workspace backend runs inside the Reliq desktop shell. Close this browser tab and run{" "}
+            <code className="font-mono text-xs text-interactive">npm run tauri dev</code> from the repo root.
+          </p>
+        </Card>
+      </div>
+    );
+  }
 
   return (
     <div className="flex h-full overflow-auto workspace-bg-dashboard animate-fade-in">
@@ -175,7 +189,7 @@ export function WelcomeScreen() {
                       <div className="flex items-center justify-between gap-3">
                         <div className="min-w-0">
                           <div className="font-medium text-cx-text">{r.name}</div>
-                          <div className="truncate font-mono text-[10px] text-cx-muted">{r.rootPath}</div>
+                          <div className="truncate font-mono text-xs text-cx-muted">{r.rootPath}</div>
                         </div>
                         <span className="shrink-0 text-[10px] text-cx-muted">
                           {new Date(r.openedAt).toLocaleDateString()}
@@ -194,7 +208,7 @@ export function WelcomeScreen() {
       </div>
 
       <p className="fixed bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-2 text-xs text-cx-muted">
-        <Sparkles size={14} className="text-interactive/60" />
+        <Sparkles size={14} className="text-interactive/80" />
         Powered by deterministic analysis + Graph RAG
       </p>
     </div>

@@ -43,7 +43,7 @@ export function CobolFlowFullscreen({
   if (!open) return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-[100] flex flex-col bg-[#080a0e]">
+    <div className="fixed inset-0 z-[100] flex flex-col bg-surface-workspace">
       <div className="flex items-center justify-between border-b border-overlay bg-surface-raised/80 px-4 py-2 backdrop-blur-sm">
         <div>
           <h2 className="text-sm font-semibold text-cx-text">COBOL Flow — {programName ?? "Program"}</h2>

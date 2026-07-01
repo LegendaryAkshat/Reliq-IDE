@@ -5,6 +5,7 @@ import { ReactFlowProvider } from "@xyflow/react";
 import { cn } from "@/lib/utils";
 import type { SubgraphResponse } from "@/api/client";
 import type { DepthPreset } from "@/stores/graphStore";
+import { useGraphStore } from "@/stores/graphStore";
 
 import { GraphFullscreen } from "./components/GraphFullscreen";
 import { GraphLegend } from "./components/GraphLegend";
@@ -26,6 +27,7 @@ export interface GraphCanvasViewProps {
   onCloseInspector?: () => void;
   onOpenSource?: () => void;
   onInspectorRecenter?: (kind: string, name: string, id?: string) => void;
+  onClusterExpand?: () => void;
   emptyMessage?: string;
   compact?: boolean;
   className?: string;
@@ -49,6 +51,7 @@ const GraphCanvasViewInner = forwardRef<GraphCanvasHandle, GraphCanvasViewProps>
     onCloseInspector,
     onOpenSource,
     onInspectorRecenter,
+    onClusterExpand,
     emptyMessage,
     compact = false,
     className,
@@ -57,6 +60,8 @@ const GraphCanvasViewInner = forwardRef<GraphCanvasHandle, GraphCanvasViewProps>
 ) {
   const payload = useMemo(() => normalizePayload(data), [data]);
   const subgraph = data && "groups" in data ? data : undefined;
+  const setViewMode = useGraphStore((s) => s.setViewMode);
+  const totalNodeCount = subgraph?.meta?.total_nodes ?? payload?.nodes.length;
   const [aiMode, setAiMode] = useState<GraphAIMode>("none");
   const [inspectorDismissed, setInspectorDismissed] = useState(false);
 
@@ -80,6 +85,11 @@ const GraphCanvasViewInner = forwardRef<GraphCanvasHandle, GraphCanvasViewProps>
     }
   };
 
+  const handleClusterExpand = () => {
+    setViewMode("expert");
+    onClusterExpand?.();
+  };
+
   const graphContent = (
     <div className={cn("relative h-full w-full", className)}>
       {!compact && (
@@ -89,6 +99,7 @@ const GraphCanvasViewInner = forwardRef<GraphCanvasHandle, GraphCanvasViewProps>
           onDepthChange={onDepthChange}
           onSelectNode={(id, k, n) => handleSelect(id, k, n)}
           onFocusNode={handleFocusNode}
+          totalNodeCount={totalNodeCount}
           compact={compact}
         />
       )}
@@ -98,6 +109,7 @@ const GraphCanvasViewInner = forwardRef<GraphCanvasHandle, GraphCanvasViewProps>
         onSelect={handleSelect}
         onRecenter={onRecenter}
         onOpenNode={onOpenNode}
+        onClusterExpand={handleClusterExpand}
         emptyMessage={emptyMessage}
         compact={compact}
       />

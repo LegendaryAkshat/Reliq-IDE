@@ -33,11 +33,19 @@ import { columnStackLayout, computeColumnStackCanvasHeight } from "../layouts/co
 import { nodeTypes } from "../nodes/DependencyNode";
 import { buildSwimlaneZones, swimlaneZoneNodeTypes } from "../swimlanes";
 import { payloadToFlow, type GraphPayload } from "../utils/graphTransform";
-import { clusterGraphPayload, shouldCluster } from "./ClusterEngine";
+import {
+  clusterKindFromId,
+  isClusterNodeId,
+  shouldCluster,
+  simplifyGraphPayload,
+} from "./ClusterEngine";
 
 import { mergeLayoutWithPinned } from "../hooks/useDraggableGraphNodes";
 import { GraphBackground } from "./GraphBackground";
 import { useGraphCamera } from "./GraphCamera";
+import { showToast } from "@/lib/toast";
+
+const SWIMLANE_NODE_LIMIT = 40;
 
 const graphNodeTypes = { ...nodeTypes, ...swimlaneZoneNodeTypes };
 
@@ -52,6 +60,7 @@ interface GraphEngineProps {
   onSelect?: (nodeId: string, kind: string, name: string) => void;
   onRecenter?: (nodeId: string, kind: string, name: string) => void;
   onOpenNode?: (nodeId: string, kind: string, name: string) => void;
+  onClusterExpand?: () => void;
   emptyMessage?: string;
   compact?: boolean;
   showEdgeLabels?: boolean;
@@ -71,6 +80,7 @@ function GraphEngineInner(
     data,
     onSelect,
     onOpenNode,
+    onClusterExpand,
     emptyMessage = "No dependencies within the selected depth.",
     compact = false,
     showEdgeLabels = false,
@@ -79,6 +89,9 @@ function GraphEngineInner(
   ref: React.Ref<GraphCanvasHandle>,
 ) {
   const layoutKind = useGraphStore((s) => s.layoutKind);
+  const viewMode = useGraphStore((s) => s.viewMode);
+  const setLayoutKind = useGraphStore((s) => s.setLayoutKind);
+  const swimlaneUserOverride = useGraphStore((s) => s.swimlaneUserOverride);
   const collapsedNodeIds = useGraphStore((s) => s.collapsedNodeIds);
   const highlightedNodeIds = useGraphStore((s) => s.highlightedNodeIds);
   const highlightedEdgeIds = useGraphStore((s) => s.highlightedEdgeIds);
@@ -113,8 +126,14 @@ function GraphEngineInner(
 
   const structuralFlow = useMemo(() => {
     let payload = data;
-    if (payload && shouldCluster(payload.nodes.length)) {
-      payload = clusterGraphPayload(payload);
+    if (payload) {
+      const needsSimplify =
+        viewMode === "guide" ||
+        shouldCluster(payload.nodes.length, viewMode) ||
+        payload.nodes.some((n) => n.kind === "paragraph");
+      if (needsSimplify) {
+        payload = simplifyGraphPayload(payload, viewMode);
+      }
     }
     const flow = payloadToFlow(payload, {
       collapsedIds: collapsedNodeIds,
@@ -122,7 +141,18 @@ function GraphEngineInner(
     });
     centerIdRef.current = flow.centerId;
     return flow;
-  }, [data, collapsedNodeIds, showEdgeLabels]);
+  }, [data, collapsedNodeIds, showEdgeLabels, viewMode]);
+
+  useEffect(() => {
+    if (
+      structuralFlow.nodes.length > SWIMLANE_NODE_LIMIT &&
+      layoutKind === "swimlane" &&
+      !swimlaneUserOverride
+    ) {
+      setLayoutKind("radial");
+      showToast("Swimlanes work best under 40 nodes — switched to Radial layout", "info");
+    }
+  }, [structuralFlow.nodes.length, layoutKind, swimlaneUserOverride, setLayoutKind]);
 
   const structuralKey = useMemo(() => {
     const nodeIds = structuralFlow.nodes.map((n) => n.id).sort().join(",");
@@ -232,20 +262,33 @@ function GraphEngineInner(
         setSelectedNodeIds([...useGraphStore.getState().selectedNodeIds, node.id]);
       } else {
         setSelectedNodeIds([node.id]);
-        pathFocus(node.id, structuralFlow.nodes.map((n) => n.id), structuralFlow.edges);
+        if (viewMode === "guide") {
+          pathFocus(node.id, structuralFlow.nodes.map((n) => n.id), structuralFlow.edges);
+        }
       }
       onSelect?.(node.id, d.kind, d.label);
     },
-    [onSelect, pathFocus, structuralFlow.nodes, structuralFlow.edges, setSelectedNodeIds],
+    [onSelect, pathFocus, structuralFlow.nodes, structuralFlow.edges, setSelectedNodeIds, viewMode],
   );
 
   const onNodeDoubleClick = useCallback(
     (_: React.MouseEvent, node: Node) => {
       if (node.type === "swimlaneZone") return;
       const d = node.data as { kind: string; label: string };
+      if (isClusterNodeId(node.id)) {
+        const kind = clusterKindFromId(node.id);
+        showToast(
+          kind
+            ? `Switch to Expert view to explore all ${d.label} on the graph`
+            : "Switch to Expert view to explore this group on the graph",
+          "info",
+        );
+        onClusterExpand?.();
+        return;
+      }
       onOpenNode?.(node.id, d.kind, d.label);
     },
-    [onOpenNode],
+    [onOpenNode, onClusterExpand],
   );
 
   const onNodeDragStop: OnNodeDrag<Node> = useCallback(

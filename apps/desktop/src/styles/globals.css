@@ -16,8 +16,17 @@
   --color-cx-warning: var(--cx-warning);
   --color-interactive: var(--color-interactive);
   --color-primary: var(--color-primary);
+  --color-primary-on: var(--color-primary-on);
+  --color-primary-hover: var(--color-primary-hover);
   --color-surface-canvas: var(--surface-canvas);
   --color-surface-panel: var(--surface-panel);
+  --color-surface-workspace: var(--surface-workspace);
+  --color-surface-card: var(--surface-card);
+  --color-surface-raised: var(--surface-raised);
+  --shadow-elevation-1: var(--elevation-1);
+  --shadow-elevation-2: var(--elevation-2);
+  --shadow-elevation-3: var(--elevation-3);
+  --shadow-elevation-4: var(--elevation-4);
 }
 
 /* Legacy Studio graphite IDE tokens (AI_Code_Analyzer parity) */
@@ -60,10 +69,87 @@
   --surface-raised: #222120;
   --surface-float: #2c2b2a;
 
+  --elevation-1: 0 1px 0 rgba(255, 255, 255, 0.03) inset;
+  --elevation-2: 0 -1px 0 rgba(255, 255, 255, 0.04) inset, 0 4px 24px rgba(0, 0, 0, 0.25);
+  --elevation-3: 0 -1px 0 rgba(255, 255, 255, 0.05) inset, 0 8px 32px rgba(0, 0, 0, 0.35);
+  --elevation-4: 0 -1px 0 rgba(255, 255, 255, 0.06) inset, 0 16px 48px rgba(0, 0, 0, 0.45);
+  --glow-ai: 0 0 20px rgba(14, 165, 233, 0.1), 0 0 40px rgba(14, 165, 233, 0.04);
+
   --overlay-subtle: rgba(255, 255, 255, 0.03);
   --overlay-muted: rgba(255, 255, 255, 0.06);
   --overlay-hover: rgba(255, 255, 255, 0.04);
+  --overlay-strong: rgba(255, 255, 255, 0.08);
   --overlay-border: rgba(255, 255, 255, 0.06);
+  --overlay-accent: rgba(255, 255, 255, 0.5);
+  --glass-bg: rgba(22, 21, 20, 0.72);
+  --scrollbar-thumb: rgba(255, 255, 255, 0.1);
+  --scrollbar-thumb-hover: rgba(255, 255, 255, 0.16);
+  --input-bg: rgba(255, 255, 255, 0.03);
+  --input-bg-focus: rgba(255, 255, 255, 0.05);
+  --input-border: rgba(255, 255, 255, 0.1);
+  --input-placeholder: rgba(139, 149, 168, 0.7);
+  --grid-line: rgba(255, 255, 255, 0.015);
+  --grid-dot: rgba(161, 161, 170, 0.08);
+  --grid-row: rgba(255, 255, 255, 0.03);
+  --ai-panel-gradient: rgba(14, 165, 233, 0.06);
+  --hero-gradient: rgba(14, 165, 233, 0.06);
+  --shimmer-gradient: linear-gradient(90deg, rgba(255,255,255,0.15) 0%, rgba(255,255,255,0.45) 50%, rgba(255,255,255,0.15) 100%);
+  --toolbar-hover: rgba(255, 255, 255, 0.06);
+
+  --graph-bg: #0d0c0c;
+  --graph-vignette: rgba(8, 10, 14, 0.85);
+  --graph-node-fill: #1c1b1a;
+  --graph-node-text: #fafafa;
+  --graph-node-subtext: #a1a1aa;
+  --graph-node-border: rgba(255, 255, 255, 0.08);
+  --graph-node-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  --graph-node-sheen: rgba(255, 255, 255, 0.06);
+  --graph-node-selected-glow: 0 0 20px rgba(14, 165, 233, 0.25);
+  --graph-node-hover-glow: 0 0 24px rgba(14, 165, 233, 0.2);
+  --graph-node-shadow-selected: 0 8px 32px rgba(0, 0, 0, 0.4);
+  --graph-edge-flow: #52525b;
+  --graph-edge-perform: #0ea5e9;
+  --graph-edge-goto: #f97316;
+  --graph-edge-copy: #a78bfa;
+  --graph-edge-resource: #64748b;
+  --graph-minimap-mask: rgba(7, 8, 12, 0.75);
+  --graph-dot-color: rgba(161, 161, 170, 0.12);
+  --graph-zone-procedure-bg: rgba(251, 191, 36, 0.02);
+  --graph-zone-procedure-text: #fbbf24;
+  --graph-zone-copy-bg: rgba(167, 139, 250, 0.03);
+  --graph-zone-copy-text: #c4b5fd;
+  --graph-zone-section-bg: #1c1b1a;
+  --graph-zone-section-text: #fafafa;
+  --graph-zone-swimlane-bg: rgba(255, 255, 255, 0.02);
+  --graph-zone-swimlane-border: rgba(255, 255, 255, 0.06);
+  --graph-zone-swimlane-text: #a1a1aa;
+  --graph-selection-bg: rgba(14, 165, 233, 0.08);
+  --graph-selection-border: rgba(14, 165, 233, 0.35);
+  --graph-scrim: rgba(0, 0, 0, 0.4);
+  --graph-accent-program: #57ab5a;
+  --graph-accent-step: #e8a54e;
+  --graph-accent-job: #539bf5;
+  --graph-accent-utility: #f47067;
+  --graph-accent-input: #539bf5;
+  --graph-accent-control: #bc8cff;
+  --graph-accent-database: #56d4dd;
+  --graph-accent-proc: #dcbdfb;
+  --graph-accent-output: #6cb6ff;
+  --graph-accent-copy: #a78bfa;
+  --graph-accent-cics: #22d3ee;
+  --graph-accent-end: #3fb950;
+  --graph-accent-default: #768390;
+  --graph-edge-input: #0ea5e9;
+  --graph-edge-input-label: #38bdf8;
+  --graph-edge-output: #eab308;
+  --graph-edge-output-label: #fbbf24;
+  --graph-edge-exec: #22c55e;
+  --graph-edge-exec-label: #4ade80;
+  --graph-edge-calls: #3b82f6;
+  --graph-edge-uses: #ca8a04;
+  --graph-edge-reads: #9333ea;
+  --graph-edge-writes: #dc2626;
+  --graph-edge-includes: #737373;
 }
 
 @layer base {
@@ -100,59 +186,84 @@
   --radius-md: 10px;
   --radius-lg: 14px;
   --radius-xl: 18px;
-
-  /* Elevation mapping */
-  --elevation-1: 0 1px 0 rgba(255, 255, 255, 0.03) inset;
-  --elevation-2: 0 -1px 0 rgba(255, 255, 255, 0.04) inset, 0 4px 24px rgba(0, 0, 0, 0.25);
-  --elevation-3: 0 -1px 0 rgba(255, 255, 255, 0.05) inset, 0 8px 32px rgba(0, 0, 0, 0.35);
-  --elevation-4: 0 -1px 0 rgba(255, 255, 255, 0.06) inset, 0 16px 48px rgba(0, 0, 0, 0.45);
-  --glow-ai: 0 0 20px rgba(59, 130, 246, 0.1), 0 0 40px rgba(59, 130, 246, 0.04);
-
-  /* Graph canvas tokens (dark) */
-  --graph-bg: #0d0c0c;
-  --graph-vignette: rgba(8, 10, 14, 0.85);
-  --graph-node-fill: #1c1b1a;
-  --graph-node-text: #fafafa;
-  --graph-node-subtext: #a1a1aa;
-  --graph-node-border: rgba(255, 255, 255, 0.08);
-  --graph-edge-flow: #52525b;
-  --graph-edge-perform: #0ea5e9;
-  --graph-edge-goto: #f97316;
-  --graph-edge-copy: #a78bfa;
-  --graph-edge-resource: #64748b;
-  --graph-minimap-mask: rgba(7, 8, 12, 0.75);
-  --graph-dot-color: rgba(161, 161, 170, 0.12);
-  --graph-zone-procedure-bg: rgba(251, 191, 36, 0.02);
-  --graph-zone-procedure-text: #fbbf24;
-  --graph-zone-copy-bg: rgba(167, 139, 250, 0.03);
-  --graph-zone-copy-text: #c4b5fd;
-  --graph-zone-section-bg: #1c1b1a;
-  --graph-zone-section-text: #fafafa;
-  --graph-zone-swimlane-bg: rgba(255, 255, 255, 0.02);
-  --graph-zone-swimlane-border: rgba(255, 255, 255, 0.06);
-  --graph-zone-swimlane-text: #a1a1aa;
-  --graph-selection-bg: rgba(14, 165, 233, 0.08);
-  --graph-selection-border: rgba(14, 165, 233, 0.35);
-  --graph-scrim: rgba(0, 0, 0, 0.4);
-  --graph-accent-program: #57ab5a;
-  --graph-accent-step: #e8a54e;
-  --graph-accent-job: #539bf5;
-  --graph-accent-utility: #f47067;
-  --graph-accent-input: #539bf5;
-  --graph-accent-database: #56d4dd;
-  --graph-accent-proc: #dcbdfb;
-  --graph-accent-output: #6cb6ff;
-  --graph-accent-copy: #a78bfa;
-  --graph-accent-default: #768390;
 }
 
 [data-theme="graphite-light"] {
+  --color-primary: #1e1e1e;
+  --color-primary-hover: #000000;
+  --color-primary-muted: rgba(0, 0, 0, 0.06);
+  --color-primary-on: #ffffff;
+  --color-interactive: #0078d4;
+  --color-interactive-hover: #106ebe;
+  --color-interactive-muted: rgba(0, 120, 212, 0.1);
+  --color-focus-ring: rgba(0, 120, 212, 0.45);
+  --color-text-primary: #242424;
+  --color-text-secondary: #484848;
+  --color-border-subtle: rgba(0, 0, 0, 0.08);
+  --color-border-strong: rgba(0, 0, 0, 0.14);
+
+  --cx-bg: #f5f5f5;
+  --cx-surface: #f8f8f8;
+  --cx-raised: #ececec;
+  --cx-border: var(--color-border-subtle);
+  --cx-text: var(--color-text-primary);
+  --cx-muted: var(--color-text-secondary);
+  --cx-accent: var(--color-primary);
+  --cx-ai: var(--color-interactive);
+  --cx-ai-glow: rgba(0, 120, 212, 0.18);
+  --cx-ai-muted: var(--color-interactive-muted);
+  --cx-success: #107c10;
+  --cx-warning: #ca5010;
+  --cx-danger: #d13438;
+  --cx-running: var(--color-interactive);
+  --cx-queued: #8a8886;
+  --cx-offline: #a19f9d;
+
+  --surface-canvas: #f5f5f5;
+  --surface-workspace: #fafafa;
+  --surface-panel: #f8f8f8;
+  --surface-card: #ffffff;
+  --surface-raised: #ececec;
+  --surface-float: #e0e0e0;
+
+  --elevation-1: 0 1px 0 rgba(255, 255, 255, 0.8) inset;
+  --elevation-2: 0 1px 2px rgba(0, 0, 0, 0.06), 0 4px 16px rgba(0, 0, 0, 0.08);
+  --elevation-3: 0 2px 4px rgba(0, 0, 0, 0.08), 0 8px 24px rgba(0, 0, 0, 0.1);
+  --elevation-4: 0 4px 8px rgba(0, 0, 0, 0.1), 0 16px 40px rgba(0, 0, 0, 0.12);
+  --glow-ai: 0 0 24px rgba(0, 120, 212, 0.1), 0 0 48px rgba(0, 120, 212, 0.05);
+
+  --overlay-subtle: rgba(0, 0, 0, 0.02);
+  --overlay-muted: rgba(0, 0, 0, 0.04);
+  --overlay-hover: rgba(0, 0, 0, 0.03);
+  --overlay-strong: rgba(0, 0, 0, 0.10);
+  --overlay-border: rgba(0, 0, 0, 0.12);
+  --overlay-accent: rgba(0, 0, 0, 0.35);
+  --glass-bg: rgba(255, 255, 255, 0.88);
+  --scrollbar-thumb: rgba(0, 0, 0, 0.15);
+  --scrollbar-thumb-hover: rgba(0, 0, 0, 0.25);
+  --input-bg: rgba(0, 0, 0, 0.02);
+  --input-bg-focus: rgba(0, 0, 0, 0.03);
+  --input-border: rgba(0, 0, 0, 0.16);
+  --input-placeholder: rgba(72, 72, 72, 0.75);
+  --grid-line: rgba(0, 0, 0, 0.04);
+  --grid-dot: rgba(0, 0, 0, 0.08);
+  --grid-row: rgba(0, 0, 0, 0.04);
+  --ai-panel-gradient: rgba(0, 120, 212, 0.06);
+  --hero-gradient: rgba(0, 120, 212, 0.07);
+  --shimmer-gradient: linear-gradient(90deg, rgba(0,0,0,0.06) 0%, rgba(0,0,0,0.12) 50%, rgba(0,0,0,0.06) 100%);
+  --toolbar-hover: rgba(0, 0, 0, 0.05);
+
   --graph-bg: #f5f5f5;
   --graph-vignette: rgba(245, 245, 245, 0.85);
   --graph-node-fill: #ffffff;
   --graph-node-text: #242424;
   --graph-node-subtext: #5c5c5c;
   --graph-node-border: rgba(0, 0, 0, 0.1);
+  --graph-node-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 4px 12px rgba(0, 0, 0, 0.08);
+  --graph-node-sheen: rgba(0, 0, 0, 0.03);
+  --graph-node-selected-glow: 0 0 16px rgba(0, 120, 212, 0.2);
+  --graph-node-hover-glow: 0 0 20px rgba(0, 120, 212, 0.15);
+  --graph-node-shadow-selected: 0 4px 16px rgba(0, 0, 0, 0.12);
   --graph-edge-flow: #737373;
   --graph-edge-perform: #0078d4;
   --graph-edge-goto: #ca5010;
@@ -177,11 +288,25 @@
   --graph-accent-job: #0078d4;
   --graph-accent-utility: #c42b1c;
   --graph-accent-input: #0078d4;
+  --graph-accent-control: #7c3aed;
   --graph-accent-database: #0e7490;
   --graph-accent-proc: #7c3aed;
   --graph-accent-output: #106ebe;
   --graph-accent-copy: #7c3aed;
+  --graph-accent-cics: #0891b2;
+  --graph-accent-end: #107c10;
   --graph-accent-default: #5c5c5c;
+  --graph-edge-input: #0078d4;
+  --graph-edge-input-label: #106ebe;
+  --graph-edge-output: #ca5010;
+  --graph-edge-output-label: #b45309;
+  --graph-edge-exec: #107c10;
+  --graph-edge-exec-label: #0e700e;
+  --graph-edge-calls: #0078d4;
+  --graph-edge-uses: #b45309;
+  --graph-edge-reads: #7c3aed;
+  --graph-edge-writes: #c42b1c;
+  --graph-edge-includes: #5c5c5c;
 }
 
 @layer utilities {
@@ -194,7 +319,9 @@
   }
 
   .glass-panel {
-    @apply border border-[rgb(var(--color-border-default))]/60 bg-[rgb(var(--color-background-secondary))]/80 backdrop-blur-xl;
+    background: var(--glass-bg);
+    backdrop-filter: blur(16px) saturate(1.2);
+    border: 1px solid var(--overlay-border);
   }
 
   /* Custom scrollbars */
@@ -206,11 +333,11 @@
     background: var(--surface-canvas);
   }
   ::-webkit-scrollbar-thumb {
-    background: rgba(255, 255, 255, 0.10);
+    background: var(--scrollbar-thumb);
     border-radius: 4px;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: rgba(255, 255, 255, 0.16);
+    background: var(--scrollbar-thumb-hover);
   }
 
   /* Elevation & Glow classes */
@@ -218,6 +345,10 @@
   .elevation-2 { box-shadow: var(--elevation-2); }
   .elevation-3 { box-shadow: var(--elevation-3); }
   .elevation-4 { box-shadow: var(--elevation-4); }
+  .shadow-elevation-1 { box-shadow: var(--elevation-1); }
+  .shadow-elevation-2 { box-shadow: var(--elevation-2); }
+  .shadow-elevation-3 { box-shadow: var(--elevation-3); }
+  .shadow-elevation-4 { box-shadow: var(--elevation-4); }
   .glow-ai { box-shadow: var(--glow-ai); }
 
   /* AI Card system */
@@ -231,11 +362,11 @@
     opacity: 1;
   }
   .ai-panel {
-    background: linear-gradient(180deg, rgba(59, 130, 246, 0.04) 0%, transparent 140px);
+    background: linear-gradient(180deg, var(--ai-panel-gradient) 0%, transparent 140px);
   }
   .program-explorer-hero,
   .workspace-hero {
-    background: radial-gradient(ellipse 80% 50% at 50% -20%, rgba(14, 165, 233, 0.06), transparent);
+    background: radial-gradient(ellipse 80% 50% at 50% -20%, var(--hero-gradient), transparent);
   }
   .text-display {
     font-size: 2.25rem;
@@ -248,21 +379,21 @@
   .stagger-4 { animation-delay: 0.2s; animation-fill-mode: both; }
   .stagger-5 { animation-delay: 0.25s; animation-fill-mode: both; }
   .progress-shimmer {
-    background: linear-gradient(90deg, rgba(255,255,255,0.15) 0%, rgba(255,255,255,0.45) 50%, rgba(255,255,255,0.15) 100%);
+    background: var(--shimmer-gradient);
     background-size: 200% 100%;
     animation: shimmer 1.5s ease-in-out infinite;
   }
   .activity-bar-glow {
     box-shadow: 0 0 12px var(--cx-ai-glow);
   }
-  .bg-overlay-subtle { background-color: rgba(255, 255, 255, 0.03); }
-  .bg-overlay-muted { background-color: rgba(255, 255, 255, 0.06); }
-  .bg-overlay-hover { background-color: rgba(255, 255, 255, 0.04); }
-  .hover\:bg-overlay-hover:hover { background-color: rgba(255, 255, 255, 0.04); }
-  .hover\:bg-overlay-subtle:hover { background-color: rgba(255, 255, 255, 0.03); }
-  .border-overlay { border-color: rgba(255, 255, 255, 0.06); }
-  .border-overlay-strong { border-color: rgba(255, 255, 255, 0.08); }
-  .bg-overlay-accent { background-color: rgba(255, 255, 255, 0.5); }
+  .bg-overlay-subtle { background-color: var(--overlay-subtle); }
+  .bg-overlay-muted { background-color: var(--overlay-muted); }
+  .bg-overlay-hover { background-color: var(--overlay-hover); }
+  .hover\:bg-overlay-hover:hover { background-color: var(--overlay-hover); }
+  .hover\:bg-overlay-subtle:hover { background-color: var(--overlay-subtle); }
+  .border-overlay { border-color: var(--overlay-border); }
+  .border-overlay-strong { border-color: var(--overlay-strong); }
+  .bg-overlay-accent { background-color: var(--overlay-accent); }
   .section-label {
     font-size: 11px;
     font-weight: 600;
@@ -291,13 +422,13 @@
   .workspace-bg-investigation {
     background-color: var(--surface-workspace);
     background-image:
-      linear-gradient(rgba(255, 255, 255, 0.015) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(255, 255, 255, 0.015) 1px, transparent 1px);
+      linear-gradient(var(--grid-line) 1px, transparent 1px),
+      linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
     background-size: 32px 32px;
   }
   .workspace-bg-graph {
     background-color: var(--surface-workspace);
-    background-image: radial-gradient(rgba(161, 161, 170, 0.08) 1px, transparent 1px);
+    background-image: radial-gradient(var(--grid-dot) 1px, transparent 1px);
     background-size: 20px 20px;
   }
   .workspace-bg-jobs {
@@ -306,12 +437,13 @@
       0deg,
       transparent,
       transparent 47px,
-      rgba(255, 255, 255, 0.03) 47px,
-      rgba(255, 255, 255, 0.03) 48px
+      var(--grid-row) 47px,
+      var(--grid-row) 48px
     );
   }
   .workspace-bg-dashboard {
-    background: var(--surface-workspace);
+    background-color: var(--surface-workspace);
+    background-image: radial-gradient(ellipse 80% 50% at 50% -20%, var(--hero-gradient), transparent);
   }
   .workspace-bg-settings {
     background: linear-gradient(180deg, var(--surface-workspace) 0%, var(--surface-canvas) 100%);
@@ -321,8 +453,8 @@
   .input-premium {
     width: 100%;
     border-radius: var(--radius-lg);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid var(--input-border);
+    background: var(--input-bg);
     padding: 0.5rem 0.75rem;
     font-size: 0.875rem;
     color: var(--cx-text);
@@ -330,18 +462,18 @@
     transition: border-color 0.15s, background-color 0.15s, box-shadow 0.15s;
   }
   .input-premium::placeholder {
-    color: rgba(139, 149, 168, 0.7);
+    color: var(--input-placeholder);
   }
   .input-premium:focus {
     border-color: var(--color-focus-ring);
-    background: rgba(255, 255, 255, 0.05);
+    background: var(--input-bg-focus);
     box-shadow: 0 0 0 1px var(--color-focus-ring);
   }
   .select-premium {
     width: 100%;
     border-radius: var(--radius-lg);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid var(--input-border);
+    background: var(--input-bg);
     padding: 0.5rem 0.75rem;
     font-size: 0.875rem;
     color: var(--cx-text);
@@ -360,19 +492,19 @@
   }
   .react-flow__minimap {
     background: var(--surface-panel) !important;
-    border: 1px solid rgba(255, 255, 255, 0.08) !important;
+    border: 1px solid var(--overlay-border) !important;
     border-radius: var(--radius-md) !important;
     box-shadow: var(--elevation-2) !important;
   }
   .react-flow__controls {
-    border: 1px solid rgba(255, 255, 255, 0.08) !important;
+    border: 1px solid var(--overlay-border) !important;
     border-radius: var(--radius-md) !important;
     overflow: hidden;
     box-shadow: var(--elevation-2) !important;
   }
   .react-flow__controls-button {
     background: var(--surface-raised) !important;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.06) !important;
+    border-bottom: 1px solid var(--overlay-border) !important;
     fill: var(--cx-muted) !important;
   }
   .react-flow__controls-button:hover {
@@ -401,12 +533,12 @@
     cursor: grabbing;
   }
   .graph-background-dots {
-    background-color: #0d0c0c;
-    background-image: radial-gradient(rgba(161, 161, 170, 0.08) 1px, transparent 1px);
+    background-color: var(--graph-bg);
+    background-image: radial-gradient(var(--grid-dot) 1px, transparent 1px);
     background-size: 24px 24px;
   }
   .graph-background-vignette {
-    background: radial-gradient(ellipse at center, transparent 40%, rgba(8, 10, 14, 0.85) 100%);
+    background: radial-gradient(ellipse at center, transparent 40%, var(--graph-vignette) 100%);
   }
   .graph-toolbar-btn {
     display: flex;
@@ -417,15 +549,24 @@
     color: var(--cx-muted);
     transition: background-color 0.15s, color 0.15s;
   }
+  [data-theme="graphite-light"] .graph-toolbar-btn {
+    color: var(--cx-text);
+  }
   .graph-toolbar-btn:hover {
-    background: rgba(255, 255, 255, 0.06);
+    background: var(--toolbar-hover);
+    color: var(--cx-text);
+  }
+  [data-theme="graphite-light"] .graph-toolbar-btn:hover {
+    color: var(--color-interactive);
+  }
+  .graph-toolbar-label {
     color: var(--cx-text);
   }
   .graph-node {
     transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.25s ease, opacity 0.3s ease;
   }
   .graph-node-selected {
-    box-shadow: 0 0 0 1px rgba(14, 165, 233, 0.35);
+    box-shadow: 0 0 0 1px var(--graph-selection-border);
   }
   .graph-node-flash {
     animation: node-flash 1.5s ease-out;
@@ -440,8 +581,8 @@
     opacity: 0.12;
   }
   .react-flow__selection {
-    background: rgba(14, 165, 233, 0.08) !important;
-    border: 1px solid rgba(14, 165, 233, 0.35) !important;
+    background: var(--graph-selection-bg) !important;
+    border: 1px solid var(--graph-selection-border) !important;
   }
   .graph-fullscreen {
     animation: fadeIn 0.2s ease-out;
@@ -473,9 +614,9 @@
 }
 @keyframes node-flash {
   0%, 100% { box-shadow: 0 0 0 transparent; }
-  30% { box-shadow: var(--graph-node-selected-glow, 0 0 20px rgba(14, 165, 233, 0.25)); }
+  30% { box-shadow: var(--graph-node-selected-glow); }
 }
 @keyframes node-ripple {
-  0% { box-shadow: 0 0 0 0 var(--graph-selection-border, rgba(14, 165, 233, 0.35)); }
+  0% { box-shadow: 0 0 0 0 var(--graph-selection-border); }
   100% { box-shadow: 0 0 0 16px transparent; }
 }

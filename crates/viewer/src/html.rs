@@ -1,4 +1,74 @@
-pub fn build_viewer_html(content: &str, file_name: &str, _ext: &str) -> String {
+const VIEWER_STYLES_LIGHT: &str = r#"
+body[data-theme="light"] { background: #ffffff; color: #1f2328; }
+body[data-theme="light"] .analyzer-wrap { border-color: #d0d7de; }
+body[data-theme="light"] .analyzer-header { background: #f6f8fa; border-color: #d0d7de; color: #656d76; }
+body[data-theme="light"] .analyzer-header .fname { color: #1f2328; }
+body[data-theme="light"] .analyzer-toolbar { background: #f6f8fa; border-color: #d0d7de; }
+body[data-theme="light"] .tool-group label { color: #656d76; }
+body[data-theme="light"] .tool-group input[type="text"],
+body[data-theme="light"] .tool-group input[type="number"] {
+    background: #ffffff; border-color: #d0d7de; color: #1f2328;
+}
+body[data-theme="light"] .tool-group button {
+    background: #f6f8fa; border-color: #d0d7de; color: #1f2328;
+}
+body[data-theme="light"] .tool-group input:focus { border-color: #0ea5e9; box-shadow: 0 0 0 2px rgba(14, 165, 233, 0.35); }
+body[data-theme="light"] .tool-group button:hover { background: #eaeef2; border-color: #0ea5e9; }
+body[data-theme="light"] .tool-group button.primary { background: rgba(14, 165, 233, 0.12); border-color: #0ea5e9; color: #0ea5e9; }
+body[data-theme="light"] .code-scroll { background: #ffffff; }
+body[data-theme="light"] td.ln { background: #f6f8fa; color: #656d76; border-color: #d0d7de; }
+body[data-theme="light"] td.ln:hover { color: #0ea5e9; }
+body[data-theme="light"] td.src-line pre { color: #1f2328; }
+body[data-theme="light"] table.src-table tr:hover td.src-line { background: rgba(14, 165, 233, 0.06); }
+body[data-theme="light"] table.src-table tr.line-focus td.ln,
+body[data-theme="light"] table.src-table tr.line-focus td.src-line { background: rgba(14, 165, 233, 0.12) !important; }
+body[data-theme="light"] .stats-pill { background: #f6f8fa; border-color: #d0d7de; color: #656d76; }
+"#;
+
+const THEME_SYNC_JS: &str = r#"
+(function() {
+  function mapTheme(raw) {
+    if (!raw) return 'dark';
+    if (raw === 'light' || raw === 'graphite-light') return 'light';
+    return 'dark';
+  }
+  function applyTheme(theme) {
+    const t = mapTheme(theme);
+    if (document.body.dataset.theme !== t) {
+      document.body.dataset.theme = t;
+    }
+  }
+  function syncFromParent() {
+    try {
+      const attr = window.parent.document.documentElement.getAttribute('data-theme');
+      if (attr) applyTheme(attr);
+    } catch (e) { /* cross-origin */ }
+  }
+  window.addEventListener('message', function(e) {
+    if (e.data && e.data.type === 'set-theme') applyTheme(e.data.theme);
+  });
+  syncFromParent();
+  try {
+    const obs = new MutationObserver(syncFromParent);
+    obs.observe(window.parent.document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-theme']
+    });
+  } catch (e) { /* cross-origin */ }
+})();
+"#;
+
+pub fn normalize_viewer_theme(theme: &str) -> &'static str {
+    let t = theme.to_lowercase();
+    if t == "light" || t == "graphite-light" {
+        "light"
+    } else {
+        "dark"
+    }
+}
+
+pub fn build_viewer_html(content: &str, file_name: &str, _ext: &str, theme: &str) -> String {
+    let theme = normalize_viewer_theme(theme);
     let mut rows = Vec::new();
     for (i, line) in content.lines().enumerate() {
         let lineno = i + 1;
@@ -12,7 +82,7 @@ pub fn build_viewer_html(content: &str, file_name: &str, _ext: &str) -> String {
     }
     let body = format!("<table class=\"src-table\">{}</table>", rows.join(""));
     let line_count = content.lines().count();
-    
+
     format!(
         r#"<!DOCTYPE html>
 <html><head><meta charset="utf-8">
@@ -159,9 +229,10 @@ mark.search-hit.current {{
     background: rgba(248, 81, 73, 0.55);
     outline: 1px solid #f85149;
 }}
+{light_styles}
 </style>
 </head>
-<body data-theme="dark" data-total-lines="{line_count}">
+<body data-theme="{theme}" data-total-lines="{line_count}">
 <div class="analyzer-wrap">
   <div class="analyzer-header">
     <span class="fname">{file_name}</span>
@@ -269,7 +340,23 @@ mark.search-hit.current {{
     row.scrollIntoView({{ block: 'center', behavior: 'smooth' }});
   }}
 
-  // Navigation handlers
+  function nextHit(step) {{
+    if (!hits.length) {{ runSearch(1); return; }}
+    hitIdx = (hitIdx + step + hits.length) % hits.length;
+    focusHit();
+  }}
+
+  function gotoLine(n) {{
+    n = Math.max(1, Math.min(totalLines, n));
+    allRows().forEach(r => r.classList.remove('line-focus'));
+    const row = document.querySelector('tr[data-line="' + n + '"]');
+    if (row) {{
+      row.classList.add('line-focus');
+      row.scrollIntoView({{ block: 'center', behavior: 'smooth' }});
+      gotoInput.value = n;
+    }}
+  }}
+
   document.getElementById('findNext').onclick = () => nextHit(1);
   document.getElementById('findPrev').onclick = () => nextHit(-1);
   document.getElementById('findBtn').onclick = () => runSearch(1);
@@ -302,9 +389,13 @@ mark.search-hit.current {{
   applyZoom();
 }})();
 </script>
+<script>{theme_sync_js}</script>
 </body></html>"#,
+        light_styles = VIEWER_STYLES_LIGHT,
+        theme_sync_js = THEME_SYNC_JS,
         line_count = line_count,
         file_name = file_name,
-        body = body
+        body = body,
+        theme = theme,
     )
 }

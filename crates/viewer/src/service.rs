@@ -77,7 +77,7 @@ pub fn build_viewer_response(
                 &hit.summary_html,
                 Some(theme),
             );
-            let html = build_viewer_html(content, name, &ext);
+            let html = build_viewer_html(content, name, &ext, theme);
             return json!({
                 "path": rel_path,
                 "kind": "jcl",
@@ -98,7 +98,7 @@ pub fn build_viewer_response(
             &json!(related),
         );
         let graph = build_jcl_graph_payload(&nodes, &edges, &related, &summary_html, Some(theme));
-        let html = build_viewer_html(content, name, &ext);
+        let html = build_viewer_html(content, name, &ext, theme);
         return json!({
             "path": rel_path,
             "kind": "jcl",
@@ -112,7 +112,7 @@ pub fn build_viewer_response(
         if let Some(hit) = db.get_viewer_cache(&full_path, "cobol") {
             let layout = hit.layout.unwrap_or(json!({}));
             let graph = build_cobol_graph_payload(&layout, theme);
-            let html = build_viewer_html(content, name, &ext);
+            let html = build_viewer_html(content, name, &ext, theme);
             return json!({
                 "path": rel_path,
                 "kind": "cobol",
@@ -132,7 +132,7 @@ pub fn build_viewer_response(
             &json!({}),
         );
         let graph = build_cobol_graph_payload(&layout, theme);
-        let html = build_viewer_html(content, name, &ext);
+        let html = build_viewer_html(content, name, &ext, theme);
         return json!({
             "path": rel_path,
             "kind": "cobol",
@@ -142,7 +142,7 @@ pub fn build_viewer_response(
         });
     }
 
-    let html = build_viewer_html(content, name, &ext);
+    let html = build_viewer_html(content, name, &ext, theme);
     json!({
         "path": rel_path,
         "kind": kind,

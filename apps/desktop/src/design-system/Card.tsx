@@ -21,7 +21,7 @@ export function Card({ children, hover = false, padding = "md", elevated = true,
       className={cn(
         "rounded-xl border border-overlay bg-surface-card",
         elevated && "shadow-elevation-2",
-        hover && "transition-all duration-200 hover:border-overlay-strong hover:-translate-y-0.5",
+        hover && "transition-all duration-200 hover:border-overlay-strong hover:shadow-elevation-3 hover:-translate-y-0.5",
         paddingMap[padding],
         className,
       )}
