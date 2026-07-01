@@ -92,6 +92,10 @@ export interface FileResponse {
   extension: string;
   content: string;
   line_count: number;
+  size_bytes?: number;
+  preview?: "text" | "image" | "binary";
+  mime_type?: string;
+  content_base64?: string;
 }
 
 export interface CobolFlowNodePayload {

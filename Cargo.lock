@@ -2954,6 +2954,7 @@ dependencies = [
 name = "reliq-workspace"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "chrono",
  "rayon",
  "regex",

@@ -306,11 +306,11 @@ export function EditorWorkspace() {
 
   ) : (
 
-    <div className="flex h-full flex-col">
+    <div className="flex h-full min-w-0 flex-col">
 
-      <div className="flex items-center border-b border-overlay bg-surface-panel/80">
+      <div className="flex min-w-0 items-center border-b border-overlay bg-surface-panel/80">
 
-        <div className="flex flex-1 overflow-x-auto">
+        <div className="flex min-w-0 flex-1 overflow-x-auto">
 
           {tabs.map((tab) => (
 
@@ -352,81 +352,67 @@ export function EditorWorkspace() {
 
         </div>
 
-        <button
-          type="button"
-          onClick={() => setEditorReadOnly(!editorReadOnly)}
-          className={cn("border-l border-overlay px-3 py-2.5 text-xs text-cx-muted hover:text-cx-text", !editorReadOnly && "text-cx-text")}
-          title="Toggle edit mode"
-        >
-          {editorReadOnly ? "Read" : "Edit"}
-        </button>
-        {active?.dirty && (
-          <Button variant="secondary" size="sm" className="mx-2" onClick={handleSave} disabled={saving} icon={<Save size={12} />}>
-            Save
-          </Button>
-        )}
-
-        <button
-
-          type="button"
-
-          onClick={() => setSplitEditor(!splitEditor)}
-
-          className={cn("border-l border-overlay px-3 py-2.5 text-cx-muted transition-colors hover:text-cx-text", splitEditor && "text-cx-text bg-overlay-hover")}
-
-          title="Split editor"
-
-        >
-
-          <SplitSquareHorizontal size={16} />
-
-        </button>
-
-        {active && (
-
-          <div className="flex shrink-0 border-l border-overlay bg-surface-raised/30 p-0.5">
-
-            {(["code", "analysis"] as const).map((m) => (
-
-              <button
-
-                key={m}
-
-                type="button"
-
-                className={cn(
-
-                  "rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
-
-                  mode === m ? "bg-interactive-muted text-interactive" : "text-cx-muted hover:text-cx-text",
-
-                )}
-
-                onClick={() => setEditorMode(m)}
-
-              >
-
-                {m === "code" ? "Source" : "Analysis"}
-
-              </button>
-
-            ))}
-
-          </div>
-
-        )}
-
       </div>
 
       {active && (
 
-        <div className="flex items-center gap-1 border-b border-overlay bg-surface-raised/20 px-4 py-1.5 text-[10px] text-cx-muted">
+        <div className="flex min-w-0 items-center gap-2 border-b border-overlay bg-surface-raised/20 px-4 py-1.5">
 
-          <span className="uppercase tracking-wider">estate</span>
-          <ChevronRight size={10} className="opacity-40" />
-          <span className="uppercase tracking-wider">{active.ext}</span>
-          <ChevronRight size={10} className="opacity-40" />
-          <span className="font-medium text-cx-text">{active.name}</span>
+          <div className="flex shrink-0 items-center gap-1">
+            <div className="flex shrink-0 gap-0.5 rounded-lg border border-overlay-strong bg-overlay-subtle p-0.5">
+              {(["code", "analysis"] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  className={cn(
+                    "rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
+                    mode === m ? "bg-interactive-muted text-interactive" : "text-cx-muted hover:text-cx-text",
+                  )}
+                  onClick={() => setEditorMode(m)}
+                >
+                  {m === "code" ? "Source" : "Analysis"}
+                </button>
+              ))}
+            </div>
+
+            <div className="h-5 w-px bg-overlay-muted" />
+
+            <button
+              type="button"
+              onClick={() => setEditorReadOnly(!editorReadOnly)}
+              className={cn(
+                "rounded-md px-2.5 py-1.5 text-xs text-cx-muted transition-colors hover:text-cx-text",
+                !editorReadOnly && "text-cx-text",
+              )}
+              title="Toggle edit mode"
+            >
+              {editorReadOnly ? "Read" : "Edit"}
+            </button>
+            {active.dirty && (
+              <Button variant="secondary" size="sm" onClick={handleSave} disabled={saving} icon={<Save size={12} />}>
+                Save
+              </Button>
+            )}
+            <button
+              type="button"
+              onClick={() => setSplitEditor(!splitEditor)}
+              className={cn(
+                "rounded-md px-2 py-1.5 text-cx-muted transition-colors hover:text-cx-text",
+                splitEditor && "bg-overlay-hover text-cx-text",
+              )}
+              title="Split editor"
+            >
+              <SplitSquareHorizontal size={16} />
+            </button>
+          </div>
+
+          <div className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden text-[10px] text-cx-muted">
+          <span className="shrink-0 uppercase tracking-wider">estate</span>
+          <ChevronRight size={10} className="shrink-0 opacity-40" />
+          <span className="shrink-0 uppercase tracking-wider">{active.ext}</span>
+          <ChevronRight size={10} className="shrink-0 opacity-40" />
+          <span className="truncate font-medium text-cx-text">{active.name}</span>
+          </div>
 
         </div>
 

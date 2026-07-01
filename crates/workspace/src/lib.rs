@@ -8,6 +8,9 @@ mod subgraph;
 mod entry_program;
 mod feedback;
 mod neo4j_export;
+mod file_preview;
+
+pub use file_preview::{classify_file_preview, FilePreviewKind};
 
 pub use store::{entity_id, dependencies_of, dependents_of, entities_by_kind};
 pub use queries::EstateQueryEngine;
@@ -82,6 +85,16 @@ pub struct FileResponse {
     pub encoding: String,
     pub size_bytes: u64,
     pub line_count: usize,
+    #[serde(default = "default_preview_text")]
+    pub preview: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mime_type: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub content_base64: Option<String>,
+}
+
+fn default_preview_text() -> String {
+    "text".to_string()
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

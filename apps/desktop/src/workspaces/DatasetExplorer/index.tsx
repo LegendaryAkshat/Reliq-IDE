@@ -12,6 +12,8 @@ import { AICard } from "@/design-system/AICard";
 
 import { EmptyState } from "@/design-system/EmptyState";
 
+import { FilePreviewPanel, previewKindLabel, resolvePreviewKind } from "@/design-system/FilePreviewPanel";
+
 import { BottomPanelTabs } from "@/shell/BottomPanel";
 
 import { useWorkspaceStore } from "@/stores/workspaceStore";
@@ -19,10 +21,8 @@ import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { SectionLabel } from "@/design-system/SectionLabel";
 
 import { cn } from "@/lib/utils";
-import { getMonacoTheme } from "@/lib/theme";
-import { useSettingsStore } from "@/stores/settingsStore";
 
-import Editor from "@monaco-editor/react";
+import { StatusBadge } from "@/design-system/StatusBadge";
 
 
 
@@ -31,11 +31,10 @@ export function DatasetExplorerWorkspace() {
   const projectId = useWorkspaceStore((s) => s.projectId)!;
   const selectedEntity = useWorkspaceStore((s) => s.selectedEntity);
   const [selected, setSelected] = useState<{ id: string; name: string; path?: string; kind: string } | null>(null);
+  const [bottomOpen, setBottomOpen] = useState(false);
 
   const bottomTab = useWorkspaceStore((s) => s.bottomPanelTab);
   const setBottomTab = useWorkspaceStore((s) => s.setBottomPanelTab);
-  const theme = useSettingsStore((s) => s.theme);
-  const monacoTheme = getMonacoTheme(theme);
 
 
 
@@ -128,6 +127,8 @@ export function DatasetExplorerWorkspace() {
 
 
 
+  const previewKind = fileData ? resolvePreviewKind(fileData) : null;
+
   const center = !selected ? (
 
     <EmptyState
@@ -146,13 +147,35 @@ export function DatasetExplorerWorkspace() {
 
   ) : selected.path && fileData ? (
 
-    <div className="flex h-full flex-col">
+    <div className="flex h-full min-w-0 flex-col">
 
-      <div className="border-b border-overlay bg-surface-panel/80 px-4 py-2.5 font-mono text-sm font-medium">{selected.name}</div>
+      <div className="flex min-w-0 items-center justify-between gap-3 border-b border-overlay bg-surface-panel/80 px-4 py-2.5">
 
-      <div className="flex-1 min-h-0">
+        <div className="flex min-w-0 items-center gap-2">
 
-        <Editor height="100%" language="plaintext" value={fileData.content} theme={monacoTheme} options={{ readOnly: true, minimap: { enabled: false }, fontFamily: '"IBM Plex Mono", monospace' }} />
+          <span className="truncate font-mono text-sm font-medium">{selected.name}</span>
+
+          {previewKind && (
+            <StatusBadge
+              status={previewKind === "binary" ? "warning" : "healthy"}
+              label={previewKindLabel(previewKind)}
+              animated={false}
+            />
+          )}
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setBottomOpen((v) => !v)}
+          className="shrink-0 rounded-lg border border-overlay-strong bg-surface-card/90 px-2.5 py-1.5 text-[10px] text-cx-muted hover:text-cx-text"
+        >
+          {bottomOpen ? "Hide references" : "Show references"}
+        </button>
+      </div>
+
+      <div className="min-h-0 flex-1">
+
+        <FilePreviewPanel file={fileData} readOnly />
 
       </div>
 
@@ -213,8 +236,17 @@ export function DatasetExplorerWorkspace() {
 
 
 
-  return <ShellPanels left={left} center={center} right={right} bottom={bottom} background="editor" bottomOpen rightOpen />;
+  return (
+    <ShellPanels
+      left={left}
+      center={center}
+      right={right}
+      bottom={bottomOpen ? bottom : undefined}
+      background="editor"
+      bottomOpen={bottomOpen}
+      rightOpen
+    />
+  );
 
 }
-
 

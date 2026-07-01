@@ -6,7 +6,7 @@ use rayon::prelude::*;
 
 use reliq_config::hardware_limits;
 
-use crate::{RegisterResponse, WorkspaceResponse, ExtensionStat, TreeResponse, TreeGroup, TreeFile, FileResponse, SaveFileResponse, WorkspaceError};
+use crate::{RegisterResponse, WorkspaceResponse, ExtensionStat, TreeResponse, TreeGroup, TreeFile, FileResponse, SaveFileResponse, WorkspaceError, classify_file_preview, FilePreviewKind};
 
 static PROJECTS: OnceLock<RwLock<HashMap<String, ProjectCache>>> = OnceLock::new();
 
@@ -643,33 +643,68 @@ impl WorkspaceService {
         } else {
             std::fs::read(&full).map_err(|e| WorkspaceError::OperationFailed(format!("Failed to read file: {e}")))?
         };
-        let mut content = String::from_utf8_lossy(&data).to_string();
-        if truncated {
-            content.push_str(&reliq_config::file_truncation_notice(limit));
-        }
-        
-        // Remove trailing whitespaces per line and replace carriage returns to normalize, matching python
-        let normalized: String = content.replace("\r\n", "\n").replace('\r', "\n")
-            .split('\n')
-            .map(|line| line.trim_end())
-            .collect::<Vec<&str>>()
-            .join("\n");
-            
-        let line_count = normalized.split('\n').count();
-        let extension = full.extension()
+
+        let extension = full
+            .extension()
             .and_then(|e| e.to_str())
             .unwrap_or("")
             .to_lowercase();
-            
+
+        let classified = classify_file_preview(&data, &extension);
+
+        let (content, encoding, line_count, preview, mime_type, content_base64) = match classified.kind {
+            FilePreviewKind::Image => (
+                String::new(),
+                "base64".to_string(),
+                0,
+                classified.kind.as_str().to_string(),
+                classified.mime_type,
+                classified.content_base64,
+            ),
+            FilePreviewKind::Binary => (
+                String::new(),
+                "binary".to_string(),
+                0,
+                classified.kind.as_str().to_string(),
+                None,
+                None,
+            ),
+            FilePreviewKind::Text => {
+                let mut text = String::from_utf8_lossy(&data).to_string();
+                if truncated {
+                    text.push_str(&reliq_config::file_truncation_notice(limit));
+                }
+                let normalized: String = text
+                    .replace("\r\n", "\n")
+                    .replace('\r', "\n")
+                    .split('\n')
+                    .map(|line| line.trim_end())
+                    .collect::<Vec<&str>>()
+                    .join("\n");
+                let line_count = normalized.split('\n').count();
+                (
+                    normalized,
+                    "utf-8".to_string(),
+                    line_count,
+                    classified.kind.as_str().to_string(),
+                    None,
+                    None,
+                )
+            }
+        };
+
         Ok(FileResponse {
             path: file_path.to_string(),
             name: full.file_name().and_then(|n| n.to_str()).unwrap_or("").to_string(),
             extension: extension.clone(),
             label: get_extension_label(&extension).to_string(),
-            content: normalized,
-            encoding: "utf-8".to_string(),
+            content,
+            encoding,
             size_bytes,
             line_count,
+            preview,
+            mime_type,
+            content_base64,
         })
     }
 
