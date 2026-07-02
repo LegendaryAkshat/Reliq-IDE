@@ -102,14 +102,9 @@ export function SplashLoginPanel() {
       }
 
       setMainframeConnection(connection, { directLogin: true });
-      // 2. Automatically register a dummy mainframe directory
-      // (The Rust backend will auto-create this folder and populate it with default COBOL and JCL programs)
       const reg = await api.registerProject('./mainframe_workspace', 'Direct Mainframe Connection');
-      
-      // 3. Set the workspace in store
       setProject(reg.project_id, reg.root_path, 'Direct Mainframe Connection');
-
-      // 4. Navigate directly to IDE view
+      useWorkspaceStore.getState().setActiveWorkspace('terminal');
       void navigate({ to: '/workspace' });
     } catch (err: any) {
       setError(err instanceof Error ? err.message : String(err));

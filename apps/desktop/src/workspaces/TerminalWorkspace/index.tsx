@@ -1,5 +1,5 @@
 ﻿import { useCallback, useEffect, useRef, useState } from "react";
-import { Plus, RefreshCw } from "lucide-react";
+import { Loader2, LogOut, Plug, Plus, RefreshCw } from "lucide-react";
 
 import { Terminal } from "xterm";
 import "xterm/css/xterm.css";
@@ -229,11 +229,12 @@ export function TerminalWorkspace() {
   const [screenCapture, setScreenCapture] = useState("");
   const [focused, setFocused] = useState(false);
   const [waitingForHost, setWaitingForHost] = useState(false);
-  const [sessionAction, setSessionAction] = useState<"reconnect" | "new" | null>(null);
+  const [connecting, setConnecting] = useState(false);
+  const [connectingMessage, setConnectingMessage] = useState("Connecting…");
+  const [sessionAction, setSessionAction] = useState<"connect" | "reconnect" | "new" | "logoff" | null>(null);
   const [credentialDialogOpen, setCredentialDialogOpen] = useState(false);
-  const [credentialDialogMode, setCredentialDialogMode] = useState<"initial" | "reconnect" | "new">("initial");
+  const [credentialDialogMode, setCredentialDialogMode] = useState<"connect" | "reconnect" | "new">("connect");
   const mainframeConnection = useWorkspaceStore((s) => s.mainframeConnection);
-  const mainframeConnectionConfigured = useWorkspaceStore((s) => s.mainframeConnectionConfigured);
   const setMainframeConnection = useWorkspaceStore((s) => s.setMainframeConnection);
   const bottomTab = useWorkspaceStore((s) => s.bottomPanelTab);
   const setBottomTab = useWorkspaceStore((s) => s.setBottomPanelTab);
@@ -403,12 +404,30 @@ export function TerminalWorkspace() {
   );
 
   const openCredentialDialog = useCallback(
-    (mode: "initial" | "reconnect" | "new") => {
+    (mode: "connect" | "reconnect" | "new") => {
       setCredentialDialogMode(mode);
       setCredentialDialogOpen(true);
     },
     [],
   );
+
+  const refreshTerminalLayout = useCallback((term: Terminal) => {
+    term.resize(TN3270_COLS, TN3270_ROWS);
+  }, []);
+
+  const paintTerminalScreen = useCallback(
+    async (term: Terminal) => {
+      refreshTerminalLayout(term);
+      const screen = await api.terminalScreen();
+      applyScreen(term, screen);
+      requestAnimationFrame(() => refreshTerminalLayout(term));
+    },
+    [applyScreen, refreshTerminalLayout],
+  );
+  const paintTerminalScreenRef = useRef(paintTerminalScreen);
+  paintTerminalScreenRef.current = paintTerminalScreen;
+  const refreshTerminalLayoutRef = useRef(refreshTerminalLayout);
+  refreshTerminalLayoutRef.current = refreshTerminalLayout;
 
   const handleCredentialSubmit = useCallback(
     async (config: MainframeConnectionConfig) => {
@@ -416,47 +435,106 @@ export function TerminalWorkspace() {
       connectionRef.current = toConnectionRef(config);
       setCredentialDialogOpen(false);
 
-      if (credentialDialogMode === "new") {
-        await api.terminalDisconnect();
-        setStatus((prev) => (prev ? { ...prev, connected: false } : prev));
-      }
-
-      const label =
+      const progressLabel =
         credentialDialogMode === "reconnect"
-          ? `Reconnected to ${config.host}:${config.tn3270Port}`
+          ? "Reconnecting…"
           : credentialDialogMode === "new"
-            ? `New session on ${config.host}:${config.tn3270Port}`
-            : `TN3270 connected - ${config.host}:${config.tn3270Port}`;
+            ? "Starting session…"
+            : "Connecting…";
 
-      await syncSession(label, config);
+      setConnectingMessage(progressLabel);
+      setConnecting(true);
+      appendHistory(`[${historyTimestamp()}] ${progressLabel}`);
 
-      const term = termRef.current;
-      if (term) {
-        const screen = await api.terminalScreen();
-        applyScreen(term, screen);
+      try {
+        if (credentialDialogMode === "new") {
+          await api.terminalDisconnect();
+          setStatus((prev) => (prev ? { ...prev, connected: false } : prev));
+        }
+
+        const label =
+          credentialDialogMode === "reconnect"
+            ? `Reconnected to ${config.host}:${config.tn3270Port}`
+            : credentialDialogMode === "new"
+              ? `New session on ${config.host}:${config.tn3270Port}`
+              : `TN3270 connected - ${config.host}:${config.tn3270Port}`;
+
+        await syncSession(label, config);
+
+        const term = termRef.current;
+        if (term) {
+          await paintTerminalScreen(term);
+          term.focus();
+        }
+
+        if (credentialDialogMode === "reconnect") {
+          showToast("Session reconnected", "success");
+        } else if (credentialDialogMode === "new") {
+          showToast("New session started", "success");
+        } else {
+          showToast("Connected to mainframe", "success");
+        }
+      } finally {
+        setConnecting(false);
+        setSessionAction(null);
       }
-
-      if (credentialDialogMode === "reconnect") {
-        showToast("Session reconnected", "success");
-      } else       if (credentialDialogMode === "new") {
-        showToast("New session started", "success");
-      }
-      setSessionAction(null);
     },
-    [applyScreen, credentialDialogMode, setMainframeConnection, syncSession],
+    [credentialDialogMode, paintTerminalScreen, setMainframeConnection, syncSession, appendHistory],
   );
 
-  const reconnectSession = useCallback(async () => {
+  const connectSession = useCallback(() => {
+    if (sessionAction || waitingForHost || aidInFlightRef.current) return;
+    setSessionAction("connect");
+    openCredentialDialog("connect");
+  }, [openCredentialDialog, sessionAction, waitingForHost]);
+  const reconnectSession = useCallback(() => {
     if (sessionAction || waitingForHost || aidInFlightRef.current) return;
     setSessionAction("reconnect");
     openCredentialDialog("reconnect");
   }, [openCredentialDialog, sessionAction, waitingForHost]);
-
-  const newSession = useCallback(async () => {
+  const newSession = useCallback(() => {
     if (sessionAction || waitingForHost || aidInFlightRef.current) return;
     setSessionAction("new");
     openCredentialDialog("new");
   }, [openCredentialDialog, sessionAction, waitingForHost]);
+
+  const logoffSession = useCallback(async () => {
+    if (sessionAction || waitingForHost || aidInFlightRef.current || !status?.connected) return;
+    setSessionAction("logoff");
+    appendHistory(`[${historyTimestamp()}] LOGOFF requested`);
+    try {
+      try {
+        await api.terminalAid("LOGOFF");
+        await sleep(200);
+        await api.terminalAid("[ENTER]");
+        await sleep(400);
+      } catch {
+        // Best-effort TSO logoff — proceed with disconnect.
+      }
+      await api.terminalDisconnect();
+      setStatus((prev) =>
+        prev
+          ? { ...prev, connected: false }
+          : { connected: false, host: connectionRef.current.host, user: connectionRef.current.user, port: connectionRef.current.port },
+      );
+      const term = termRef.current;
+      if (term) {
+        term.clear();
+        term.write("\x1b[2J\x1b[H");
+        refreshTerminalLayout(term);
+      }
+      screenTextRef.current = "";
+      setScreenCapture("");
+      appendHistory(`[${historyTimestamp()}] Session logged off and disconnected`);
+      showToast("Logged off", "success");
+    } catch (e) {
+      const message = e instanceof Error ? e.message : "Logoff failed";
+      appendHistory(`[${historyTimestamp()}] LOGOFF failed: ${message}`);
+      showToast(message, "error");
+    } finally {
+      setSessionAction(null);
+    }
+  }, [appendHistory, refreshTerminalLayout, sessionAction, status?.connected, waitingForHost]);
 
   const refreshScreen = useCallback(async () => {
     const term = termRef.current;
@@ -501,9 +579,16 @@ export function TerminalWorkspace() {
       disableStdin: false,
     });
     term.open(container);
-    term.resize(TN3270_COLS, TN3270_ROWS);
+    refreshTerminalLayoutRef.current(term);
     term.focus();
     termRef.current = term;
+
+    const resizeObserver = new ResizeObserver(() => {
+      if (termRef.current) {
+        refreshTerminalLayoutRef.current(termRef.current);
+      }
+    });
+    resizeObserver.observe(container);
 
     const focusTerminal = () => {
       term.focus();
@@ -574,58 +659,57 @@ export function TerminalWorkspace() {
     let cancelled = false;
     void (async () => {
       try {
+        const stored = useWorkspaceStore.getState().mainframeConnection;
         const st = await api.terminalStatus();
         if (cancelled) return;
 
-        if (st.connected && mainframeConnection) {
-          connectionRef.current = toConnectionRef(mainframeConnection);
+        if (st.connected) {
+          const cfg = stored ?? {
+            host: st.host,
+            tn3270Port: st.port || 3270,
+            ftpPort: 2121,
+            user: st.user,
+            password: connectionRef.current.password,
+          };
+          connectionRef.current = toConnectionRef(cfg);
           setStatus({
             connected: true,
-            host: st.host || mainframeConnection.host,
-            port: st.port || mainframeConnection.tn3270Port,
-            user: st.user || mainframeConnection.user,
+            host: st.host || cfg.host,
+            port: st.port || cfg.tn3270Port,
+            user: st.user || cfg.user,
           });
           setSessionHistory([
             `[${historyTimestamp()}] TN3270 connected - ${connectionRef.current.host}:${connectionRef.current.port}`,
           ]);
-          const screen = await api.terminalScreen();
-          if (!cancelled && termRef.current === term) {
-            applyScreen(term, screen);
-          }
-          focusTerminal();
+          await paintTerminalScreenRef.current(term);
+          if (!cancelled) focusTerminal();
           return;
         }
 
-        if (!mainframeConnectionConfigured || !mainframeConnection) {
-          setSessionHistory([
-            `[${historyTimestamp()}] Enter mainframe credentials to start a terminal session.`,
-          ]);
-          openCredentialDialog("initial");
-          return;
+        if (stored) {
+          connectionRef.current = toConnectionRef(stored);
+          setStatus({
+            connected: false,
+            host: stored.host,
+            port: stored.tn3270Port,
+            user: stored.user,
+          });
         }
 
-        connectionRef.current = toConnectionRef(mainframeConnection);
-        await syncSession(
-          `TN3270 connected - ${mainframeConnection.host}:${mainframeConnection.tn3270Port}`,
-          mainframeConnection,
-        );
-        if (cancelled) return;
-        const screen = await api.terminalScreen();
-        if (termRef.current === term) {
-          applyScreen(term, screen);
-        }
-        focusTerminal();
+        setSessionHistory([
+          `[${historyTimestamp()}] Not connected — click Connect when you want a TN3270 session.`,
+        ]);
       } catch (e) {
         if (!cancelled) {
           const message = e instanceof Error ? e.message : "unknown";
-          setSessionHistory([`Connection failed: ${message}`]);
-          openCredentialDialog("initial");
+          setSessionHistory([`Session check failed: ${message}`]);
         }
       }
     })();
 
     return () => {
       cancelled = true;
+      resizeObserver.disconnect();
       container.removeEventListener("mousedown", focusTerminal);
       container.removeEventListener("click", onCellClick);
       term.dispose();
@@ -633,7 +717,7 @@ export function TerminalWorkspace() {
         termRef.current = null;
       }
     };
-  }, [applyScreen, mainframeConnection, mainframeConnectionConfigured, openCredentialDialog, syncSession]);
+  }, []);
 
   const dialogInitial =
     mainframeConnection ??
@@ -653,50 +737,94 @@ export function TerminalWorkspace() {
       <Card padding="sm" className="border-interactive/25 bg-interactive-muted">
         <div className="flex items-center justify-between">
           <span className="font-medium text-cx-text">{status?.host || "LPAR"}</span>
-          <StatusChip status={status?.connected ? "connected" : "offline"} label={status?.connected ? "Active" : "Offline"} />
+          <StatusChip
+            status={connecting ? "running" : status?.connected ? "connected" : "offline"}
+            label={connecting ? connectingMessage.replace("…", "") : status?.connected ? "Active" : "Offline"}
+          />
         </div>
         <p className="mt-1 font-mono text-[10px] text-cx-muted">
           TN3270 · {status?.user ?? "—"}
           {status?.port ? ` · :${status.port}` : ""}
         </p>
-        {!focused && (
+        {connecting && (
+          <p className="mt-2 flex items-center gap-1.5 text-[10px] text-interactive">
+            <Loader2 className="h-3 w-3 animate-spin shrink-0" />
+            {connectingMessage}
+          </p>
+        )}
+        {!connecting && !focused && (
           <p className="mt-2 text-[10px] text-cx-warning">Click the terminal panel to enable keyboard input.</p>
         )}
-        {waitingForHost && (
+        {!connecting && waitingForHost && (
           <p className="mt-2 text-[10px] text-cx-warning">Waiting for host response…</p>
         )}
       </Card>
       <div className="flex flex-col gap-2">
-        <Button
-          variant="secondary"
-          size="sm"
-          className="w-full justify-center"
-          disabled={Boolean(sessionAction) || waitingForHost}
-          icon={
-            <RefreshCw
-              className={cn("h-3.5 w-3.5", sessionAction === "reconnect" && "animate-spin")}
-            />
-          }
-          onClick={() => void reconnectSession()}
-        >
-          Reconnect
-        </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          className="w-full justify-center"
-          disabled={Boolean(sessionAction) || waitingForHost}
-          icon={<Plus className="h-3.5 w-3.5" />}
-          onClick={() => void newSession()}
-        >
-          New Session
-        </Button>
+        {!status?.connected ? (
+          <Button
+            variant="secondary"
+            size="sm"
+            className="w-full justify-center"
+            disabled={Boolean(sessionAction) || waitingForHost || connecting}
+            icon={
+              connecting ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Plug className="h-3.5 w-3.5" />
+              )
+            }
+            onClick={connectSession}
+          >
+            {connecting ? connectingMessage : "Connect"}
+          </Button>
+        ) : (
+          <>
+            <Button
+              variant="secondary"
+              size="sm"
+              className="w-full justify-center"
+              disabled={Boolean(sessionAction) || waitingForHost || connecting}
+              icon={
+                <RefreshCw
+                  className={cn("h-3.5 w-3.5", (sessionAction === "reconnect" || connecting) && "animate-spin")}
+                />
+              }
+              onClick={reconnectSession}
+            >
+              Reconnect
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="w-full justify-center"
+              disabled={Boolean(sessionAction) || waitingForHost}
+              icon={<Plus className="h-3.5 w-3.5" />}
+              onClick={newSession}
+            >
+              New Session
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="w-full justify-center text-cx-warning hover:text-cx-warning"
+              disabled={Boolean(sessionAction) || waitingForHost}
+              icon={
+                <LogOut
+                  className={cn("h-3.5 w-3.5", sessionAction === "logoff" && "animate-pulse")}
+                />
+              }
+              onClick={() => void logoffSession()}
+            >
+              Logoff
+            </Button>
+          </>
+        )}
       </div>
     </div>
   );
 
   const center = (
-    <div className="flex h-full min-h-0 items-center justify-center p-4">
+    <div className="relative flex h-full min-h-0 items-center justify-center p-4">
       <div className="flex max-h-full flex-col items-center gap-3">
         <div className="relative overflow-hidden rounded-xl border border-zinc-700/70 bg-black shadow-[0_12px_40px_rgba(0,0,0,0.45)] ring-1 ring-white/[0.05]">
           <div
@@ -706,10 +834,11 @@ export function TerminalWorkspace() {
             role="application"
             aria-label="TN3270 terminal"
           />
-          {waitingForHost && (
-            <div className="pointer-events-none absolute inset-0 flex items-end justify-center pb-4">
-              <span className="rounded-lg bg-black/80 px-3 py-1 font-mono text-[10px] text-cx-warning">
-                Waiting for host…
+          {(connecting || waitingForHost) && (
+            <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/75">
+              <span className="flex items-center gap-2 rounded-lg bg-black/90 px-4 py-2 font-mono text-xs text-cx-warning shadow-lg">
+                <Loader2 className="h-4 w-4 animate-spin shrink-0 text-interactive" />
+                {connecting ? connectingMessage : "Waiting for host…"}
               </span>
             </div>
           )}
@@ -719,7 +848,7 @@ export function TerminalWorkspace() {
             <button
               key={k}
               type="button"
-              disabled={waitingForHost}
+              disabled={waitingForHost || connecting}
               onClick={() => void sendAid(`[${k}]`, `button:${k}`)}
               className="rounded-lg px-3 py-1.5 font-mono text-[10px] font-medium text-cx-muted transition-all hover:bg-overlay-muted hover:text-cx-text disabled:opacity-40"
             >
@@ -728,40 +857,9 @@ export function TerminalWorkspace() {
           ))}
         </div>
       </div>
-    </div>
-  );
-
-  const right = (
-    <div className="p-4 space-y-3">
-      <SectionLabel>Terminal Assistant</SectionLabel>
-      <AICard title="Navigation Help" confidence={87} tools={["terminal-sim"]}>
-        Click the Option {"===>"} field (or press Tab), type a menu number (0–9), then Enter. Use F1–F12 for PF1–PF12 (Shift+F1–F12 for PF13–PF24). If you see UNIDENTIFIED INPUT FIELD, press PF3 first. For IKTXLOG / IF LOOPING, press PF3 or PF15 — not Enter.
-      </AICard>
-    </div>
-  );
-
-  const bottom = (
-    <BottomPanelTabs tabs={[{ id: "history", label: "History" }, { id: "capture", label: "Screen Capture" }]} active={bottomTab} onChange={setBottomTab}>
-      {bottomTab === "history" && (
-        <ul className="max-h-32 space-y-1 overflow-auto font-mono text-xs text-cx-muted">
-          {sessionHistory.map((line, i) => (
-            <li key={i}>{line}</li>
-          ))}
-        </ul>
-      )}
-      {bottomTab === "capture" && (
-        <pre className="max-h-32 overflow-auto whitespace-pre-wrap font-mono text-[10px] text-cx-success/70">
-          {screenCapture || "No screen data."}
-        </pre>
-      )}
-    </BottomPanelTabs>
-  );
-
-  return (
-    <>
-      <ShellPanels left={left} center={center} right={right} bottom={bottom} background="terminal" bottomOpen rightOpen />
       <MainframeConnectionDialog
         open={credentialDialogOpen}
+        overlay="panel"
         title={
           credentialDialogMode === "reconnect"
             ? "Reconnect session"
@@ -794,6 +892,34 @@ export function TerminalWorkspace() {
           }
         }}
       />
-    </>
+    </div>
   );
+
+  const right = (
+    <div className="p-4 space-y-3">
+      <SectionLabel>Terminal Assistant</SectionLabel>
+      <AICard title="Navigation Help" confidence={87} tools={["terminal-sim"]}>
+        Click the Option {"===>"} field (or press Tab), type a menu number (0–9), then Enter. Use F1–F12 for PF1–PF12 (Shift+F1–F12 for PF13–PF24). If you see UNIDENTIFIED INPUT FIELD, press PF3 first. For IKTXLOG / IF LOOPING, press PF3 or PF15 — not Enter.
+      </AICard>
+    </div>
+  );
+
+  const bottom = (
+    <BottomPanelTabs tabs={[{ id: "history", label: "History" }, { id: "capture", label: "Screen Capture" }]} active={bottomTab} onChange={setBottomTab}>
+      {bottomTab === "history" && (
+        <ul className="max-h-32 space-y-1 overflow-auto font-mono text-xs text-cx-muted">
+          {sessionHistory.map((line, i) => (
+            <li key={i}>{line}</li>
+          ))}
+        </ul>
+      )}
+      {bottomTab === "capture" && (
+        <pre className="max-h-32 overflow-auto whitespace-pre-wrap font-mono text-[10px] text-cx-success/70">
+          {screenCapture || "No screen data."}
+        </pre>
+      )}
+    </BottomPanelTabs>
+  );
+
+  return <ShellPanels left={left} center={center} right={right} bottom={bottom} background="terminal" bottomOpen rightOpen />;
 }

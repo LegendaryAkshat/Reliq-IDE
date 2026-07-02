@@ -13,6 +13,8 @@ export interface MainframeConnectionDialogProps {
   description?: string;
   initial?: Partial<MainframeConnectionConfig> | null;
   submitLabel?: string;
+  /** Panel = scoped to terminal center (sidebar stays clear). Fullscreen = entire app. */
+  overlay?: "panel" | "fullscreen";
   onClose: () => void;
   onSubmit: (config: MainframeConnectionConfig) => void | Promise<void>;
 }
@@ -31,6 +33,7 @@ export function MainframeConnectionDialog({
   description = "Enter TN3270 and FTP credentials for your LPAR or emulator.",
   initial,
   submitLabel = "Connect",
+  overlay = "panel",
   onClose,
   onSubmit,
 }: MainframeConnectionDialogProps) {
@@ -120,7 +123,11 @@ export function MainframeConnectionDialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm"
+      className={
+        overlay === "fullscreen"
+          ? "fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+          : "absolute inset-0 z-20 flex items-center justify-center bg-black/25 p-4"
+      }
       onClick={() => !submitting && onClose()}
       role="presentation"
     >
