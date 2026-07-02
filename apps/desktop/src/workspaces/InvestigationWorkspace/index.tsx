@@ -1,6 +1,6 @@
 import { Send, Sparkles, Check, X } from "lucide-react";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { useQuery } from "@tanstack/react-query";
 
@@ -28,6 +28,7 @@ import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { showToast } from "@/lib/toast";
 
 import { RetrievalAnswerCards } from "@/components/RetrievalAnswerCards";
+import { ProgramNavigator } from "@/components/ProgramNavigator";
 
 
 
@@ -96,6 +97,8 @@ export function InvestigationWorkspace() {
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [pendingTool, setPendingTool] = useState<string | null>(null);
+  const [navSearch, setNavSearch] = useState("");
+  const navScrollRef = useRef<HTMLDivElement>(null);
 
   const activeTab = openTabs.find((t) => t.path === activePath);
 
@@ -124,9 +127,15 @@ export function InvestigationWorkspace() {
     enabled: !!projectId,
   });
 
-  const { data: tree } = useQuery({
+  const { data: tree, isLoading: treeLoading } = useQuery({
     queryKey: ["tree", projectId],
     queryFn: () => api.tree(projectId),
+    enabled: !!projectId,
+  });
+
+  const { data: inventory } = useQuery({
+    queryKey: ["knowledge-inventory", projectId],
+    queryFn: () => api.knowledgeInventory(projectId),
     enabled: !!projectId,
   });
 
@@ -169,6 +178,20 @@ export function InvestigationWorkspace() {
         kind: "search",
         payload: "interest calculation",
       });
+    }
+    if (!actions.length) {
+      actions.push(
+        {
+          label: "Summarize this codebase",
+          kind: "send",
+          payload: "Give me a high-level summary of this codebase.",
+        },
+        {
+          label: "Find batch job entry points",
+          kind: "send",
+          payload: "Which JCL jobs are likely batch entry points?",
+        },
+      );
     }
     return actions.slice(0, 4);
   }, [entryData, jobsData, activeTab]);
@@ -360,14 +383,69 @@ export function InvestigationWorkspace() {
     { step: 4, label: "Generate answer", done: !loading && messages.length > 0 },
   ];
 
+  function handleNavSelect(item: { kind: string; name: string; path: string; ext: string }) {
+    openFile({ path: item.path, name: item.name, ext: item.ext });
+    setGraphCenter({ kind: item.kind, name: item.name });
+  }
+
+  const entityCount = Number((inventory?.stats as { entity_count?: number } | undefined)?.entity_count ?? 0);
+  const focusName = activeTab?.name.replace(/\.[^.]+$/, "").toUpperCase();
+
   const left = (
-    <div className="p-4 text-xs space-y-3">
-      <h2 className="text-[11px] font-semibold uppercase tracking-wider text-cx-muted">Investigation</h2>
-      {activeTab && (
-        <div className="rounded-lg border border-interactive/20 bg-interactive/5 px-3 py-2 truncate font-mono text-interactive">
-          Focus: {activeTab.name}
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="shrink-0 space-y-3 border-b border-overlay px-4 py-3">
+        <div>
+          <h2 className="text-[11px] font-semibold uppercase tracking-wider text-cx-muted">Investigation</h2>
+          <p className="mt-1 text-[10px] leading-relaxed text-cx-muted">{ragLabel}</p>
         </div>
-      )}
+        {(activeTab || graphCenter?.name) && (
+          <div className="space-y-1.5 rounded-lg border border-interactive/20 bg-interactive/5 px-3 py-2 text-xs">
+            {activeTab && (
+              <p className="truncate font-mono text-interactive" title={activeTab.path}>
+                Focus: {activeTab.name}
+              </p>
+            )}
+            {graphCenter?.name && graphCenter.name !== focusName && (
+              <p className="truncate font-mono text-cx-muted">Graph: {graphCenter.name}</p>
+            )}
+          </div>
+        )}
+        {entityCount > 0 && (
+          <p className="text-[10px] text-cx-muted">
+            {entityCount.toLocaleString()} indexed entities in knowledge graph
+          </p>
+        )}
+        <div>
+          <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-cx-muted">Quick prompts</div>
+          <ul className="space-y-1">
+            {suggestedActions.map((s) => (
+              <li key={s.label}>
+                <button
+                  type="button"
+                  onClick={() => handleSuggestion(s)}
+                  className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[11px] text-cx-muted transition-colors hover:bg-overlay-subtle hover:text-interactive"
+                >
+                  <Sparkles size={11} className="shrink-0 text-interactive/50" />
+                  <span className="line-clamp-2">{s.label}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+      <div className="min-h-0 flex-1">
+        <ProgramNavigator
+          groups={tree?.groups}
+          isLoading={treeLoading}
+          search={navSearch}
+          onSearchChange={setNavSearch}
+          activeName={focusName ?? graphCenter?.name}
+          activeKind={activeTab ? "program" : graphCenter?.kind}
+          onSelect={handleNavSelect}
+          scrollRef={navScrollRef}
+          embedded
+        />
+      </div>
     </div>
   );
 
@@ -429,7 +507,7 @@ export function InvestigationWorkspace() {
   );
 
   const right = (
-    <PanelScrollArea className="gap-3 p-4">
+    <PanelScrollArea outerClassName="h-full min-h-0" className="gap-3 p-4">
       <SectionLabel>Root Cause AI</SectionLabel>
       {pendingTool && (
         <AICard title="Tool Approval Required" confidence={95} className="border-cx-warning/30">
@@ -521,5 +599,16 @@ export function InvestigationWorkspace() {
     </BottomPanelTabs>
   );
 
-  return <ShellPanels left={left} center={center} right={right} bottom={bottom} background="investigation" bottomOpen rightOpen />;
+  return (
+    <ShellPanels
+      left={left}
+      center={center}
+      right={right}
+      bottom={bottom}
+      background="investigation"
+      bottomOpen
+      rightOpen
+      leftDefaultSize={24}
+    />
+  );
 }

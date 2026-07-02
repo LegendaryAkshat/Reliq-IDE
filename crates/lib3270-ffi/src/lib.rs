@@ -4,10 +4,9 @@ use std::fs::File;
 use std::io::Write;
 use std::os::raw::{c_char, c_int, c_void};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 use libloading::Library;
 use serde::{Deserialize, Serialize};
-use tauri::{Emitter, Manager, State};
+use tauri::State;
 use thiserror::Error;
 
 
@@ -659,7 +658,10 @@ impl Drop for MainframeSession {
 }
 
 /// Tauri Application state containing our active session and the API table.
+#[derive(Clone)]
 pub struct AppSession {
+    /// Serializes every lib3270 FFI call — the native library is not thread-safe.
+    pub ffi_lock: Arc<Mutex<()>>,
     pub session: Arc<Mutex<Option<MainframeSession>>>,
     pub api: Arc<Lib3270Api>,
     pub host: Arc<Mutex<String>>,
@@ -675,8 +677,23 @@ pub struct ScreenFrame {
     pub cols: i32,
 }
 
+fn require_connected_session<'a>(
+    lock: &'a std::sync::MutexGuard<'_, Option<MainframeSession>>,
+) -> Result<&'a MainframeSession, String> {
+    let session = lock
+        .as_ref()
+        .ok_or_else(|| "Not connected to mainframe terminal".to_string())?;
+    if !session.is_connected() {
+        return Err("Mainframe terminal is not connected".to_string());
+    }
+    Ok(session)
+}
+
 /// Build a JSON screen payload from a connected FFI session.
-fn ffi_screen_payload(session: &MainframeSession) -> serde_json::Value {
+fn ffi_screen_payload(session: &MainframeSession) -> Result<serde_json::Value, String> {
+    if !session.is_connected() {
+        return Err("Mainframe terminal is not connected".to_string());
+    }
     let (text_lines, ansi_lines) = session.read_screen_with_ansi();
     let (rows, cols) = session.get_screen_size();
     let rows = rows.max(24) as usize;
@@ -689,7 +706,7 @@ fn ffi_screen_payload(session: &MainframeSession) -> serde_json::Value {
 
     let keyboard_locked = !session.is_unlocked();
 
-    serde_json::json!({
+    Ok(serde_json::json!({
         "text": text_lines,
         "ansi": ansi_lines,
         "cursor_row": cursor_row,
@@ -697,7 +714,7 @@ fn ffi_screen_payload(session: &MainframeSession) -> serde_json::Value {
         "keyboard_locked": keyboard_locked,
         "can_accept_input": !keyboard_locked,
         "size": [rows, cols],
-    })
+    }))
 }
 
 /// Dispatch a `/terminal/<action>` API call against the FFI AppSession.
@@ -708,6 +725,9 @@ pub fn dispatch_terminal(
     body: Option<serde_json::Value>,
 ) -> Result<serde_json::Value, String> {
     use serde_json::json;
+
+    // lib3270 must never be called concurrently from different OS threads.
+    let _ffi_guard = app_session.ffi_lock.lock().unwrap();
 
     match action {
         "status" => {
@@ -742,6 +762,7 @@ pub fn dispatch_terminal(
                 port: u16,
                 user: String,
                 password: Option<String>,
+                ftp_port: Option<u16>,
             }
             let req: ConnectReq = serde_json::from_value(body.ok_or("Invalid connection payload")?)
                 .map_err(|_| "Invalid connection payload".to_string())?;
@@ -779,13 +800,25 @@ pub fn dispatch_terminal(
                 }
             }
 
-            // Store session — background polling loop will keep pumping it
+            // Store session — frontend polls screen via /terminal/screen
             {
                 let mut lock = app_session.session.lock().unwrap();
                 *lock = Some(session);
             }
 
-            Ok(json!({ "status": "connected", "backend": "lib3270-ffi" }))
+            let connected = app_session
+                .session
+                .lock()
+                .unwrap()
+                .as_ref()
+                .map(|s| s.is_connected())
+                .unwrap_or(false);
+
+            Ok(json!({
+                "status": if connected { "connected" } else { "disconnected" },
+                "connected": connected,
+                "backend": "lib3270-ffi"
+            }))
         }
 
         "disconnect" => {
@@ -819,9 +852,7 @@ pub fn dispatch_terminal(
             // Verify connected before starting
             {
                 let lock = app_session.session.lock().unwrap();
-                if lock.is_none() {
-                    return Err("Not connected to mainframe terminal".to_string());
-                }
+                require_connected_session(&lock)?;
             }
 
             let mut reconnect_attempted = false;
@@ -833,7 +864,8 @@ pub fn dispatch_terminal(
 
                 let lock = app_session.session.lock().unwrap();
                 let session = match lock.as_ref() {
-                    Some(s) => s,
+                    Some(s) if s.is_connected() => s,
+                    Some(_) => return Err("Mainframe terminal is not connected".to_string()),
                     None => return Err("Session lost during logon".to_string()),
                 };
 
@@ -857,7 +889,7 @@ pub fn dispatch_terminal(
                         continue;
                     }
                     eprintln!("[logon] TSO ready");
-                    return Ok(ffi_screen_payload(session));
+                    return ffi_screen_payload(session);
                 }
 
                 if upper.contains("IKTXLOG") || upper.contains("IF LOOPING") {
@@ -957,10 +989,10 @@ pub fn dispatch_terminal(
 
             // Return whatever screen we have
             let lock = app_session.session.lock().unwrap();
-            let session = lock.as_ref().ok_or("Not connected")?;
+            let session = require_connected_session(&lock)?;
             let screen = session.read_screen_matrix();
             if logon_is_ready(&screen) {
-                return Ok(ffi_screen_payload(session));
+                return ffi_screen_payload(session);
             }
             Err(format!(
                 "TSO logon did not reach READY (user={user}). Screen:\n{screen}"
@@ -970,8 +1002,11 @@ pub fn dispatch_terminal(
         "screen" => {
             let mut lock = app_session.session.lock().unwrap();
             let session = lock.as_mut().ok_or("Not connected to mainframe terminal")?;
+            if !session.is_connected() {
+                return Err("Mainframe terminal is not connected".to_string());
+            }
             session.main_iterate(false);
-            Ok(ffi_screen_payload(session))
+            ffi_screen_payload(session)
         }
 
         "input" => {
@@ -981,7 +1016,7 @@ pub fn dispatch_terminal(
                 .map_err(|_| "Invalid input payload".to_string())?;
 
             let lock = app_session.session.lock().unwrap();
-            let session = lock.as_ref().ok_or("Not connected to mainframe terminal")?;
+            let session = require_connected_session(&lock)?;
 
             let text = req.text.as_str();
 
@@ -1006,7 +1041,7 @@ pub fn dispatch_terminal(
             }
 
             session.main_iterate(false);
-            Ok(ffi_screen_payload(session))
+            ffi_screen_payload(session)
         }
 
         "cursor" => {
@@ -1016,11 +1051,11 @@ pub fn dispatch_terminal(
                 .map_err(|_| "Invalid cursor payload".to_string())?;
 
             let lock = app_session.session.lock().unwrap();
-            let session = lock.as_ref().ok_or("Not connected to mainframe terminal")?;
+            let session = require_connected_session(&lock)?;
             // lib3270 uses 0-based coordinates internally; frontend sends 1-based
             session.set_cursor_position(req.row - 1, req.col - 1);
             session.main_iterate(false);
-            Ok(ffi_screen_payload(session))
+            ffi_screen_payload(session)
         }
 
         "aid" | "send" => {
@@ -1030,7 +1065,7 @@ pub fn dispatch_terminal(
                 .map_err(|_| "Invalid AID payload".to_string())?;
 
             let lock = app_session.session.lock().unwrap();
-            let session = lock.as_ref().ok_or("Not connected to mainframe terminal")?;
+            let session = require_connected_session(&lock)?;
 
             let text = req.text.trim();
             // Parse the aid token
@@ -1063,7 +1098,7 @@ pub fn dispatch_terminal(
                 std::thread::sleep(std::time::Duration::from_millis(50));
             }
 
-            Ok(ffi_screen_payload(session))
+            ffi_screen_payload(session)
         }
 
         "send-fields" => {
@@ -1080,7 +1115,7 @@ pub fn dispatch_terminal(
                 .map_err(|_| "Invalid send-fields payload".to_string())?;
 
             let lock = app_session.session.lock().unwrap();
-            let session = lock.as_ref().ok_or("Not connected to mainframe terminal")?;
+            let session = require_connected_session(&lock)?;
 
             // Place cursor at first field and type value
             for field in &req.fields {
@@ -1110,7 +1145,7 @@ pub fn dispatch_terminal(
                 std::thread::sleep(std::time::Duration::from_millis(50));
             }
 
-            Ok(ffi_screen_payload(session))
+            ffi_screen_payload(session)
         }
 
         action if action.starts_with("debug") => {
@@ -1141,6 +1176,7 @@ pub mod commands {
     /// Connects to a mainframe host.
     #[tauri::command]
     pub fn connect_mainframe(state: State<'_, AppSession>, host: String) -> Result<String, String> {
+        let _ffi_guard = state.ffi_lock.lock().unwrap();
         let mut lock = state.session.lock().unwrap();
         if lock.is_some() {
             lock.as_ref().unwrap().disconnect();
@@ -1156,8 +1192,9 @@ pub mod commands {
     /// Command to process incoming keyboard actions from the xterm.js frontend.
     #[tauri::command]
     pub fn handle_xterm_key(state: State<'_, AppSession>, data: String) -> Result<(), String> {
+        let _ffi_guard = state.ffi_lock.lock().unwrap();
         let lock = state.session.lock().unwrap();
-        let session = lock.as_ref().ok_or("No active mainframe session")?;
+        let session = require_connected_session(&lock)?;
 
         match data.as_str() {
             "\r" | "\n" => {
@@ -1187,52 +1224,10 @@ pub mod commands {
     }
 }
 
-/// Spawns the Dynamic Frame Loop to poll the active lib3270 screen state.
-pub fn start_screen_polling_loop(app_handle: tauri::AppHandle) {
-    let state = app_handle.state::<AppSession>();
-    let session_arc = state.session.clone();
-
-    std::thread::spawn(move || {
-        let mut last_screen_content = String::new();
-
-        loop {
-            std::thread::sleep(Duration::from_millis(50));
-
-            let (text_lines, ansi_lines, rows, cols) = {
-                let lock = session_arc.lock().unwrap();
-                if let Some(session) = lock.as_ref() {
-                    // Pump connection event loop
-                    session.main_iterate(false);
-
-                    if session.is_connected() {
-                        let (r, c) = session.get_screen_size();
-                        let (text, ansi) = session.read_screen_with_ansi();
-                        (text, ansi, r, c)
-                    } else {
-                        continue;
-                    }
-                } else {
-                    continue;
-                }
-            };
-
-            let content_key = text_lines.join("\n");
-
-            // Only emit to frontend if screen contents actually changed to minimize IPC traffic
-            if content_key != last_screen_content {
-                last_screen_content = content_key;
-
-                let frame = ScreenFrame {
-                    text: text_lines,
-                    ansi: ansi_lines,
-                    rows,
-                    cols,
-                };
-
-                let _ = app_handle.emit("3270-screen-frame", frame);
-            }
-        }
-    });
+/// Screen polling is handled by the frontend via `/terminal/screen`.
+/// lib3270 is not thread-safe, so we must not call FFI from a background thread.
+pub fn start_screen_polling_loop(_app_handle: tauri::AppHandle) {
+    // Intentionally no-op — see comment above.
 }
 
 #[cfg(test)]

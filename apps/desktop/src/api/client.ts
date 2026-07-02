@@ -607,10 +607,10 @@ export const api = {
       `/v1/projects/${projectId}/datasets/${encodeURIComponent(datasetName)}/permissions`,
     ),
 
-  terminalConnect: (host: string, port: number, user: string, password?: string) =>
-    request<{ status: string }>("/terminal/connect", {
+  terminalConnect: (host: string, port: number, user: string, password?: string, ftpPort?: number) =>
+    request<{ status: string; connected?: boolean }>("/terminal/connect", {
       method: "POST",
-      body: JSON.stringify({ host, port, user, password }),
+      body: JSON.stringify({ host, port, user, password, ftp_port: ftpPort }),
     }),
 
   terminalFtpConnect: (user: string, password: string) =>

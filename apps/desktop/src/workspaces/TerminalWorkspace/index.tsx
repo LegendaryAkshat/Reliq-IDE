@@ -5,6 +5,11 @@ import { Terminal } from "xterm";
 import "xterm/css/xterm.css";
 
 import { api } from "@/api/client";
+import { MainframeConnectionDialog } from "@/components/MainframeConnectionDialog";
+import {
+  applyMainframeConnection,
+  type MainframeConnectionConfig,
+} from "@/lib/mainframeConnection";
 import { ShellPanels } from "@/design-system/ShellPanels";
 import { AICard } from "@/design-system/AICard";
 import { StatusChip } from "@/design-system/StatusChip";
@@ -22,10 +27,24 @@ const TN3270_COLS = 80;
 const HOST_POLL_MS = 100;
 const HOST_WAIT_MS = 120_000;
 const AID_DEBOUNCE_MS = 600;
-const DEFAULT_HOST = "127.0.0.1";
-const DEFAULT_PORT = 3270;
-const DEFAULT_USER = "HERC01";
-const DEFAULT_PASSWORD = "CUL8TR";
+
+type ConnectionRef = {
+  host: string;
+  port: number;
+  user: string;
+  password: string;
+  ftpPort: number;
+};
+
+function toConnectionRef(config: MainframeConnectionConfig): ConnectionRef {
+  return {
+    host: config.host,
+    port: config.tn3270Port,
+    user: config.user,
+    password: config.password,
+    ftpPort: config.ftpPort,
+  };
+}
 
 function isIspfInputErrorScreen(text: string): boolean {
   const upper = text.toUpperCase();
@@ -198,11 +217,12 @@ export function TerminalWorkspace() {
   const fieldEditRef = useRef<FieldEdit | null>(null);
   const screenCursorRef = useRef({ row: 1, col: 1 });
   const screenTextRef = useRef("");
-  const connectionRef = useRef({
-    host: DEFAULT_HOST,
-    port: DEFAULT_PORT,
-    user: DEFAULT_USER,
-    password: DEFAULT_PASSWORD,
+  const connectionRef = useRef<ConnectionRef>({
+    host: "",
+    port: 3270,
+    user: "",
+    password: "",
+    ftpPort: 2121,
   });
   const [sessionHistory, setSessionHistory] = useState<string[]>([]);
   const [status, setStatus] = useState<{ connected: boolean; host: string; user: string; port?: number } | null>(null);
@@ -210,6 +230,11 @@ export function TerminalWorkspace() {
   const [focused, setFocused] = useState(false);
   const [waitingForHost, setWaitingForHost] = useState(false);
   const [sessionAction, setSessionAction] = useState<"reconnect" | "new" | null>(null);
+  const [credentialDialogOpen, setCredentialDialogOpen] = useState(false);
+  const [credentialDialogMode, setCredentialDialogMode] = useState<"initial" | "reconnect" | "new">("initial");
+  const mainframeConnection = useWorkspaceStore((s) => s.mainframeConnection);
+  const mainframeConnectionConfigured = useWorkspaceStore((s) => s.mainframeConnectionConfigured);
+  const setMainframeConnection = useWorkspaceStore((s) => s.setMainframeConnection);
   const bottomTab = useWorkspaceStore((s) => s.bottomPanelTab);
   const setBottomTab = useWorkspaceStore((s) => s.setBottomPanelTab);
 
@@ -328,28 +353,43 @@ export function TerminalWorkspace() {
   );
 
   const syncSession = useCallback(
-    async (label: string) => {
+    async (label: string, config?: MainframeConnectionConfig) => {
       const term = termRef.current;
       if (!term) return;
 
-      const { host, port, user, password } = connectionRef.current;
-      await api.terminalConnect(host, port, user, password);
+      const active = config ? toConnectionRef(config) : connectionRef.current;
+      if (!active.host || !active.user) {
+        throw new Error("Mainframe connection credentials are required.");
+      }
+
+      connectionRef.current = active;
+      await applyMainframeConnection({
+        host: active.host,
+        tn3270Port: active.port,
+        ftpPort: active.ftpPort,
+        user: active.user,
+        password: active.password,
+      });
       const st = await api.terminalStatus();
       connectionRef.current = {
-        host: st.host || host,
-        port: st.port || port,
-        user: st.user || user,
-        password,
+        host: st.host || active.host,
+        port: st.port || active.port,
+        user: st.user || active.user,
+        password: active.password,
+        ftpPort: active.ftpPort,
       };
       setStatus({
         connected: st.connected,
-        host: st.host || host,
-        port: st.port || port,
-        user: st.user || user,
+        host: st.host || active.host,
+        port: st.port || active.port,
+        user: st.user || active.user,
       });
       appendHistory(`[${historyTimestamp()}] ${label}`);
+      if (!st.connected) {
+        throw new Error(`Mainframe offline — no TN3270 listener at ${connectionRef.current.host}:${connectionRef.current.port}`);
+      }
       try {
-        await runLogon(connectionRef.current.user, password);
+        await runLogon(connectionRef.current.user, connectionRef.current.password);
       } catch (e) {
         const message = e instanceof Error ? e.message : "Logon failed";
         appendHistory(`[${historyTimestamp()}] LOGON failed: ${message}`);
@@ -362,38 +402,61 @@ export function TerminalWorkspace() {
     [appendHistory, applyScreen, runLogon],
   );
 
+  const openCredentialDialog = useCallback(
+    (mode: "initial" | "reconnect" | "new") => {
+      setCredentialDialogMode(mode);
+      setCredentialDialogOpen(true);
+    },
+    [],
+  );
+
+  const handleCredentialSubmit = useCallback(
+    async (config: MainframeConnectionConfig) => {
+      setMainframeConnection(config);
+      connectionRef.current = toConnectionRef(config);
+      setCredentialDialogOpen(false);
+
+      if (credentialDialogMode === "new") {
+        await api.terminalDisconnect();
+        setStatus((prev) => (prev ? { ...prev, connected: false } : prev));
+      }
+
+      const label =
+        credentialDialogMode === "reconnect"
+          ? `Reconnected to ${config.host}:${config.tn3270Port}`
+          : credentialDialogMode === "new"
+            ? `New session on ${config.host}:${config.tn3270Port}`
+            : `TN3270 connected - ${config.host}:${config.tn3270Port}`;
+
+      await syncSession(label, config);
+
+      const term = termRef.current;
+      if (term) {
+        const screen = await api.terminalScreen();
+        applyScreen(term, screen);
+      }
+
+      if (credentialDialogMode === "reconnect") {
+        showToast("Session reconnected", "success");
+      } else       if (credentialDialogMode === "new") {
+        showToast("New session started", "success");
+      }
+      setSessionAction(null);
+    },
+    [applyScreen, credentialDialogMode, setMainframeConnection, syncSession],
+  );
+
   const reconnectSession = useCallback(async () => {
     if (sessionAction || waitingForHost || aidInFlightRef.current) return;
     setSessionAction("reconnect");
-    try {
-      await syncSession(`Reconnected to ${connectionRef.current.host}:${connectionRef.current.port}`);
-      showToast("Session reconnected", "success");
-    } catch (e) {
-      const message = e instanceof Error ? e.message : "Reconnect failed";
-      appendHistory(`[${new Date().toLocaleTimeString()}] Reconnect failed: ${message}`);
-      showToast(message, "error");
-      setStatus((prev) => (prev ? { ...prev, connected: false } : prev));
-    } finally {
-      setSessionAction(null);
-    }
-  }, [appendHistory, sessionAction, syncSession, waitingForHost]);
+    openCredentialDialog("reconnect");
+  }, [openCredentialDialog, sessionAction, waitingForHost]);
 
   const newSession = useCallback(async () => {
     if (sessionAction || waitingForHost || aidInFlightRef.current) return;
     setSessionAction("new");
-    try {
-      await api.terminalDisconnect();
-      setStatus((prev) => (prev ? { ...prev, connected: false } : prev));
-      await syncSession(`New session on ${connectionRef.current.host}:${connectionRef.current.port}`);
-      showToast("New session started", "success");
-    } catch (e) {
-      const message = e instanceof Error ? e.message : "New session failed";
-      appendHistory(`[${new Date().toLocaleTimeString()}] New session failed: ${message}`);
-      showToast(message, "error");
-    } finally {
-      setSessionAction(null);
-    }
-  }, [appendHistory, sessionAction, syncSession, waitingForHost]);
+    openCredentialDialog("new");
+  }, [openCredentialDialog, sessionAction, waitingForHost]);
 
   const refreshScreen = useCallback(async () => {
     const term = termRef.current;
@@ -508,46 +571,61 @@ export function TerminalWorkspace() {
       return true;
     });
 
+    let cancelled = false;
     void (async () => {
       try {
-        let st = await api.terminalStatus();
-        if (!st.connected) {
-          await api.terminalConnect(DEFAULT_HOST, DEFAULT_PORT, DEFAULT_USER, DEFAULT_PASSWORD);
-          st = await api.terminalStatus();
+        const st = await api.terminalStatus();
+        if (cancelled) return;
+
+        if (st.connected && mainframeConnection) {
+          connectionRef.current = toConnectionRef(mainframeConnection);
+          setStatus({
+            connected: true,
+            host: st.host || mainframeConnection.host,
+            port: st.port || mainframeConnection.tn3270Port,
+            user: st.user || mainframeConnection.user,
+          });
+          setSessionHistory([
+            `[${historyTimestamp()}] TN3270 connected - ${connectionRef.current.host}:${connectionRef.current.port}`,
+          ]);
+          const screen = await api.terminalScreen();
+          if (!cancelled && termRef.current === term) {
+            applyScreen(term, screen);
+          }
+          focusTerminal();
+          return;
         }
-        connectionRef.current = {
-          host: st.host || DEFAULT_HOST,
-          port: st.port || DEFAULT_PORT,
-          user: st.user || DEFAULT_USER,
-          password: DEFAULT_PASSWORD,
-        };
-        setStatus({
-          connected: st.connected,
-          host: connectionRef.current.host,
-          port: connectionRef.current.port,
-          user: connectionRef.current.user,
-        });
-        setSessionHistory([
-          `[${historyTimestamp()}] TN3270 connected - ${connectionRef.current.host}:${connectionRef.current.port}`,
-        ]);
-        try {
-          appendHistory(`[${historyTimestamp()}] LOGON ${connectionRef.current.user} (automated)`);
-          await api.terminalLogon(connectionRef.current.user, connectionRef.current.password);
-          appendHistory(`[${historyTimestamp()}] LOGON complete → READY`);
-        } catch {
-          // Manual logon — host may already be at READY or awaiting credentials
+
+        if (!mainframeConnectionConfigured || !mainframeConnection) {
+          setSessionHistory([
+            `[${historyTimestamp()}] Enter mainframe credentials to start a terminal session.`,
+          ]);
+          openCredentialDialog("initial");
+          return;
         }
+
+        connectionRef.current = toConnectionRef(mainframeConnection);
+        await syncSession(
+          `TN3270 connected - ${mainframeConnection.host}:${mainframeConnection.tn3270Port}`,
+          mainframeConnection,
+        );
+        if (cancelled) return;
         const screen = await api.terminalScreen();
         if (termRef.current === term) {
           applyScreen(term, screen);
         }
         focusTerminal();
       } catch (e) {
-        setSessionHistory([`Connection failed: ${e instanceof Error ? e.message : "unknown"}`]);
+        if (!cancelled) {
+          const message = e instanceof Error ? e.message : "unknown";
+          setSessionHistory([`Connection failed: ${message}`]);
+          openCredentialDialog("initial");
+        }
       }
     })();
 
     return () => {
+      cancelled = true;
       container.removeEventListener("mousedown", focusTerminal);
       container.removeEventListener("click", onCellClick);
       term.dispose();
@@ -555,7 +633,19 @@ export function TerminalWorkspace() {
         termRef.current = null;
       }
     };
-  }, [applyScreen]);
+  }, [applyScreen, mainframeConnection, mainframeConnectionConfigured, openCredentialDialog, syncSession]);
+
+  const dialogInitial =
+    mainframeConnection ??
+    (connectionRef.current.host
+      ? {
+          host: connectionRef.current.host,
+          tn3270Port: connectionRef.current.port,
+          ftpPort: connectionRef.current.ftpPort,
+          user: connectionRef.current.user,
+          password: connectionRef.current.password,
+        }
+      : null);
 
   const left = (
     <div className="p-4 text-xs space-y-3">
@@ -567,6 +657,7 @@ export function TerminalWorkspace() {
         </div>
         <p className="mt-1 font-mono text-[10px] text-cx-muted">
           TN3270 · {status?.user ?? "—"}
+          {status?.port ? ` · :${status.port}` : ""}
         </p>
         {!focused && (
           <p className="mt-2 text-[10px] text-cx-warning">Click the terminal panel to enable keyboard input.</p>
@@ -666,5 +757,43 @@ export function TerminalWorkspace() {
     </BottomPanelTabs>
   );
 
-  return <ShellPanels left={left} center={center} right={right} bottom={bottom} background="terminal" bottomOpen rightOpen />;
+  return (
+    <>
+      <ShellPanels left={left} center={center} right={right} bottom={bottom} background="terminal" bottomOpen rightOpen />
+      <MainframeConnectionDialog
+        open={credentialDialogOpen}
+        title={
+          credentialDialogMode === "reconnect"
+            ? "Reconnect session"
+            : credentialDialogMode === "new"
+              ? "New session"
+              : "Connect to mainframe"
+        }
+        description="Provide TN3270 logon URL, FTP port, and credentials for your LPAR or emulator."
+        initial={dialogInitial}
+        submitLabel={
+          credentialDialogMode === "reconnect"
+            ? "Reconnect"
+            : credentialDialogMode === "new"
+              ? "Start session"
+              : "Connect"
+        }
+        onClose={() => {
+          setCredentialDialogOpen(false);
+          setSessionAction(null);
+        }}
+        onSubmit={async (config) => {
+          try {
+            await handleCredentialSubmit(config);
+          } catch (e) {
+            const message = e instanceof Error ? e.message : "Connection failed";
+            appendHistory(`[${historyTimestamp()}] ${credentialDialogMode} failed: ${message}`);
+            showToast(message, "error");
+            setStatus((prev) => (prev ? { ...prev, connected: false } : prev));
+            throw e;
+          }
+        }}
+      />
+    </>
+  );
 }

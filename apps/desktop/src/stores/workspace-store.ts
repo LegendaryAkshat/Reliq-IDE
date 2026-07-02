@@ -1,5 +1,12 @@
 import { create } from "zustand";
 
+import {
+  clearStoredMainframeConnection,
+  loadStoredMainframeConnection,
+  saveStoredMainframeConnection,
+  type MainframeConnectionConfig,
+} from "@/lib/mainframeConnection";
+
 export interface OpenTab {
   path: string;
   name: string;
@@ -73,6 +80,9 @@ interface WorkspaceState {
   prefilledSearchQuery: string | null;
   investigationPrefill: string | null;
   lastChatSources: { kind: string; label: string; detail: string }[];
+  mainframeConnection: MainframeConnectionConfig | null;
+  mainframeConnectionConfigured: boolean;
+  directMainframeLogin: boolean;
   tabContents: Record<string, string>;
   editorReadOnly: boolean;
 
@@ -99,6 +109,11 @@ interface WorkspaceState {
   setPrefilledSearchQuery: (q: string | null) => void;
   setInvestigationPrefill: (q: string | null) => void;
   setLastChatSources: (sources: { kind: string; label: string; detail: string }[]) => void;
+  setMainframeConnection: (
+    config: MainframeConnectionConfig | null,
+    options?: { directLogin?: boolean },
+  ) => void;
+  setMainframeConnectionConfigured: (v: boolean) => void;
   setTabContent: (path: string, content: string) => void;
   markTabDirty: (path: string, dirty: boolean) => void;
   setEditorReadOnly: (v: boolean) => void;
@@ -150,6 +165,9 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   prefilledSearchQuery: null,
   investigationPrefill: null,
   lastChatSources: [],
+  mainframeConnection: loadStoredMainframeConnection(),
+  mainframeConnectionConfigured: Boolean(loadStoredMainframeConnection()),
+  directMainframeLogin: false,
   tabContents: {},
   editorReadOnly: false,
 
@@ -181,6 +199,9 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       selectedJobId: null,
       graphCenter: null,
       activeWorkspaceId: null,
+      mainframeConnection: null,
+      mainframeConnectionConfigured: false,
+      directMainframeLogin: false,
     }),
   setBackendReady: (v) => set({ backendReady: v }),
   openFile: (tab) => {
@@ -219,6 +240,20 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   setPrefilledSearchQuery: (q) => set({ prefilledSearchQuery: q }),
   setInvestigationPrefill: (q) => set({ investigationPrefill: q }),
   setLastChatSources: (sources) => set({ lastChatSources: sources }),
+  setMainframeConnection: (config, options) => {
+    if (config) {
+      saveStoredMainframeConnection(config);
+    } else {
+      clearStoredMainframeConnection();
+    }
+    set({
+      mainframeConnection: config,
+      mainframeConnectionConfigured: config != null,
+      directMainframeLogin:
+        options?.directLogin ?? (config == null ? false : get().directMainframeLogin),
+    });
+  },
+  setMainframeConnectionConfigured: (v) => set({ mainframeConnectionConfigured: v }),
   setTabContent: (path, content) =>
     set({ tabContents: { ...get().tabContents, [path]: content } }),
   markTabDirty: (path, dirty) =>

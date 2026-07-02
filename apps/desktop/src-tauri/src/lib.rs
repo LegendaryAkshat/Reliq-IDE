@@ -8,6 +8,38 @@ use tauri::Manager;
 use tracing::info;
 use std::sync::{Arc, Mutex};
 use reliq_lib3270_ffi::{AppSession, Lib3270Api, dispatch_terminal, start_screen_polling_loop};
+use reliq_terminal::{set_mainframe_config, MainframeConfig};
+
+fn is_lib3270_terminal_action(action: &str) -> bool {
+    matches!(
+        action,
+        "connect" | "disconnect" | "status" | "logon" | "screen" | "input" | "cursor" | "aid" | "send" | "send-fields"
+    ) || action.starts_with("debug")
+}
+
+fn apply_mainframe_config_from_connect_body(body: &Option<serde_json::Value>) {
+    #[derive(serde::Deserialize)]
+    struct ConnectReq {
+        host: String,
+        port: u16,
+        user: String,
+        password: Option<String>,
+        ftp_port: Option<u16>,
+    }
+
+    let Some(body) = body else { return };
+    let Ok(req) = serde_json::from_value::<ConnectReq>(body.clone()) else {
+        return;
+    };
+
+    set_mainframe_config(MainframeConfig {
+        host: req.host,
+        tn3270_port: req.port,
+        ftp_port: req.ftp_port.unwrap_or(2121),
+        user: req.user,
+        password: req.password.unwrap_or_default(),
+    });
+}
 
 #[tauri::command]
 fn get_repo_root() -> String {
@@ -22,11 +54,21 @@ async fn call_codebase_api(
     query: Option<std::collections::HashMap<String, String>>,
     body: Option<serde_json::Value>,
 ) -> Result<serde_json::Value, String> {
-    // Intercept /terminal/* routes — forward to FFI session instead of old s3270 handler
+    // TN3270 screen/session routes use lib3270; FTP and other terminal helpers use in-process API.
     let parts: Vec<&str> = path.split('/').filter(|p| !p.is_empty()).collect();
     if parts.first().copied() == Some("terminal") {
         let action = parts[1..].join("/");
-        return dispatch_terminal(&state, &action, body);
+        if is_lib3270_terminal_action(&action) {
+            if action == "connect" {
+                apply_mainframe_config_from_connect_body(&body);
+            }
+            let session = state.inner().clone();
+            return tauri::async_runtime::spawn_blocking(move || {
+                dispatch_terminal(&session, &action, body)
+            })
+            .await
+            .map_err(|e| format!("Terminal worker panicked: {e}"))?;
+        }
     }
 
     // All other routes go to the in-process Rust API router
@@ -65,6 +107,7 @@ pub fn run() {
         }
     };
     let app_session = AppSession {
+        ffi_lock: Arc::new(Mutex::new(())),
         session: Arc::new(Mutex::new(None)),
         api,
         host: Arc::new(Mutex::new("127.0.0.1".to_string())),

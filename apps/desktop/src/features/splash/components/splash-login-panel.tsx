@@ -10,6 +10,8 @@ import { invoke } from '@tauri-apps/api/core';
 export function SplashLoginPanel() {
   const navigate = useNavigate();
   const setProject = useWorkspaceStore((s) => s.setProject);
+  const setMainframeConnection = useWorkspaceStore((s) => s.setMainframeConnection);
+  const setMainframeConnectionConfigured = useWorkspaceStore((s) => s.setMainframeConnectionConfigured);
 
   // Mode: standard login vs direct connect
   const [mode, setMode] = useState<'login' | 'direct'>('login');
@@ -19,10 +21,11 @@ export function SplashLoginPanel() {
   const [password, setPassword] = useState('');
 
   // Mainframe inputs
-  const [host, setHost] = useState('127.0.0.1');
-  const [port, setPort] = useState('3270');
-  const [username, setUsername] = useState('HERC01');
-  const [mainframePassword, setMainframePassword] = useState('CUL8TR');
+  const [host, setHost] = useState('');
+  const [port, setPort] = useState('');
+  const [username, setUsername] = useState('');
+  const [mainframePassword, setMainframePassword] = useState('');
+  const [ftpPort, setFtpPort] = useState('');
 
   const [error, setError] = useState<string | null>(null);
   const [connecting, setConnecting] = useState(false);
@@ -36,6 +39,8 @@ export function SplashLoginPanel() {
     
     // Check credentials
     if (email.trim() === 'admin@reliq.ai' && password === 'password123') {
+      setMainframeConnection(null);
+      setMainframeConnectionConfigured(false);
       void navigate({ to: '/welcome' });
     } else {
       setError('Invalid credentials. Use: admin@reliq.ai / password123');
@@ -48,21 +53,55 @@ export function SplashLoginPanel() {
       setError('Please fill in all mainframe connection fields.');
       return;
     }
+    const tn3270Port = parseInt(port.trim(), 10);
+    const resolvedFtpPort = ftpPort.trim() ? parseInt(ftpPort.trim(), 10) : 2121;
+    if (!Number.isFinite(tn3270Port) || tn3270Port <= 0) {
+      setError('Enter a valid TN3270 port.');
+      return;
+    }
+    if (!Number.isFinite(resolvedFtpPort) || resolvedFtpPort <= 0) {
+      setError('Enter a valid FTP port.');
+      return;
+    }
     setConnecting(true);
     try {
+      const connection = {
+        host: host.trim(),
+        tn3270Port,
+        ftpPort: resolvedFtpPort,
+        user: username.trim(),
+        password: mainframePassword,
+      };
+
       // 1. Establish stateful connection in Rust backend
       await invoke('call_codebase_api', {
         method: 'POST',
         path: '/terminal/connect',
         query: null,
         body: {
-          host: host.trim(),
-          port: parseInt(port.trim(), 10),
-          user: username.trim(),
-          password: mainframePassword,
+          host: connection.host,
+          port: connection.tn3270Port,
+          user: connection.user,
+          password: connection.password,
+          ftp_port: connection.ftpPort,
         },
       });
 
+      try {
+        await invoke('call_codebase_api', {
+          method: 'POST',
+          path: '/terminal/ftp-connect',
+          query: null,
+          body: {
+            user: connection.user,
+            password: connection.password,
+          },
+        });
+      } catch {
+        // FTP optional at login — datasets may be unavailable until emulator is up.
+      }
+
+      setMainframeConnection(connection, { directLogin: true });
       // 2. Automatically register a dummy mainframe directory
       // (The Rust backend will auto-create this folder and populate it with default COBOL and JCL programs)
       const reg = await api.registerProject('./mainframe_workspace', 'Direct Mainframe Connection');
@@ -230,6 +269,19 @@ export function SplashLoginPanel() {
                 value={mainframePassword}
                 onChange={(e) => { setMainframePassword(e.target.value); setError(null); }}
                 placeholder="••••••••"
+                className="h-11 w-full rounded-[var(--radius-md)] border border-[#c5a059]/30 bg-black/60 px-3 text-[length:var(--font-size-sm)] text-white placeholder:text-white/40 outline-none focus:border-[#d4af37] focus:ring-2 focus:ring-[#d4af37]/20"
+              />
+            </div>
+            <div className="space-y-2">
+              <label htmlFor="mf-ftp-port" className="text-[length:var(--font-size-sm)] text-[#d4af37]/90 font-medium">
+                FTP Port
+              </label>
+              <input
+                id="mf-ftp-port"
+                type="text"
+                value={ftpPort}
+                onChange={(e) => { setFtpPort(e.target.value); setError(null); }}
+                placeholder="2121"
                 className="h-11 w-full rounded-[var(--radius-md)] border border-[#c5a059]/30 bg-black/60 px-3 text-[length:var(--font-size-sm)] text-white placeholder:text-white/40 outline-none focus:border-[#d4af37] focus:ring-2 focus:ring-[#d4af37]/20"
               />
             </div>
