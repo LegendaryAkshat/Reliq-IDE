@@ -17,6 +17,7 @@ import { Card } from "@/design-system/Card";
 import { SectionLabel } from "@/design-system/SectionLabel";
 
 import { cn } from "@/lib/utils";
+import { ragModeLabel } from "@/lib/ragMode";
 
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
@@ -49,6 +50,23 @@ export function SearchWorkspace() {
   const [mode, setMode] = useState<"business" | "files">("business");
   const [activeFilters, setActiveFilters] = useState<string[]>([]);
   const wasBuildingRef = useRef(false);
+
+  const { data: health } = useQuery({
+    queryKey: ["health"],
+    queryFn: () => api.health(),
+  });
+
+  const { data: inventory } = useQuery({
+    queryKey: ["knowledge-inventory", projectId],
+    queryFn: () => api.knowledgeInventory(projectId),
+    enabled: !!projectId,
+  });
+
+  const { data: ragStatus } = useQuery({
+    queryKey: ["rag-status", projectId],
+    queryFn: () => api.ragStatus(projectId),
+    enabled: !!projectId,
+  });
 
   const { data: tree } = useQuery({
     queryKey: ["tree", projectId],
@@ -287,13 +305,29 @@ export function SearchWorkspace() {
     </div>
   );
 
+  const vectorIndexBuilt = Boolean((inventory as { vector_index_built?: boolean })?.vector_index_built);
+  const ragLabel = ragModeLabel(health, ragStatus);
+  const searchTools =
+    health?.ai_configured && health?.embeddings_available && vectorIndexBuilt
+      ? ["embeddings", "graph-rag"]
+      : vectorIndexBuilt || health?.rag_modes?.vector_lexical
+        ? ["graph-rag", "lexical"]
+        : ["graph-rag"];
+
   const right = (
     <div className="p-4 space-y-3">
       <SectionLabel>Search Intelligence</SectionLabel>
       <AICard
-        title="Semantic Search"
+        title={ragLabel}
+        subtitle={
+          health?.ai_configured
+            ? "Lexical, graph, and semantic vector matching"
+            : vectorIndexBuilt
+              ? "Graph + lexical vector matching on cached index"
+              : "Graph and business-logic matching — add embeddings for semantic search"
+        }
         confidence={avgConfidence}
-        tools={["embeddings", "graph-rag"]}
+        tools={searchTools}
       >
         <p className="text-xs text-cx-muted">
           Lexical, graph, and semantic IR matching across business rules, programs, and estate entities.

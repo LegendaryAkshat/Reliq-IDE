@@ -46,6 +46,11 @@ export function ProgramBriefPanel({
 }: ProgramBriefPanelProps) {
   const [estateExpanded, setEstateExpanded] = useState(true);
 
+  const { data: health } = useQuery({
+    queryKey: ["health"],
+    queryFn: () => api.health(),
+  });
+
   const { data: intel, isLoading, isError } = useQuery({
     queryKey: ["program-intel", projectId, kind, name],
     queryFn: () => api.programIntelligence(projectId, kind, name),
@@ -117,7 +122,13 @@ export function ProgramBriefPanel({
         </div>
       </Card>
 
-      <AICard title="Summary" confidence={aiConfidence} tools={["semantic"]} className="stagger-2 animate-slide-up">
+      <AICard
+        title="Summary"
+        subtitle={health?.ai_configured ? "AI-assisted estate summary" : "Estate analysis from dependency graph"}
+        confidence={aiConfidence}
+        tools={health?.ai_configured ? ["semantic"] : ["graph"]}
+        className="stagger-2 animate-slide-up"
+      >
         <p className="text-sm leading-relaxed">{String(intel.ai_summary ?? "")}</p>
       </AICard>
 

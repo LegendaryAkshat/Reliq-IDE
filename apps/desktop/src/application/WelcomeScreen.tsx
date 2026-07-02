@@ -68,6 +68,7 @@ export function WelcomeScreen() {
           const reindex = await api.reindex(reg.project_id);
           setStatus(`Indexed ${reindex.file_count.toLocaleString()} files — building estate graph…`);
           await api.estateBuild(reg.project_id);
+          void api.ragEnsure(reg.project_id).catch(() => {});
           setEstateReady(true);
         } catch {
           setStatus("Estate build encountered an issue — you can rebuild from the dashboard.");

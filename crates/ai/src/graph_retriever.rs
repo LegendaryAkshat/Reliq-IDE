@@ -73,21 +73,38 @@ impl<'a> GraphRetriever<'a> {
         let rx = regex::Regex::new(r"[A-Za-z][A-Za-z0-9_-]{2,}").unwrap();
         let skip = [
             "WHAT", "WHICH", "WHERE", "WHEN", "HOW", "MANY", "THE", "ARE", "ALL", "COPYBOOK",
-            "TABLE", "PROGRAM", "CHANGE", "DOES", "USE", "USED", "CICS", "SCREEN", "ENTRY",
-            "POINT", "TOTAL", "NUMBER", "LINES", "ENTIRE", "CODEBASE", "SHOW", "LIST", "TELL",
-            "ABOUT", "HAVE",
+            "TABLE", "PROGRAM", "PROGRAMS", "CHANGE", "DOES", "USE", "USED", "CICS", "SCREEN",
+            "ENTRY", "POINT", "TOTAL", "NUMBER", "LINES", "ENTIRE", "CODEBASE", "SHOW", "LIST",
+            "TELL", "ABOUT", "HAVE", "IMPLEMENT", "IMPLEMENTS", "CALCULATION", "CALCULATE",
+            "DEFINED", "PROJECT", "THIS",
         ];
-        rx.find_iter(&question.to_uppercase())
+        let mut tokens: Vec<String> = rx
+            .find_iter(&question.to_uppercase())
             .map(|m| m.as_str().to_string())
             .filter(|t| !skip.contains(&t.as_str()) && t.len() >= 3)
-            .collect()
+            .collect();
+        for term in reliq_graph::expand_query_terms(question) {
+            if term.len() >= 3 {
+                let upper = term.to_uppercase();
+                if !skip.contains(&upper.as_str()) && !tokens.iter().any(|t| t.eq_ignore_ascii_case(&term)) {
+                    tokens.push(upper);
+                }
+            }
+        }
+        tokens
     }
 
     fn match_entities(&self, tokens: &[String]) -> Vec<String> {
         let mut matched = Vec::new();
         for (eid, ent) in &self.store.entities {
             let name = ent.name.to_uppercase();
-            if tokens.iter().any(|tok| name.contains(tok) || tok.contains(&name)) {
+            let hay = format!("{} {:?}", ent.name, ent.properties).to_lowercase();
+            if tokens.iter().any(|tok| {
+                let upper = tok.to_uppercase();
+                name.contains(&upper)
+                    || upper.contains(&name)
+                    || hay.contains(&tok.to_lowercase())
+            }) {
                 matched.push(eid.clone());
             }
             if matched.len() >= 20 {

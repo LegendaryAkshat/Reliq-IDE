@@ -95,6 +95,11 @@ export function ProgramExplorerWorkspace() {
   const kind = selected?.kind ?? "program";
   const name = selected?.name ?? "";
 
+  const { data: health } = useQuery({
+    queryKey: ["health"],
+    queryFn: () => api.health(),
+  });
+
   const { data: intel, isLoading } = useQuery({
     queryKey: ["program-intel", projectId, kind, name],
     queryFn: () => api.programIntelligence(projectId, kind, name),
@@ -328,7 +333,12 @@ export function ProgramExplorerWorkspace() {
         </div>
       </Card>
 
-      <AICard title="AI Summary" confidence={aiConfidence} tools={["semantic"]}>
+      <AICard
+        title="Program Summary"
+        subtitle={health?.ai_configured ? "AI-assisted estate summary" : "Estate analysis from dependency graph"}
+        confidence={aiConfidence}
+        tools={health?.ai_configured ? ["semantic"] : ["graph"]}
+      >
         <p className="text-sm leading-relaxed">{String(intel?.ai_summary ?? "")}</p>
       </AICard>
 
