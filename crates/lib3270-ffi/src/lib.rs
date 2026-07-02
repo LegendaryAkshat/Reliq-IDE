@@ -500,6 +500,87 @@ impl MainframeSession {
 
         (text_lines, ansi_lines)
     }
+
+    pub fn type_at_cursor(&self, value: &str) {
+        self.erase_eof();
+        if !value.is_empty() {
+            self.send_string(value);
+        }
+    }
+
+    pub fn type_in_command_field(&self, value: &str) {
+        let (_, cols) = self.get_screen_size();
+        let text = self.read_screen_matrix();
+        let (row, col) = find_command_field_start(&text, cols.max(1) as usize);
+        self.set_cursor_position(row, col);
+        self.type_at_cursor(value);
+    }
+}
+
+fn find_command_field_start(text: &str, cols: usize) -> (i32, i32) {
+    let cols = cols.max(1);
+    let lines: Vec<String> = text
+        .chars()
+        .collect::<Vec<_>>()
+        .chunks(cols)
+        .map(|chunk| chunk.iter().collect())
+        .collect();
+
+    for (i, line) in lines.iter().enumerate() {
+        let upper = line.to_uppercase();
+        if let Some(pos) = upper.find("LOGON ===>") {
+            return (i as i32, (pos + "LOGON ===>".len()) as i32);
+        }
+        if let Some(pos) = upper.find("OPTION ===>") {
+            return (i as i32, (pos + "OPTION ===>".len()) as i32);
+        }
+        if let Some(pos) = line.find("===>") {
+            return (i as i32, (pos + 3) as i32);
+        }
+    }
+    (22, 38)
+}
+
+fn screen_has_command_field(text: &str) -> bool {
+    text.contains("===>")
+}
+
+fn logon_needs_password(text: &str) -> bool {
+    let upper = text.to_uppercase();
+    upper.contains("PASSWORD")
+        || upper.contains("REENTER")
+        || upper.contains("CURRENT PASSWORD")
+}
+
+fn logon_user_in_use(text: &str) -> bool {
+    let upper = text.to_uppercase();
+    upper.contains("IN USE") || upper.contains("LOGON REJECTED")
+}
+
+fn logon_is_ready(text: &str) -> bool {
+    let upper = text.to_uppercase();
+    (upper.contains("READY") && !upper.contains("NOT READY"))
+        || upper.contains("SESSION ESTABLISHED")
+        || upper.contains("LOGON RECONNECT SUCCESSFUL")
+        || text.contains("***")
+}
+
+fn logon_is_logon_panel(text: &str) -> bool {
+    text.to_uppercase().contains("LOGON") && text.contains("===>")
+}
+
+fn logon_is_boot_or_command(text: &str) -> bool {
+    let upper = text.to_uppercase();
+    upper.contains("ENTER LOGON")
+        || upper.contains("TUR(N)KEY")
+        || logon_is_logon_panel(text)
+}
+
+fn logon_password_rejected(text: &str) -> bool {
+    let upper = text.to_uppercase();
+    upper.contains("PASSWORD NOT AUTHORIZED")
+        || upper.contains("INVALID CURRENT PASSWORD")
+        || upper.contains("IKJ56421I")
 }
 
 /// Map IBM 3279 cell + field attributes to an ANSI SGR prefix.
@@ -581,6 +662,7 @@ pub struct AppSession {
     pub api: Arc<Lib3270Api>,
     pub host: Arc<Mutex<String>>,
     pub user: Arc<Mutex<String>>,
+    pub password: Arc<Mutex<String>>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -662,9 +744,12 @@ pub fn dispatch_terminal(
             let req: ConnectReq = serde_json::from_value(body.ok_or("Invalid connection payload")?)
                 .map_err(|_| "Invalid connection payload".to_string())?;
 
-            // Store host/user for later status queries
+            // Store host/user/password for later status queries and logon
             *app_session.host.lock().unwrap() = req.host.clone();
             *app_session.user.lock().unwrap() = req.user.clone();
+            if let Some(ref pw) = req.password {
+                *app_session.password.lock().unwrap() = pw.clone();
+            }
 
             let url = format!("tn3270://{}:{}", req.host, req.port);
 
@@ -720,7 +805,14 @@ pub fn dispatch_terminal(
                 .unwrap_or(LogonReq { user: None, password: None });
 
             let user = req.user.unwrap_or_else(|| app_session.user.lock().unwrap().clone());
-            let password = req.password.unwrap_or_default();
+            let password = req
+                .password
+                .filter(|p| !p.is_empty())
+                .unwrap_or_else(|| app_session.password.lock().unwrap().clone());
+
+            if password.is_empty() {
+                return Err("TSO logon requires a password".to_string());
+            }
 
             // Verify connected before starting
             {
@@ -730,8 +822,11 @@ pub fn dispatch_terminal(
                 }
             }
 
+            let mut reconnect_attempted = false;
+            let mut password_attempts = 0u8;
+
             // Run automated TSO logon — acquire/release lock on each iteration
-            for _ in 0..25usize {
+            for _ in 0..40usize {
                 std::thread::sleep(std::time::Duration::from_millis(300));
 
                 let lock = app_session.session.lock().unwrap();
@@ -750,35 +845,100 @@ pub fn dispatch_terminal(
                 let screen = session.read_screen_matrix();
                 let upper = screen.to_uppercase();
 
-                if upper.contains("READY") || upper.contains("SESSION ESTABLISHED") || screen.contains("***") {
+                if logon_is_ready(&screen) {
+                    if upper.contains("SESSION ESTABLISHED")
+                        && !screen.contains("***")
+                        && !upper.contains("READY")
+                    {
+                        session.send_enter();
+                        drop(lock);
+                        continue;
+                    }
                     eprintln!("[logon] TSO ready");
                     return Ok(ffi_screen_payload(session));
                 }
 
-                if upper.contains("PASSWORD") {
-                    session.send_string(&password);
+                if upper.contains("IKTXLOG") || upper.contains("IF LOOPING") {
+                    session.send_pf_key(3);
+                    drop(lock);
+                    continue;
+                }
+
+                if upper.contains("INVALID KEYWORD") || upper.contains("IKJ56703A") {
+                    drop(lock);
+                    return Err(format!(
+                        "TSO rejected LOGON command for {user}. Close other sessions and retry.\n{screen}"
+                    ));
+                }
+
+                if logon_password_rejected(&screen) {
+                    password_attempts += 1;
+                    if password_attempts >= 3 {
+                        drop(lock);
+                        return Err(format!(
+                            "TSO rejected password for {user} after {password_attempts} attempts.\n{screen}"
+                        ));
+                    }
+                    if logon_needs_password(&screen) {
+                        if upper.contains("CURRENT PASSWORD")
+                            || upper.contains("REENTER")
+                            || !screen_has_command_field(&screen)
+                        {
+                            session.type_at_cursor(&password);
+                        } else {
+                            session.type_in_command_field(&password);
+                        }
+                        session.send_enter();
+                    }
+                    drop(lock);
+                    continue;
+                }
+
+                if logon_needs_password(&screen) {
+                    password_attempts += 1;
+                    if password_attempts > 3 {
+                        drop(lock);
+                        return Err(format!(
+                            "TSO password prompt did not complete for {user}.\n{screen}"
+                        ));
+                    }
+                    if upper.contains("CURRENT PASSWORD")
+                        || upper.contains("REENTER")
+                        || !screen_has_command_field(&screen)
+                    {
+                        session.type_at_cursor(&password);
+                    } else {
+                        session.type_in_command_field(&password);
+                    }
                     session.send_enter();
                     drop(lock);
                     continue;
                 }
 
-                if upper.contains("LOGON") && screen.contains("===>") {
-                    session.send_string(&user);
+                if logon_user_in_use(&screen) && !reconnect_attempted {
+                    reconnect_attempted = true;
+                    password_attempts = 0;
+                    session.type_in_command_field(&format!("LOGON {user} RECONNECT"));
                     session.send_enter();
                     drop(lock);
                     continue;
                 }
 
-                if upper.contains("ENTER LOGON") || (upper.contains("LOGON") && upper.contains("TUR(N)KEY")) {
-                    session.send_string(&user);
+                if logon_is_logon_panel(&screen) && !logon_user_in_use(&screen) {
+                    session.type_in_command_field(&user);
                     session.send_enter();
                     drop(lock);
                     continue;
                 }
 
-                if upper.contains("IN USE") || upper.contains("LOGON REJECTED") {
-                    let reconnect = format!("LOGON {} RECONNECT", user);
-                    session.send_string(&reconnect);
+                if logon_is_boot_or_command(&screen) && !logon_user_in_use(&screen) {
+                    session.type_in_command_field(&user);
+                    session.send_enter();
+                    drop(lock);
+                    continue;
+                }
+
+                if upper.contains("IKT00405I") {
                     session.send_enter();
                     drop(lock);
                     continue;
@@ -790,7 +950,13 @@ pub fn dispatch_terminal(
             // Return whatever screen we have
             let lock = app_session.session.lock().unwrap();
             let session = lock.as_ref().ok_or("Not connected")?;
-            Ok(ffi_screen_payload(session))
+            let screen = session.read_screen_matrix();
+            if logon_is_ready(&screen) {
+                return Ok(ffi_screen_payload(session));
+            }
+            Err(format!(
+                "TSO logon did not reach READY (user={user}). Screen:\n{screen}"
+            ))
         }
 
         "screen" => {

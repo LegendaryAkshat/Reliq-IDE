@@ -1,4 +1,5 @@
 ﻿import { useCallback, useEffect, useRef, useState } from "react";
+import { Plus, RefreshCw } from "lucide-react";
 
 import { Terminal } from "xterm";
 import "xterm/css/xterm.css";
@@ -10,9 +11,10 @@ import { StatusChip } from "@/design-system/StatusChip";
 import { BottomPanelTabs } from "@/shell/BottomPanel";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { Card } from "@/design-system/Card";
+import { Button } from "@/design-system/Button";
 import { SectionLabel } from "@/design-system/SectionLabel";
 import { showToast } from "@/lib/toast";
-import { TerminalDebugOverlay } from "./TerminalDebugOverlay";
+import { cn } from "@/lib/utils";
 
 const PF_KEYS = ["PF3", "PF15", "PF1", "PF7", "PF8", "PF12"] as const;
 const TN3270_ROWS = 24;
@@ -20,6 +22,10 @@ const TN3270_COLS = 80;
 const HOST_POLL_MS = 100;
 const HOST_WAIT_MS = 120_000;
 const AID_DEBOUNCE_MS = 600;
+const DEFAULT_HOST = "127.0.0.1";
+const DEFAULT_PORT = 3270;
+const DEFAULT_USER = "HERC01";
+const DEFAULT_PASSWORD = "CUL8TR";
 
 function isIspfInputErrorScreen(text: string): boolean {
   const upper = text.toUpperCase();
@@ -146,6 +152,36 @@ function mapKeyToInput(key: string, shiftKey: boolean): { token: string; aid: bo
 
 type FieldEdit = { row: number; col: number; value: string };
 
+function historyTimestamp(): string {
+  return new Date().toLocaleTimeString();
+}
+
+/** Automation-friendly history line for AID / control keys. */
+function formatAidHistory(token: string, source?: string): string {
+  const normalized = token.trim().toUpperCase();
+  const aid = normalized.startsWith("[") ? normalized : `[${normalized}]`;
+  const suffix = source ? ` // ${source}` : "";
+  return `[${historyTimestamp()}] SEND ${aid}${suffix}`;
+}
+
+/** Automation-friendly history line for local character / control input. */
+function formatInputHistory(token: string): string {
+  const controlMap: Record<string, string> = {
+    "\x08": "[BACKSPACE]",
+    "\t": "[TAB]",
+    "[BACKTAB]": "[BACKTAB]",
+    "[LEFT]": "[LEFT]",
+    "[RIGHT]": "[RIGHT]",
+    "[UP]": "[UP]",
+    "[DOWN]": "[DOWN]",
+  };
+  const mapped = controlMap[token] ?? token;
+  if (mapped.startsWith("[")) {
+    return `[${historyTimestamp()}] SEND ${mapped}`;
+  }
+  return `[${historyTimestamp()}] INPUT ${JSON.stringify(mapped)}`;
+}
+
 export function TerminalWorkspace() {
   const containerRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
@@ -154,15 +190,28 @@ export function TerminalWorkspace() {
   const focusedRef = useRef(false);
   const fieldEditRef = useRef<FieldEdit | null>(null);
   const screenCursorRef = useRef({ row: 1, col: 1 });
+  const connectionRef = useRef({
+    host: DEFAULT_HOST,
+    port: DEFAULT_PORT,
+    user: DEFAULT_USER,
+    password: DEFAULT_PASSWORD,
+  });
   const [sessionHistory, setSessionHistory] = useState<string[]>([]);
   const [status, setStatus] = useState<{ connected: boolean; host: string; user: string; port?: number } | null>(null);
   const [screenCapture, setScreenCapture] = useState("");
-  const [screenDebug, setScreenDebug] = useState("");
   const [focused, setFocused] = useState(false);
   const [waitingForHost, setWaitingForHost] = useState(false);
-  const [debugOverlay, setDebugOverlay] = useState(false);
+  const [sessionAction, setSessionAction] = useState<"reconnect" | "new" | null>(null);
   const bottomTab = useWorkspaceStore((s) => s.bottomPanelTab);
   const setBottomTab = useWorkspaceStore((s) => s.setBottomPanelTab);
+
+  const appendHistory = useCallback((line: string) => {
+    setSessionHistory((prev) => [...prev, line]);
+  }, []);
+
+  useEffect(() => {
+    setBottomTab("history");
+  }, [setBottomTab]);
 
   const applyScreen = useCallback((term: Terminal, raw: TerminalScreenResponse) => {
     const screen = normalizeScreen(raw);
@@ -173,17 +222,6 @@ export function TerminalWorkspace() {
       row: screen.cursor_row ?? 1,
       col: screen.cursor_col ?? 1,
     };
-    const debug = (raw as { debug?: { last_aid_hex?: string; last_inbound_hex?: string; modified_fields?: unknown; cursor_addr?: number } }).debug;
-    if (debug?.last_aid_hex) {
-      const summary = [
-        `AID → ${debug.last_aid_hex}`,
-        debug.last_inbound_hex ? `HOST ← ${debug.last_inbound_hex}` : "",
-        debug.cursor_addr != null ? `cursor_addr=${debug.cursor_addr}` : "",
-        debug.modified_fields ? `mdt=${JSON.stringify(debug.modified_fields)}` : "",
-      ].filter(Boolean).join("\n");
-      setScreenDebug(summary);
-      console.info("[TN3270 aid]", summary);
-    }
     if (isIspfOptionMenu(text) && isIspfInputErrorScreen(text)) {
       showToast("ISPF input error — press PF3, then Tab to Option ===> and enter a menu number", "warning");
     }
@@ -195,6 +233,7 @@ export function TerminalWorkspace() {
   const localInput = useCallback(async (text: string) => {
     const term = termRef.current;
     if (!term || aidInFlightRef.current) return;
+    appendHistory(formatInputHistory(text));
     try {
       // For TN3270/lib3270: just send the character or control token directly.
       // lib3270 handles cursor advancement internally.
@@ -207,7 +246,7 @@ export function TerminalWorkspace() {
     } catch (e) {
       showToast(e instanceof Error ? e.message : "Input failed", "error");
     }
-  }, [applyScreen]);
+  }, [applyScreen, appendHistory]);
 
   const sendAid = useCallback(async (text: string, label: string) => {
     const term = termRef.current;
@@ -221,6 +260,7 @@ export function TerminalWorkspace() {
     lastAidAtRef.current = now;
     aidInFlightRef.current = true;
     setWaitingForHost(true);
+    appendHistory(formatAidHistory(text, label));
     try {
       // Send the AID key directly — lib3270 already has the typed chars in its buffer
       let screen = await api.terminalAid(text);
@@ -242,9 +282,6 @@ export function TerminalWorkspace() {
         showToast("Host response timed out", "error");
         const unlocked = await api.terminalScreen();
         applyScreen(term, unlocked);
-      } else {
-        const line = `[${new Date().toLocaleTimeString()}] ${label}`;
-        setSessionHistory((prev) => [...prev, line]);
       }
     } catch (e) {
       showToast(e instanceof Error ? e.message : "AID send failed", "error");
@@ -253,10 +290,93 @@ export function TerminalWorkspace() {
       setWaitingForHost(false);
       term.focus();
     }
-  }, [applyScreen]);
+  }, [applyScreen, appendHistory]);
 
   localInputRef.current = localInput;
   sendAidRef.current = sendAid;
+
+  const runLogon = useCallback(
+    async (user: string, password: string) => {
+      const term = termRef.current;
+      if (!term) return;
+      appendHistory(`[${historyTimestamp()}] LOGON ${user} (automated)`);
+      const screen = await api.terminalLogon(user, password);
+      applyScreen(term, screen);
+      const joined = (screen.text ?? []).join("\n").toUpperCase();
+      if (joined.includes("READY") || joined.includes("SESSION ESTABLISHED") || joined.includes("***")) {
+        appendHistory(`[${historyTimestamp()}] LOGON complete → READY`);
+      }
+    },
+    [appendHistory, applyScreen],
+  );
+
+  const syncSession = useCallback(
+    async (label: string) => {
+      const term = termRef.current;
+      if (!term) return;
+
+      const { host, port, user, password } = connectionRef.current;
+      await api.terminalConnect(host, port, user, password);
+      const st = await api.terminalStatus();
+      connectionRef.current = {
+        host: st.host || host,
+        port: st.port || port,
+        user: st.user || user,
+        password,
+      };
+      setStatus({
+        connected: st.connected,
+        host: st.host || host,
+        port: st.port || port,
+        user: st.user || user,
+      });
+      appendHistory(`[${historyTimestamp()}] ${label}`);
+      try {
+        await runLogon(connectionRef.current.user, password);
+      } catch (e) {
+        const message = e instanceof Error ? e.message : "Logon failed";
+        appendHistory(`[${historyTimestamp()}] LOGON failed: ${message}`);
+        const screen = await api.terminalScreen();
+        applyScreen(term, screen);
+        throw e;
+      }
+      term.focus();
+    },
+    [appendHistory, applyScreen, runLogon],
+  );
+
+  const reconnectSession = useCallback(async () => {
+    if (sessionAction || waitingForHost || aidInFlightRef.current) return;
+    setSessionAction("reconnect");
+    try {
+      await syncSession(`Reconnected to ${connectionRef.current.host}:${connectionRef.current.port}`);
+      showToast("Session reconnected", "success");
+    } catch (e) {
+      const message = e instanceof Error ? e.message : "Reconnect failed";
+      appendHistory(`[${new Date().toLocaleTimeString()}] Reconnect failed: ${message}`);
+      showToast(message, "error");
+      setStatus((prev) => (prev ? { ...prev, connected: false } : prev));
+    } finally {
+      setSessionAction(null);
+    }
+  }, [appendHistory, sessionAction, syncSession, waitingForHost]);
+
+  const newSession = useCallback(async () => {
+    if (sessionAction || waitingForHost || aidInFlightRef.current) return;
+    setSessionAction("new");
+    try {
+      await api.terminalDisconnect();
+      setStatus((prev) => (prev ? { ...prev, connected: false } : prev));
+      await syncSession(`New session on ${connectionRef.current.host}:${connectionRef.current.port}`);
+      showToast("New session started", "success");
+    } catch (e) {
+      const message = e instanceof Error ? e.message : "New session failed";
+      appendHistory(`[${new Date().toLocaleTimeString()}] New session failed: ${message}`);
+      showToast(message, "error");
+    } finally {
+      setSessionAction(null);
+    }
+  }, [appendHistory, sessionAction, syncSession, waitingForHost]);
 
   const refreshScreen = useCallback(async () => {
     const term = termRef.current;
@@ -339,12 +459,6 @@ export function TerminalWorkspace() {
     term.attachCustomKeyEventHandler((event) => {
       if (event.type !== "keydown") return true;
 
-      if (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === "d") {
-        event.preventDefault();
-        setDebugOverlay((v) => !v);
-        return false;
-      }
-
       const pfKey = mapFunctionKeyToPf(event.key, event.shiftKey);
       if (pfKey) {
         event.preventDefault();
@@ -381,11 +495,31 @@ export function TerminalWorkspace() {
       try {
         let st = await api.terminalStatus();
         if (!st.connected) {
-          await api.terminalConnect("127.0.0.1", 3270, "HERC01", "CUL8TR");
+          await api.terminalConnect(DEFAULT_HOST, DEFAULT_PORT, DEFAULT_USER, DEFAULT_PASSWORD);
           st = await api.terminalStatus();
         }
-        setStatus({ connected: st.connected, host: st.host, port: st.port || 3270, user: st.user });
-        setSessionHistory([`TN3270 connected - ${st.host}:${st.port || 3270}. Type your credentials on the mainframe screen.`]);
+        connectionRef.current = {
+          host: st.host || DEFAULT_HOST,
+          port: st.port || DEFAULT_PORT,
+          user: st.user || DEFAULT_USER,
+          password: DEFAULT_PASSWORD,
+        };
+        setStatus({
+          connected: st.connected,
+          host: connectionRef.current.host,
+          port: connectionRef.current.port,
+          user: connectionRef.current.user,
+        });
+        setSessionHistory([
+          `[${historyTimestamp()}] TN3270 connected - ${connectionRef.current.host}:${connectionRef.current.port}`,
+        ]);
+        try {
+          appendHistory(`[${historyTimestamp()}] LOGON ${connectionRef.current.user} (automated)`);
+          await api.terminalLogon(connectionRef.current.user, connectionRef.current.password);
+          appendHistory(`[${historyTimestamp()}] LOGON complete → READY`);
+        } catch {
+          // Manual logon — host may already be at READY or awaiting credentials
+        }
         const screen = await api.terminalScreen();
         if (termRef.current === term) {
           applyScreen(term, screen);
@@ -424,45 +558,67 @@ export function TerminalWorkspace() {
           <p className="mt-2 text-[10px] text-cx-warning">Waiting for host response…</p>
         )}
       </Card>
+      <div className="flex flex-col gap-2">
+        <Button
+          variant="secondary"
+          size="sm"
+          className="w-full justify-center"
+          disabled={Boolean(sessionAction) || waitingForHost}
+          icon={
+            <RefreshCw
+              className={cn("h-3.5 w-3.5", sessionAction === "reconnect" && "animate-spin")}
+            />
+          }
+          onClick={() => void reconnectSession()}
+        >
+          Reconnect
+        </Button>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="w-full justify-center"
+          disabled={Boolean(sessionAction) || waitingForHost}
+          icon={<Plus className="h-3.5 w-3.5" />}
+          onClick={() => void newSession()}
+        >
+          New Session
+        </Button>
+      </div>
     </div>
   );
 
   const center = (
-    <div className="relative h-full p-3">
-      <div className="absolute inset-3 overflow-auto rounded-xl border border-overlay shadow-elevation-3 bg-black">
-        <div
-          ref={containerRef}
-          className="inline-block min-w-max cursor-text outline-none"
-          style={{ minWidth: `${TN3270_COLS}ch`, height: `${TN3270_ROWS}lh` }}
-          tabIndex={0}
-          role="application"
-          aria-label="TN3270 terminal"
-        />
-      </div>
-      <TerminalDebugOverlay
-        active={debugOverlay}
-        onToggle={() => setDebugOverlay((v) => !v)}
-        containerRef={containerRef}
-      />
-      {waitingForHost && (
-        <div className="pointer-events-none absolute inset-3 flex items-end justify-center rounded-xl pb-16">
-          <span className="rounded-lg bg-black/80 px-3 py-1 font-mono text-[10px] text-cx-warning">
-            Waiting for host…
-          </span>
+    <div className="flex h-full min-h-0 items-center justify-center p-4">
+      <div className="flex max-h-full flex-col items-center gap-3">
+        <div className="relative overflow-hidden rounded-xl border border-zinc-700/70 bg-black shadow-[0_12px_40px_rgba(0,0,0,0.45)] ring-1 ring-white/[0.05]">
+          <div
+            ref={containerRef}
+            className="cursor-text p-1 outline-none [&_.xterm-viewport]:!overflow-hidden [&_.xterm-screen]:overflow-hidden"
+            tabIndex={0}
+            role="application"
+            aria-label="TN3270 terminal"
+          />
+          {waitingForHost && (
+            <div className="pointer-events-none absolute inset-0 flex items-end justify-center pb-4">
+              <span className="rounded-lg bg-black/80 px-3 py-1 font-mono text-[10px] text-cx-warning">
+                Waiting for host…
+              </span>
+            </div>
+          )}
         </div>
-      )}
-      <div className="pointer-events-auto absolute bottom-6 left-1/2 z-10 flex -translate-x-1/2 gap-1 rounded-xl border border-overlay-strong bg-surface-card/95 px-2 py-1.5 shadow-elevation-2 backdrop-blur-md">
-        {PF_KEYS.map((k) => (
-          <button
-            key={k}
-            type="button"
-            disabled={waitingForHost}
-            onClick={() => void sendAid(`[${k}]`, k)}
-            className="rounded-lg px-3 py-1.5 font-mono text-[10px] font-medium text-cx-muted transition-all hover:bg-overlay-muted hover:text-cx-text disabled:opacity-40"
-          >
-            {k}
-          </button>
-        ))}
+        <div className="flex flex-wrap items-center justify-center gap-1 rounded-xl border border-overlay-strong bg-surface-card/95 px-2 py-1.5 shadow-elevation-2 backdrop-blur-md">
+          {PF_KEYS.map((k) => (
+            <button
+              key={k}
+              type="button"
+              disabled={waitingForHost}
+              onClick={() => void sendAid(`[${k}]`, `button:${k}`)}
+              className="rounded-lg px-3 py-1.5 font-mono text-[10px] font-medium text-cx-muted transition-all hover:bg-overlay-muted hover:text-cx-text disabled:opacity-40"
+            >
+              {k}
+            </button>
+          ))}
+        </div>
       </div>
     </div>
   );
@@ -477,7 +633,7 @@ export function TerminalWorkspace() {
   );
 
   const bottom = (
-    <BottomPanelTabs tabs={[{ id: "history", label: "History" }, { id: "capture", label: "Screen Capture" }, { id: "debug", label: "TN3270 Debug" }]} active={bottomTab} onChange={setBottomTab}>
+    <BottomPanelTabs tabs={[{ id: "history", label: "History" }, { id: "capture", label: "Screen Capture" }]} active={bottomTab} onChange={setBottomTab}>
       {bottomTab === "history" && (
         <ul className="max-h-32 space-y-1 overflow-auto font-mono text-xs text-cx-muted">
           {sessionHistory.map((line, i) => (
@@ -486,20 +642,9 @@ export function TerminalWorkspace() {
         </ul>
       )}
       {bottomTab === "capture" && (
-        <div className="max-h-32 space-y-2 overflow-auto">
-          {screenDebug && (
-            <pre className="whitespace-pre-wrap font-mono text-[10px] text-cx-warning">{screenDebug}</pre>
-          )}
-          <pre className="whitespace-pre-wrap font-mono text-[10px] text-cx-success/70">{screenCapture || "No screen data."}</pre>
-        </div>
-      )}
-      {bottomTab === "debug" && (
-        <div className="max-h-32 space-y-1 overflow-auto font-mono text-[10px] text-cx-muted">
-          <p>Press <kbd className="rounded border border-overlay px-1">Ctrl+Shift+D</kbd> to toggle the field overlay.</p>
-          <p>Green = writable fields · Red = protected · Yellow border = MDT set</p>
-          <p>Click any cell in overlay mode to inspect buffer address, FA byte, and field boundaries.</p>
-          <p>Use <code className="text-cx-warning">api.terminalDebug(&quot;validate&quot;)</code> before Enter to catch Read Modified issues.</p>
-        </div>
+        <pre className="max-h-32 overflow-auto whitespace-pre-wrap font-mono text-[10px] text-cx-success/70">
+          {screenCapture || "No screen data."}
+        </pre>
       )}
     </BottomPanelTabs>
   );

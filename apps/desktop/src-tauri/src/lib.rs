@@ -69,6 +69,7 @@ pub fn run() {
         api,
         host: Arc::new(Mutex::new("127.0.0.1".to_string())),
         user: Arc::new(Mutex::new(String::new())),
+        password: Arc::new(Mutex::new(String::new())),
     };
 
     tauri::Builder::default()
