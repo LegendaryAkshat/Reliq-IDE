@@ -57,7 +57,8 @@ pub fn dispatch(
 
     // /terminal/*
     if parts_with_root.len() >= 3 && parts_with_root[1] == "terminal" {
-        return handle_terminal_route(parts_with_root[2], body);
+        let action = parts_with_root[2..].join("/");
+        return handle_terminal_route(&action, body);
     }
 
     // /datasets/*

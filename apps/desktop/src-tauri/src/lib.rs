@@ -3,7 +3,10 @@ mod commands;
 use reliq_api::dispatch;
 use reliq_config::{load_config, Environment};
 use reliq_logging::init_logging;
+use reliq_terminal::resolve_s3270_binary;
 use reliq_workspace::resolve_repo_root;
+use std::path::PathBuf;
+use tauri::path::BaseDirectory;
 use tauri::Manager;
 use tracing::info;
 
@@ -65,6 +68,7 @@ pub fn run() {
             call_codebase_api,
         ])
         .setup(|app| {
+            init_bundled_s3270(app);
             info!("RELIQ application setup complete");
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.set_title("Reliq — Engineering the Future of Legacy Systems");
@@ -93,4 +97,39 @@ fn resolve_environment() -> Environment {
         Some(environment) => environment,
         None => Environment::Development,
     }
+}
+
+/// Point the terminal backend at the bundled s3270 sidecar (or workspace copy in dev).
+fn init_bundled_s3270(app: &tauri::App) {
+    if std::env::var("RELIQ_S3270_BIN").is_ok() {
+        info!("RELIQ_S3270_BIN already set — leaving unchanged");
+        return;
+    }
+
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    for rel in [
+        "binaries/s3270-x86_64-pc-windows-msvc.exe",
+        "s3270-x86_64-pc-windows-msvc.exe",
+        "s3270.exe",
+    ] {
+        if let Ok(path) = app.path().resolve(rel, BaseDirectory::Resource) {
+            candidates.push(path);
+        }
+    }
+    if let Ok(path) = resolve_s3270_binary() {
+        candidates.push(path);
+    }
+
+    for path in candidates {
+        if path.is_file() {
+            info!(path = %path.display(), "Using bundled s3270 for TN3270");
+            // SAFETY: called once during app setup before other threads read this env var.
+            unsafe {
+                std::env::set_var("RELIQ_S3270_BIN", path.to_string_lossy().to_string());
+            }
+            return;
+        }
+    }
+
+    tracing::warn!("s3270 binary not found — terminal connect will fail until RELIQ_S3270_BIN is set");
 }

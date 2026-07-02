@@ -600,6 +600,28 @@ export const api = {
       body: JSON.stringify({ text }),
     }),
 
+  /** Transmit field values + AID (Hopper/tnz eraseeof semantics). */
+  terminalSendFields: (
+    fields: Array<{ row: number; col: number; value: string }>,
+    aid: string,
+    cursor?: { row: number; col: number },
+  ) =>
+    request<{
+      text: string[];
+      ansi?: string[];
+      cursor_row: number;
+      cursor_col: number;
+      keyboard_locked?: boolean;
+      can_accept_input?: boolean;
+    }>("/terminal/send-fields", {
+      method: "POST",
+      body: JSON.stringify({
+        fields,
+        aid,
+        ...(cursor ? { cursor_row: cursor.row, cursor_col: cursor.col } : {}),
+      }),
+    }),
+
   /** @deprecated Use terminalInput (local) or terminalAid (transmit). */
   terminalSend: (text: string) =>
     request<{
@@ -612,6 +634,25 @@ export const api = {
     }>("/terminal/send", {
       method: "POST",
       body: JSON.stringify({ text }),
+    }),
+
+  /** Automatic TSO logon (userid + password, uses LOGON user RECONNECT when session in use). */
+  terminalLogon: (user?: string, password?: string) =>
+    request<{
+      text: string[];
+      cursor_row: number;
+      cursor_col: number;
+      keyboard_locked?: boolean;
+    }>("/terminal/logon", {
+      method: "POST",
+      body: JSON.stringify({ user, password }),
+    }),
+
+  /** TN3270 debug commands — enable, screen, cursor, validate, logs, history, replay/* */
+  terminalDebug: (command: string, body?: Record<string, unknown>) =>
+    request<Record<string, unknown>>(`/terminal/debug/${command}`, {
+      method: "POST",
+      body: JSON.stringify(body ?? {}),
     }),
 };
 

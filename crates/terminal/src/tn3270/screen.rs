@@ -70,6 +70,22 @@ impl Color3270 {
     }
 }
 
+/// Extract the 6-bit field attribute from a printable FA byte (post-`bit6`).
+#[inline]
+pub fn fa_six_bit(fa: u8) -> u8 {
+    fa & 0x3F
+}
+
+#[inline]
+pub fn fa_is_protected(fa: u8) -> bool {
+    fa_six_bit(fa) & 0x20 != 0
+}
+
+#[inline]
+pub fn fa_is_numeric(fa: u8) -> bool {
+    fa_six_bit(fa) & 0x10 != 0
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FieldAttr {
     pub protected: bool,
@@ -95,10 +111,11 @@ impl Default for FieldAttr {
 
 impl FieldAttr {
     pub fn from_fa_byte(fa: u8) -> Self {
-        let display = fa & 0x0C;
+        let a = fa_six_bit(fa);
+        let display = a & 0x0C;
         Self {
-            protected: fa & 0x20 != 0,
-            numeric: fa & 0x10 != 0,
+            protected: a & 0x20 != 0,
+            numeric: a & 0x10 != 0,
             hidden: display == 0x0C,
             intensified: display == 0x04,
             modified: fa & 0x01 != 0,
@@ -240,7 +257,7 @@ impl Screen3270 {
             return true;
         }
         self.governing_field(addr)
-            .map(|(_, fa)| fa & 0x20 != 0)
+            .map(|(_, fa)| fa_is_protected(fa))
             .unwrap_or(true)
     }
 
@@ -298,6 +315,61 @@ impl Screen3270 {
             .collect()
     }
 
+    pub fn erase_current_field(&mut self) {
+        let Some((fa_addr, fattr)) = self.governing_field(self.cursor_addr) else {
+            return;
+        };
+        let start = fa_addr + 1;
+        let end = self.field_data_end(fa_addr);
+        for addr in start..end.min(BUFFER_SIZE) {
+            self.chars[addr] = ' ';
+            self.ebcdic[addr] = 0x40;
+        }
+        self.cursor_addr = start;
+        self.set_field_mdt(fa_addr, fattr);
+    }
+
+    /// Erase from cursor to end of field (tnz `[eraseeof]` / Hopper `send_fields`).
+    pub fn erase_to_field_end(&mut self) {
+        let cursor = self.cursor_addr;
+        if cursor >= BUFFER_SIZE {
+            return;
+        }
+        let Some((fa_addr, fattr)) = self.governing_field(cursor) else {
+            return;
+        };
+        if fa_is_protected(fattr) {
+            return;
+        }
+        let end = self.field_data_end(fa_addr);
+        for addr in cursor..end.min(BUFFER_SIZE) {
+            self.chars[addr] = ' ';
+            self.ebcdic[addr] = 0x40;
+        }
+        self.set_field_mdt(fa_addr, fattr);
+    }
+
+    pub fn clear_stale_mdt_before_aid(&mut self) {
+        let active_fa = self.governing_field(self.cursor_addr).map(|(a, _)| a);
+        for fa_addr in 0..BUFFER_SIZE {
+            let fa = self.fa_plane[fa_addr];
+            if fa != 0 && fa & 1 != 0 && Some(fa_addr) != active_fa {
+                self.fa_plane[fa_addr] = bit6(fa & !1);
+                self.attrs[fa_addr].modified = false;
+            }
+        }
+    }
+
+    pub fn field_data_start(&self, fa_addr: usize) -> usize {
+        (fa_addr + 1).min(BUFFER_SIZE - 1)
+    }
+
+    fn set_field_mdt(&mut self, fa_addr: usize, fattr: u8) {
+        let mdt_fa = bit6(fa_six_bit(fattr) | 1);
+        self.fa_plane[fa_addr] = mdt_fa;
+        self.attrs[fa_addr].modified = true;
+    }
+
     pub fn type_char(&mut self, ch: char) {
         if self.keyboard_locked {
             return;
@@ -313,6 +385,9 @@ impl Screen3270 {
         let Some((fa_addr, fattr)) = self.governing_field(addr) else {
             return;
         };
+        if addr == self.field_data_start(fa_addr) {
+            self.erase_to_field_end();
+        }
         let attr = FieldAttr::from_fa_byte(fattr);
         if attr.numeric && !ch.is_ascii_digit() {
             return;
@@ -329,7 +404,7 @@ impl Screen3270 {
         self.attrs[addr] = attr;
         self.styles[addr] = CellStyle::from(attr);
 
-        let mdt_fa = bit6(fattr | 1);
+        let mdt_fa = bit6(fa_six_bit(fattr) | 1);
         self.fa_plane[fa_addr] = mdt_fa;
         self.attrs[fa_addr].modified = true;
 
@@ -349,7 +424,10 @@ impl Screen3270 {
         }
         self.cursor_addr = prev;
         self.chars[prev] = ' ';
-        self.ebcdic[prev] = 0;
+        self.ebcdic[prev] = 0x40;
+        if let Some((fa_addr, fattr)) = self.governing_field(prev) {
+            self.set_field_mdt(fa_addr, fattr);
+        }
     }
 
     pub fn tab_next_field(&mut self) {
@@ -358,7 +436,7 @@ impl Screen3270 {
             let idx = (start + offset) % BUFFER_SIZE;
             if self.fa_plane[idx] != 0 {
                 let fa = self.fa_plane[idx];
-                if fa & 0x20 == 0 {
+                if !fa_is_protected(fa) {
                     self.cursor_addr = idx + 1;
                     return;
                 }
@@ -371,7 +449,7 @@ impl Screen3270 {
         for idx in (0..self.cursor_addr).rev() {
             if self.fa_plane[idx] != 0 {
                 let fa = self.fa_plane[idx];
-                if fa & 0x20 == 0 {
+                if !fa_is_protected(fa) {
                     self.cursor_addr = idx + 1;
                     return;
                 }
@@ -471,7 +549,7 @@ impl Screen3270 {
             }
             for idx in row_start..row_start + COLS {
                 let fa = self.fa_plane[idx];
-                if fa != 0 && fa & 0x20 == 0 {
+                if fa != 0 && !fa_is_protected(fa) {
                     let pos = idx + 1;
                     if pos < BUFFER_SIZE && !self.is_on_field_attr(pos) {
                         self.cursor_addr = pos;
@@ -480,16 +558,72 @@ impl Screen3270 {
                 }
             }
         }
+
+        // TSO READY: command input is the large unprotected field after the READY marker.
+        for row in 0..ROWS {
+            let row_start = row * COLS;
+            let line: String = self.chars[row_start..row_start + COLS].iter().collect();
+            if !line.contains("READY") {
+                continue;
+            }
+            let mut best: Option<(usize, usize)> = None;
+            for idx in row_start..row_start + COLS {
+                let fa = self.fa_plane[idx];
+                if fa == 0 || fa_is_protected(fa) {
+                    continue;
+                }
+                let start = idx + 1;
+                if start >= BUFFER_SIZE || self.is_on_field_attr(start) {
+                    continue;
+                }
+                let end = self.field_data_end(idx);
+                let len = end.saturating_sub(start);
+                if len < 20 || Self::is_system_message_field(&Self::field_text_at(self, idx)) {
+                    continue;
+                }
+                if best.map(|(_, bl)| len > bl).unwrap_or(true) {
+                    best = Some((start, len));
+                }
+            }
+            if let Some((start, _)) = best {
+                self.cursor_addr = start;
+                return;
+            }
+        }
+
         for idx in 0..BUFFER_SIZE {
             let fa = self.fa_plane[idx];
-            if fa != 0 && fa & 0x20 == 0 {
+            if fa != 0 && !fa_is_protected(fa) {
                 let pos = idx + 1;
-                if pos < BUFFER_SIZE && !self.is_on_field_attr(pos) {
+                if pos < BUFFER_SIZE
+                    && !self.is_on_field_attr(pos)
+                    && !Self::is_system_message_field(&Self::field_text_at(self, idx))
+                {
                     self.cursor_addr = pos;
                     return;
                 }
             }
         }
+    }
+
+    fn field_text_at(screen: &Screen3270, fa_addr: usize) -> String {
+        let start = fa_addr + 1;
+        let end = screen.field_data_end(fa_addr);
+        if start >= BUFFER_SIZE {
+            return String::new();
+        }
+        (start..end.min(BUFFER_SIZE))
+            .map(|i| screen.chars[i])
+            .collect()
+    }
+
+    fn is_system_message_field(text: &str) -> bool {
+        let t = text.trim();
+        t.starts_with("IKT")
+            || t.starts_with("ISP")
+            || t.contains("SESSION ESTABLISHED")
+            || t.eq_ignore_ascii_case("READY")
+            || t.starts_with("INVALID COMMAND")
     }
 
     pub fn snap_cursor_to_input_if_needed(&mut self) {
@@ -557,6 +691,14 @@ mod tests {
     use super::*;
 
     #[test]
+    fn bit6_unprotected_attr_decodes_as_editable() {
+        let fa = bit6(0x08);
+        assert_eq!(fa, 0xC8);
+        let attr = FieldAttr::from_fa_byte(fa);
+        assert!(!attr.protected, "SF 0x08 must be unprotected after bit6");
+    }
+
+    #[test]
     fn bit6_roundtrip_common() {
         assert_eq!(bit6(0x20), 0x60);
         assert_eq!(bit6(0x21), 0x61);
@@ -572,6 +714,34 @@ mod tests {
         let (row, col) = s.addr_to_row_col(s.cursor_addr);
         assert_eq!(row, 23);
         assert_eq!(col, 12);
+    }
+
+    #[test]
+    fn snap_cursor_prefers_tso_command_line_over_message() {
+        let mut s = Screen3270::new();
+        let msg_fa = s.row_col_to_addr(1, 1);
+        s.set_field_attr(msg_fa, 0x08, Color3270::Default);
+        let msg = "IKT00300I LOGON RECONNECT SUCCESSFUL, SESSION ESTABLISHED";
+        for (i, ch) in msg.chars().enumerate() {
+            let a = msg_fa + 1 + i;
+            if a < BUFFER_SIZE {
+                s.chars[a] = ch;
+            }
+        }
+        let ready_fa = s.row_col_to_addr(3, 1);
+        s.set_field_attr(ready_fa, 0x08, Color3270::Default);
+        s.chars[ready_fa + 1] = 'R';
+        s.chars[ready_fa + 2] = 'E';
+        s.chars[ready_fa + 3] = 'A';
+        s.chars[ready_fa + 4] = 'D';
+        s.chars[ready_fa + 5] = 'Y';
+        let cmd_fa = s.row_col_to_addr(3, 8);
+        s.set_field_attr(cmd_fa, 0x00, Color3270::Default);
+        s.set_cursor(0);
+        s.snap_cursor_to_input();
+        let (row, col) = s.addr_to_row_col(s.cursor_addr);
+        assert_eq!(row, 3);
+        assert!(col >= 9, "cursor should be in TSO command field, got {row}:{col}");
     }
 
     #[test]

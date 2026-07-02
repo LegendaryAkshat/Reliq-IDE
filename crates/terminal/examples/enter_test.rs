@@ -25,9 +25,13 @@ fn main() {
     let n = client.raw_records.len();
     client.send_aid("[ENTER]").unwrap();
     wait(&mut client, 5000);
+    let _ = client.drain_inbound(15000);
     for (i, rec) in client.raw_records.iter().enumerate().skip(n) {
-        println!("inbound {i}: {:02X?}", rec);
+        println!("inbound {i}: len={} first={:02X?}", rec.len(), rec.first());
     }
+    let joined = client.screen.text_lines().join("\n");
+    println!("has PASSWORD: {}", joined.to_uppercase().contains("PASSWORD"));
+    println!("has IKT: {}", joined.contains("IKT00405I"));
     for (i, line) in client.screen.text_lines().iter().enumerate() {
         if line.trim().is_empty() && i > 3 && i < 20 {
             continue;

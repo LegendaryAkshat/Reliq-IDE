@@ -1857,15 +1857,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "libtelnet-rs"
-version = "2.0.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8b91f14f906b14bbd9c2a4c6a81d6f01b825438de64adb3b15c8fcc223de25a1"
-dependencies = [
- "bytes",
-]
-
-[[package]]
 name = "linux-raw-sys"
 version = "0.12.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2925,7 +2916,7 @@ dependencies = [
 name = "reliq-terminal"
 version = "0.1.0"
 dependencies = [
- "libtelnet-rs",
+ "chrono",
  "reliq-config",
  "reliq-core",
  "serde",

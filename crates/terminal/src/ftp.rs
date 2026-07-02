@@ -238,14 +238,14 @@ fn decode_mainframe_bytes(bytes: &[u8]) -> String {
             .map(|b| if *b == 0x40 { ' ' } else { *b as char })
             .collect();
     }
-    crate::tn3270::ebcdic::cp037_to_utf8(bytes)
+    crate::ebcdic::cp037_to_utf8(bytes)
 }
 
 fn encode_mainframe_bytes(text: &str) -> Vec<u8> {
     if text.is_ascii() {
         text.bytes().collect()
     } else {
-        crate::tn3270::ebcdic::utf8_to_cp037(text)
+        crate::ebcdic::utf8_to_cp037(text)
     }
 }
 

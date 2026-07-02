@@ -89,12 +89,12 @@ pub fn apply_write(screen: &mut Screen3270, data: &[u8]) {
     match cmd {
         CMD_ERASE_WRITE | CMD_ERASE_WRITE_ALT => {
             let after_wcc = skip_wcc(payload);
-            // Hercules error-recovery stub (11 bytes): SBA@1919, SF, SBA@0, IC — not a real screen.
-            if after_wcc.len() == 8
+            // Hercules error-recovery stub: SBA@1919 (5D 7F), SF, SBA@0, IC — not a real screen.
+            if (after_wcc.len() == 8 || after_wcc.len() == 9)
                 && after_wcc[0] == ORDER_SBA
                 && after_wcc[1] == 0x5D
                 && after_wcc[2] == 0x7F
-                && after_wcc[7] == ORDER_IC
+                && after_wcc.iter().any(|&b| b == ORDER_IC)
             {
                 return;
             }
@@ -257,34 +257,18 @@ fn write_display(screen: &mut Screen3270, addr: usize, ch: char, ebcdic_byte: u8
     }
 }
 
-/// Cursor address for Read Modified — MVS/Hercules expect the modified field start,
-/// not the post-typing cursor position (verified against live Hercules).
+fn is_system_message_field(text: &str) -> bool {
+    let t = text.trim();
+    t.starts_with("IKT")
+        || t.starts_with("ISP")
+        || t.contains("SESSION ESTABLISHED")
+        || t.eq_ignore_ascii_case("READY")
+        || t.starts_with("INVALID COMMAND")
+}
+
+/// Cursor address for Read Modified — tnz uses `curadd` as-is (no heuristics).
 pub fn read_modified_cursor(screen: &Screen3270) -> usize {
-    let cursor = screen.cursor_addr;
-    for fa_addr in 0..BUFFER_SIZE {
-        let fa = screen.fa_plane[fa_addr];
-        if fa == 0 || fa & 1 == 0 {
-            continue;
-        }
-        let start = fa_addr + 1;
-        if start >= BUFFER_SIZE {
-            continue;
-        }
-        let end = screen.field_data_end(fa_addr).min(BUFFER_SIZE);
-        if cursor >= start && cursor <= end {
-            return start;
-        }
-    }
-    for fa_addr in 0..BUFFER_SIZE {
-        let fa = screen.fa_plane[fa_addr];
-        if fa != 0 && fa & 1 != 0 {
-            let start = fa_addr + 1;
-            if start < BUFFER_SIZE {
-                return start;
-            }
-        }
-    }
-    cursor.min(BUFFER_SIZE - 1)
+    screen.cursor_addr.min(BUFFER_SIZE - 1)
 }
 
 /// Build inbound Read Modified reply (reference: tnz `send_aid`).
@@ -307,9 +291,15 @@ pub fn build_read_modified(screen: &Screen3270, aid: u8) -> Vec<u8> {
         while matches!(field_bytes.last(), Some(0x40) | Some(0x00)) {
             field_bytes.pop();
         }
+        if field_bytes.is_empty() {
+            continue;
+        }
         let cursor = screen.cursor_addr;
         let cursor_in_field = cursor >= start && cursor < end;
-        if field_bytes.is_empty() && !cursor_in_field {
+        let field_text: String = (start..end.min(BUFFER_SIZE))
+            .map(|addr| screen.chars[addr])
+            .collect();
+        if is_system_message_field(&field_text) && !cursor_in_field {
             continue;
         }
         out.push(ORDER_SBA);
@@ -459,6 +449,35 @@ mod tests {
     }
 
     #[test]
+    fn read_modified_cursor_uses_last_typed_char_on_logon_field() {
+        let mut screen = Screen3270::new();
+        screen.set_field_attr(1770, 0x40, Color3270::Default);
+        screen.set_field_attr(1899, 0xE8, Color3270::Default);
+        screen.set_cursor(1771);
+        for ch in "HERC01".chars() {
+            screen.type_char(ch);
+        }
+        assert_eq!(screen.cursor_addr, 1777);
+        let pkt = build_read_modified(&screen, 0x7D);
+        let cursor = super::decode_address(pkt[1], pkt[2]);
+        assert_eq!(cursor, 1777, "tnz uses curadd as-is for Read Modified");
+    }
+
+    #[test]
+    fn read_modified_cursor_uses_position_after_char_in_two_char_field() {
+        let mut screen = Screen3270::new();
+        screen.set_field_attr(200, 0x40, Color3270::Default);
+        screen.set_field_attr(203, 0xE8, Color3270::Default);
+        screen.set_cursor(201);
+        screen.type_char('3');
+        assert_eq!(screen.cursor_addr, 202);
+        let pkt = build_read_modified(&screen, 0x7D);
+        let cursor = super::decode_address(pkt[1], pkt[2]);
+        assert_eq!(cursor, 202, "ISPF-style short fields need post-type cursor");
+        assert!(pkt.contains(&0xF3), "3 in EBCDIC");
+    }
+
+    #[test]
     fn read_modified_cursor_stays_inside_single_char_field() {
         let mut screen = Screen3270::new();
         screen.set_field_attr(100, 0x40, Color3270::Default);
@@ -468,7 +487,7 @@ mod tests {
         assert_eq!(screen.cursor_addr, 101);
         let pkt = build_read_modified(&screen, 0x7D);
         let cursor = super::decode_address(pkt[1], pkt[2]);
-        assert_eq!(cursor, 101, "cursor should be field start for Hercules");
+        assert_eq!(cursor, 101);
         assert!(pkt.contains(&0xE7), "X in EBCDIC");
     }
 

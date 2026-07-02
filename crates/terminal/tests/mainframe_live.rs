@@ -1,5 +1,5 @@
 //! Live integration tests against a running Hercules/mainframe emulator.
-//! Run with: cargo test -p reliq-terminal --test mainframe_live -- --ignored --nocapture
+//! Run with: RELIQ_LIVE_3270=1 cargo test -p reliq-terminal --test mainframe_live -- --ignored --nocapture
 
 use reliq_terminal::{get_config, set_mainframe_config, MainframeConfig, MainframeFtp};
 use reliq_terminal::handle_terminal_route;
@@ -15,9 +15,16 @@ fn hercules_config() -> MainframeConfig {
     }
 }
 
+fn require_live() {
+    if std::env::var("RELIQ_LIVE_3270").ok().as_deref() != Some("1") {
+        panic!("Set RELIQ_LIVE_3270=1 to run live mainframe tests");
+    }
+}
+
 #[test]
 #[ignore]
 fn live_tn3270_connect_and_screen() {
+    require_live();
     set_mainframe_config(hercules_config());
 
     let connect = handle_terminal_route(
@@ -50,6 +57,7 @@ fn live_tn3270_connect_and_screen() {
 #[test]
 #[ignore]
 fn live_tn3270_aid_and_input() {
+    require_live();
     set_mainframe_config(hercules_config());
     let _ = handle_terminal_route("disconnect", None);
     handle_terminal_route(
@@ -116,6 +124,7 @@ fn live_tn3270_aid_and_input() {
 #[test]
 #[ignore]
 fn live_tn3270_logon_input() {
+    require_live();
     set_mainframe_config(hercules_config());
     let _ = handle_terminal_route("disconnect", None);
     handle_terminal_route(
@@ -186,6 +195,7 @@ fn live_tn3270_logon_input() {
 #[test]
 #[ignore]
 fn live_logon_screen_content() {
+    require_live();
     set_mainframe_config(hercules_config());
     let _ = handle_terminal_route("disconnect", None);
     handle_terminal_route(
@@ -229,6 +239,7 @@ fn live_logon_screen_content() {
 #[test]
 #[ignore]
 fn live_ftp_list_datasets() {
+    require_live();
     let cfg = hercules_config();
     set_mainframe_config(cfg.clone());
     let mut ftp = MainframeFtp::connect(&cfg).expect("ftp connect");

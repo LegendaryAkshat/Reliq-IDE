@@ -12,6 +12,7 @@ import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { Card } from "@/design-system/Card";
 import { SectionLabel } from "@/design-system/SectionLabel";
 import { showToast } from "@/lib/toast";
+import { TerminalDebugOverlay } from "./TerminalDebugOverlay";
 
 const PF_KEYS = ["PF3", "PF15", "PF1", "PF7", "PF8", "PF12"] as const;
 const TN3270_ROWS = 24;
@@ -143,18 +144,23 @@ function mapKeyToInput(key: string, shiftKey: boolean): { token: string; aid: bo
   }
 }
 
+type FieldEdit = { row: number; col: number; value: string };
+
 export function TerminalWorkspace() {
   const containerRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
   const aidInFlightRef = useRef(false);
   const lastAidAtRef = useRef(0);
   const focusedRef = useRef(false);
+  const fieldEditRef = useRef<FieldEdit | null>(null);
+  const screenCursorRef = useRef({ row: 1, col: 1 });
   const [sessionHistory, setSessionHistory] = useState<string[]>([]);
   const [status, setStatus] = useState<{ connected: boolean; host: string; user: string; port?: number } | null>(null);
   const [screenCapture, setScreenCapture] = useState("");
   const [screenDebug, setScreenDebug] = useState("");
   const [focused, setFocused] = useState(false);
   const [waitingForHost, setWaitingForHost] = useState(false);
+  const [debugOverlay, setDebugOverlay] = useState(false);
   const bottomTab = useWorkspaceStore((s) => s.bottomPanelTab);
   const setBottomTab = useWorkspaceStore((s) => s.setBottomPanelTab);
 
@@ -163,6 +169,10 @@ export function TerminalWorkspace() {
     renderScreen(term, screen);
     const text = (screen.text ?? []).join("\n");
     setScreenCapture(text);
+    screenCursorRef.current = {
+      row: screen.cursor_row ?? 1,
+      col: screen.cursor_col ?? 1,
+    };
     const debug = (raw as { debug?: { last_aid_hex?: string; last_inbound_hex?: string; modified_fields?: unknown; cursor_addr?: number } }).debug;
     if (debug?.last_aid_hex) {
       const summary = [
@@ -186,7 +196,27 @@ export function TerminalWorkspace() {
     const term = termRef.current;
     if (!term || aidInFlightRef.current) return;
     try {
-      const screen = await api.terminalInput(text);
+      let payload = text;
+      if (text.length === 1 && text >= " ") {
+        const { row, col } = screenCursorRef.current;
+        const edit = fieldEditRef.current;
+        if (!edit || edit.row !== row || col < edit.col) {
+          fieldEditRef.current = { row, col, value: text };
+        } else {
+          fieldEditRef.current = { ...edit, value: edit.value + text };
+        }
+        payload = `[eraseeof]${fieldEditRef.current.value}`;
+      } else if (text === "\x08") {
+        const edit = fieldEditRef.current;
+        if (edit && edit.value.length > 0) {
+          const next = edit.value.slice(0, -1);
+          fieldEditRef.current = next.length > 0 ? { ...edit, value: next } : null;
+          payload = next.length > 0 ? `[eraseeof]${next}` : "[eraseeof]";
+        }
+      } else if (text === "\t" || text === "[BACKTAB]") {
+        fieldEditRef.current = null;
+      }
+      const screen = await api.terminalInput(payload);
       applyScreen(term, screen);
       if (screen.keyboard_locked) {
         showToast("Host is processing — wait before typing", "warning");
@@ -216,7 +246,17 @@ export function TerminalWorkspace() {
     aidInFlightRef.current = true;
     setWaitingForHost(true);
     try {
-      let screen = await api.terminalAid(text);
+      const edit = fieldEditRef.current;
+      const cursor = screenCursorRef.current;
+      let screen =
+        edit && edit.value.length > 0
+          ? await api.terminalSendFields(
+              [{ row: edit.row, col: edit.col, value: edit.value }],
+              text,
+              cursor,
+            )
+          : await api.terminalAid(text);
+      fieldEditRef.current = null;
       applyScreen(term, screen);
 
       const deadline = Date.now() + HOST_WAIT_MS;
@@ -313,6 +353,7 @@ export function TerminalWorkspace() {
       const col = Math.min(TN3270_COLS, Math.max(1, Math.floor((e.clientX - rect.left) / cellW) + 1));
       const row = Math.min(TN3270_ROWS, Math.max(1, Math.floor((e.clientY - rect.top) / cellH) + 1));
       void api.terminalCursor(row, col).then((screen) => {
+        fieldEditRef.current = null;
         if (termRef.current) applyScreen(termRef.current, screen);
       }).catch(() => {});
     };
@@ -325,6 +366,12 @@ export function TerminalWorkspace() {
 
     term.attachCustomKeyEventHandler((event) => {
       if (event.type !== "keydown") return true;
+
+      if (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === "d") {
+        event.preventDefault();
+        setDebugOverlay((v) => !v);
+        return false;
+      }
 
       const pfKey = mapFunctionKeyToPf(event.key, event.shiftKey);
       if (pfKey) {
@@ -367,6 +414,13 @@ export function TerminalWorkspace() {
         }
         setStatus({ connected: st.connected, host: st.host, port: st.port, user: st.user });
         setSessionHistory([`Session connected — ${st.host}:${st.port} as ${st.user}`]);
+        try {
+          await api.terminalLogon("HERC01", "CUL8TR");
+          setSessionHistory((prev) => [...prev, "TSO logon complete (RECONNECT used if session was in use)"]);
+        } catch (logonErr) {
+          const msg = logonErr instanceof Error ? logonErr.message : "logon failed";
+          setSessionHistory((prev) => [...prev, `Logon: ${msg}`]);
+        }
         const screen = await api.terminalScreen();
         if (termRef.current === term) {
           applyScreen(term, screen);
@@ -420,6 +474,11 @@ export function TerminalWorkspace() {
           aria-label="TN3270 terminal"
         />
       </div>
+      <TerminalDebugOverlay
+        active={debugOverlay}
+        onToggle={() => setDebugOverlay((v) => !v)}
+        containerRef={containerRef}
+      />
       {waitingForHost && (
         <div className="pointer-events-none absolute inset-3 flex items-end justify-center rounded-xl pb-16">
           <span className="rounded-lg bg-black/80 px-3 py-1 font-mono text-[10px] text-cx-warning">
@@ -453,7 +512,7 @@ export function TerminalWorkspace() {
   );
 
   const bottom = (
-    <BottomPanelTabs tabs={[{ id: "history", label: "History" }, { id: "capture", label: "Screen Capture" }]} active={bottomTab} onChange={setBottomTab}>
+    <BottomPanelTabs tabs={[{ id: "history", label: "History" }, { id: "capture", label: "Screen Capture" }, { id: "debug", label: "TN3270 Debug" }]} active={bottomTab} onChange={setBottomTab}>
       {bottomTab === "history" && (
         <ul className="max-h-32 space-y-1 overflow-auto font-mono text-xs text-cx-muted">
           {sessionHistory.map((line, i) => (
@@ -467,6 +526,14 @@ export function TerminalWorkspace() {
             <pre className="whitespace-pre-wrap font-mono text-[10px] text-cx-warning">{screenDebug}</pre>
           )}
           <pre className="whitespace-pre-wrap font-mono text-[10px] text-cx-success/70">{screenCapture || "No screen data."}</pre>
+        </div>
+      )}
+      {bottomTab === "debug" && (
+        <div className="max-h-32 space-y-1 overflow-auto font-mono text-[10px] text-cx-muted">
+          <p>Press <kbd className="rounded border border-overlay px-1">Ctrl+Shift+D</kbd> to toggle the field overlay.</p>
+          <p>Green = writable fields · Red = protected · Yellow border = MDT set</p>
+          <p>Click any cell in overlay mode to inspect buffer address, FA byte, and field boundaries.</p>
+          <p>Use <code className="text-cx-warning">api.terminalDebug(&quot;validate&quot;)</code> before Enter to catch Read Modified issues.</p>
         </div>
       )}
     </BottomPanelTabs>
