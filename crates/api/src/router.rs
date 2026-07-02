@@ -262,6 +262,9 @@ pub fn dispatch(
         }
         ["jobs", job_id, "rerun"] => Ok(create_runtime().rerun_job(job_id)),
         ["datasets", "explorer"] => handle_datasets_explorer(project_id, &service),
+        ["datasets", dataset_name, "detail"] => {
+            handle_dataset_detail(project_id, &service, dataset_name)
+        }
         ["datasets", dataset_name, "permissions"] => {
             Ok(create_runtime().dataset_permissions(dataset_name))
         }
@@ -888,49 +891,138 @@ fn handle_jobs_explorer(project_id: &str, service: &reliq_workspace::WorkspaceSe
     }))
 }
 
+fn is_dataset_entity(ent: &reliq_workspace::EstateEntity) -> bool {
+    ent.kind == "dataset"
+}
+
+fn dataset_library_name(ent: &reliq_workspace::EstateEntity) -> String {
+    ent.properties
+        .get("library")
+        .or(ent.properties.get("ddname"))
+        .and_then(|v| v.as_str())
+        .map(String::from)
+        .unwrap_or_else(|| {
+            ent.name
+                .split('.')
+                .next()
+                .filter(|s| !s.is_empty())
+                .unwrap_or("Datasets")
+                .to_string()
+        })
+}
+
+fn dataset_edge_json(
+    snap: &reliq_workspace::EstateSnapshot,
+    edge: &reliq_workspace::DependencyEdge,
+    other_id: &str,
+) -> Value {
+    let ent = snap.entities.get(other_id);
+    json!({
+        "id": other_id,
+        "name": ent.map(|e| e.name.as_str()).unwrap_or(other_id),
+        "kind": ent.map(|e| e.kind.as_str()).unwrap_or("unknown"),
+        "rel_type": edge.rel_type,
+        "source_file": edge.source_file,
+        "line": edge.line,
+    })
+}
+
+fn handle_dataset_detail(
+    project_id: &str,
+    service: &reliq_workspace::WorkspaceService,
+    dataset_name: &str,
+) -> Result<Value, String> {
+    let snap = service.get_estate(project_id).map_err(|e| e.to_string())?;
+    let Some((ent, eid)) = reliq_workspace::resolve_entity(&snap, "dataset", dataset_name) else {
+        return Err(format!("Dataset not found: {dataset_name}"));
+    };
+
+    let dependents: Vec<Value> = reliq_workspace::dependents_of(&snap, &eid)
+        .iter()
+        .map(|edge| dataset_edge_json(&snap, edge, &edge.from_id))
+        .collect();
+    let dependencies: Vec<Value> = reliq_workspace::dependencies_of(&snap, &eid)
+        .iter()
+        .map(|edge| dataset_edge_json(&snap, edge, &edge.to_id))
+        .collect();
+
+    let mut jcl_files: std::collections::HashSet<String> = ent.source_files.iter().cloned().collect();
+    for edge in reliq_workspace::dependents_of(&snap, &eid) {
+        if !edge.source_file.is_empty() {
+            jcl_files.insert(edge.source_file.clone());
+        }
+    }
+    for edge in reliq_workspace::dependencies_of(&snap, &eid) {
+        if !edge.source_file.is_empty() {
+            jcl_files.insert(edge.source_file.clone());
+        }
+    }
+    let mut jcl_files: Vec<String> = jcl_files.into_iter().collect();
+    jcl_files.sort();
+
+    let properties: serde_json::Map<String, Value> = ent
+        .properties
+        .iter()
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect();
+    let mut props = properties;
+    props.insert("dsn".to_string(), json!(ent.name));
+    props.insert("library".to_string(), json!(dataset_library_name(ent)));
+
+    Ok(json!({
+        "entity": EstateQueryEngine::entity_to_json(ent),
+        "properties": Value::Object(props),
+        "dependents": dependents,
+        "dependencies": dependencies,
+        "jcl_files": jcl_files,
+        "usage_count": dependents.len(),
+        "local_file": ent.source_files.first(),
+    }))
+}
+
 fn handle_datasets_explorer(project_id: &str, service: &reliq_workspace::WorkspaceService) -> Result<Value, String> {
-    ensure_index_cached(service, project_id).map_err(|e| e.to_string())?;
-    let ws = service.get_workspace(project_id).map_err(|e| e.to_string())?;
+    let _ = ensure_index_cached(service, project_id).map_err(|e| e.to_string())?;
     let snap = service.get_estate(project_id).ok();
     let mut tree: HashMap<String, Vec<Value>> = HashMap::new();
 
     if let Some(ref s) = snap {
         for ent in s.entities.values() {
-            if matches!(ent.kind.as_str(), "dataset" | "file" | "data_file") {
-                let lib = ent.properties.get("library").or(ent.properties.get("ddname"))
-                    .and_then(|v| v.as_str()).unwrap_or("DATASETS").to_string();
-                tree.entry(lib).or_default().push(json!({
-                    "id": ent.id, "name": ent.name, "kind": ent.kind, "source_files": ent.source_files
-                }));
+            if !is_dataset_entity(ent) {
+                continue;
             }
+            let lib = dataset_library_name(ent);
+            tree.entry(lib).or_default().push(json!({
+                "id": ent.id,
+                "name": ent.name,
+                "kind": ent.kind,
+                "path": ent.source_files.first(),
+                "source_files": ent.source_files,
+            }));
         }
     }
 
-    if let Ok(index) = service.get_tree(project_id, None) {
-        for group in index.groups {
-            for file in group.files {
-                let parts: Vec<&str> = file.path.split('/').collect();
-                let lib = parts.first().unwrap_or(&"ROOT").to_string();
-                tree.entry(lib).or_default().push(json!({
-                    "id": file.path, "name": file.name, "kind": "file", "path": file.path
-                }));
-            }
-        }
-    }
-    let _ = ws;
-
-    let groups: Vec<Value> = tree
+    let mut groups: Vec<Value> = tree
         .into_iter()
         .map(|(lib, mut items)| {
             items.sort_by(|a, b| {
-                a.get("name").and_then(|v| v.as_str()).unwrap_or("")
+                a.get("name")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
                     .cmp(b.get("name").and_then(|v| v.as_str()).unwrap_or(""))
             });
-            items.truncate(200);
             json!({ "library": lib, "items": items })
         })
         .collect();
-    let total: usize = groups.iter().filter_map(|g| g.get("items").and_then(|v| v.as_array()).map(|a| a.len())).sum();
+    groups.sort_by(|a, b| {
+        a.get("library")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .cmp(b.get("library").and_then(|v| v.as_str()).unwrap_or(""))
+    });
+    let total: usize = groups
+        .iter()
+        .filter_map(|g| g.get("items").and_then(|v| v.as_array()).map(|a| a.len()))
+        .sum();
     Ok(json!({ "groups": groups, "total": total }))
 }
 

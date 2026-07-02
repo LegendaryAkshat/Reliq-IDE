@@ -470,9 +470,20 @@ export const api = {
     ),
 
   datasetsExplorer: (projectId: string) =>
-    request<{ groups: { library: string; items: { id: string; name: string; kind: string; path?: string }[] }[]; total: number }>(
+    request<{ groups: { library: string; items: { id: string; name: string; kind: string; path?: string; source_files?: string[] }[] }[]; total: number }>(
       `/v1/projects/${projectId}/datasets/explorer`,
     ),
+
+  datasetDetail: (projectId: string, datasetName: string) =>
+    request<{
+      entity: Record<string, unknown>;
+      properties: Record<string, unknown>;
+      dependents: { id: string; name: string; kind: string; rel_type: string; source_file?: string; line?: number }[];
+      dependencies: { id: string; name: string; kind: string; rel_type: string; source_file?: string; line?: number }[];
+      jcl_files: string[];
+      usage_count: number;
+      local_file?: string | null;
+    }>(`/v1/projects/${projectId}/datasets/${encodeURIComponent(datasetName)}/detail`),
 
   connections: () =>
     request<{ connections: Record<string, unknown>[] }>("/v1/projects/connections"),
