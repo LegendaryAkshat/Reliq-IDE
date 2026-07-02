@@ -71,9 +71,11 @@ reliq-lib3270-ffi = { path = "crates/lib3270-ffi" }
 dotenvy = "0.15"
 
 [profile.release]
-lto = true
-codegen-units = 1
+lto = "thin"
+codegen-units = 16
 strip = true
 
 [profile.dev]
 incremental = true
+split-debuginfo = "unpacked"
+debug = 1

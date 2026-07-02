@@ -1,0 +1,7 @@
+# Optional: install `rustup component add llvm-tools` then uncomment for faster links:
+# [target.x86_64-pc-windows-msvc]
+# linker = "rust-lld"
+
+# Optional: install sccache (`cargo install sccache`) for cross-build object caching.
+# [env]
+# RUSTC_WRAPPER = "sccache"

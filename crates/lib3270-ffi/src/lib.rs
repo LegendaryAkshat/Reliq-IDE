@@ -1,5 +1,5 @@
 use std::env;
-use std::ffi::{CStr, CString};
+use std::ffi::CString;
 use std::fs::File;
 use std::io::Write;
 use std::os::raw::{c_char, c_int, c_void};
@@ -9,12 +9,6 @@ use libloading::Library;
 use serde::{Deserialize, Serialize};
 use tauri::{Emitter, Manager, State};
 use thiserror::Error;
-
-
-#[allow(dead_code, non_camel_case_types, non_snake_case, non_upper_case_globals)]
-pub mod bindings {
-    include!(concat!(env!("OUT_DIR"), "/bindings.rs"));
-}
 
 
 // Include the compiled lib3270.dll bytes directly into our binary at compile-time.
