@@ -4,8 +4,9 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/api/client";
 import { EditorAnalysisPanel } from "@/components/EditorAnalysisPanel";
+import { MarkdownPreviewPanel } from "@/components/MarkdownPreviewPanel";
 import { cn } from "@/lib/utils";
-import { editorAnalysisKind, supportsEditorAnalysis } from "@/lib/editorAnalysis";
+import { editorAnalysisKind, editorSecondaryTabLabel, isValidEditorModeForExt } from "@/lib/editorAnalysis";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { useSettingsStore } from "@/stores/settingsStore";
 import { MonacoPane } from "./MonacoPane";
@@ -19,15 +20,16 @@ export function EditorArea() {
   const mode = useWorkspaceStore((s) => s.editorMode);
   const theme = useSettingsStore((s) => s.theme);
   const setEditorMode = useWorkspaceStore((s) => s.setEditorMode);
+  const tabContents = useWorkspaceStore((s) => s.tabContents);
   const [revealLine, setRevealLine] = useState<number | undefined>();
 
   const active = tabs.find((t) => t.path === activePath);
   const analysisKind = editorAnalysisKind(active?.ext ?? "");
+  const secondaryTabLabel = editorSecondaryTabLabel(active?.ext ?? "");
 
   useEffect(() => {
-    if (mode === "analysis" && !supportsEditorAnalysis(active?.ext ?? "")) {
-      setEditorMode("code");
-    }
+    if (!active?.ext || isValidEditorModeForExt(mode, active.ext)) return;
+    setEditorMode("code");
   }, [activePath, active?.ext, mode, setEditorMode]);
 
   const { data: fileData, isLoading: fileLoading } = useQuery({
@@ -35,6 +37,10 @@ export function EditorArea() {
     queryFn: () => api.file(projectId, activePath!),
     enabled: !!projectId && !!activePath,
   });
+
+  const editorContent = activePath
+    ? (tabContents[activePath] ?? fileData?.content ?? "")
+    : "";
 
   if (!tabs.length) {
     return (
@@ -80,13 +86,16 @@ export function EditorArea() {
             >
               Code
             </button>
-            {analysisKind !== null && (
+            {secondaryTabLabel && (
               <button
                 type="button"
-                className={cn("px-4 py-2 text-xs font-semibold", mode === "analysis" ? "text-cx-accent" : "text-cx-muted")}
-                onClick={() => setEditorMode("analysis")}
+                className={cn(
+                  "px-4 py-2 text-xs font-semibold",
+                  mode === "analysis" || mode === "preview" ? "text-cx-accent" : "text-cx-muted",
+                )}
+                onClick={() => setEditorMode(secondaryTabLabel === "Preview" ? "preview" : "analysis")}
               >
-                Analysis
+                {secondaryTabLabel}
               </button>
             )}
           </div>
@@ -101,6 +110,8 @@ export function EditorArea() {
           ) : fileData ? (
             <MonacoPane content={fileData.content} ext={active.ext} path={active.path} revealLine={revealLine} />
           ) : null
+        ) : mode === "preview" && activePath && fileData ? (
+          <MarkdownPreviewPanel content={editorContent} fileName={active.name} />
         ) : analysisKind !== null && activePath ? (
           <EditorAnalysisPanel
             projectId={projectId}

@@ -228,12 +228,21 @@ export interface JclFlowGraph {
   summaryHtml?: string;
 }
 
+export interface ViewerUsedByEntry {
+  name: string;
+  kind: string;
+  path?: string | null;
+  rel_type: string;
+  line?: number | null;
+}
+
 export interface ViewerResponse {
   path: string;
   kind: "cobol" | "jcl" | "generic";
   html: string;
   graph?: CobolFlowGraph | JclFlowGraph | null;
   summary_html?: string | null;
+  used_by?: ViewerUsedByEntry[];
 }
 
 export interface ChatResponse {
@@ -300,9 +309,10 @@ export const api = {
       `/v1/projects/${projectId}/file/references?path=${encodeURIComponent(path)}`,
     ),
 
-  viewer: (projectId: string, path: string, theme?: string) => {
+  viewer: (projectId: string, path: string, theme?: string, refresh = false) => {
     const params = new URLSearchParams({ path });
     if (theme) params.set("theme", theme);
+    if (refresh) params.set("refresh", "true");
     return request<ViewerResponse>(`/v1/projects/${projectId}/viewer?${params}`);
   },
 

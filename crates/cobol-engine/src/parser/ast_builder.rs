@@ -64,6 +64,74 @@ fn split_items(text: &str) -> Vec<String> {
         .collect()
 }
 
+fn section_vars_mut<'a>(
+    sec: usize,
+    working_storage: &'a mut Vec<VariableNode>,
+    linkage_section: &'a mut Vec<VariableNode>,
+    local_storage: &'a mut Vec<VariableNode>,
+    file_section_vars: &'a mut Vec<VariableNode>,
+) -> &'a mut Vec<VariableNode> {
+    match sec {
+        0 => working_storage,
+        1 => linkage_section,
+        2 => local_storage,
+        _ => file_section_vars,
+    }
+}
+
+fn section_vars<'a>(
+    sec: usize,
+    working_storage: &'a [VariableNode],
+    linkage_section: &'a [VariableNode],
+    local_storage: &'a [VariableNode],
+    file_section_vars: &'a [VariableNode],
+) -> &'a [VariableNode] {
+    match sec {
+        0 => working_storage,
+        1 => linkage_section,
+        2 => local_storage,
+        _ => file_section_vars,
+    }
+}
+
+fn get_var_mut<'a>(
+    sec: usize,
+    path: &[usize],
+    working_storage: &'a mut Vec<VariableNode>,
+    linkage_section: &'a mut Vec<VariableNode>,
+    local_storage: &'a mut Vec<VariableNode>,
+    file_section_vars: &'a mut Vec<VariableNode>,
+) -> Option<&'a mut VariableNode> {
+    if path.is_empty() {
+        return None;
+    }
+    let roots = section_vars_mut(sec, working_storage, linkage_section, local_storage, file_section_vars);
+    let mut node = roots.get_mut(path[0])?;
+    for &idx in &path[1..] {
+        node = node.children.get_mut(idx)?;
+    }
+    Some(node)
+}
+
+fn get_var<'a>(
+    sec: usize,
+    path: &[usize],
+    working_storage: &'a [VariableNode],
+    linkage_section: &'a [VariableNode],
+    local_storage: &'a [VariableNode],
+    file_section_vars: &'a [VariableNode],
+) -> Option<&'a VariableNode> {
+    if path.is_empty() {
+        return None;
+    }
+    let roots = section_vars(sec, working_storage, linkage_section, local_storage, file_section_vars);
+    let mut node = roots.get(path[0])?;
+    for &idx in &path[1..] {
+        node = node.children.get(idx)?;
+    }
+    Some(node)
+}
+
 fn parse_exec_block(lines: &[String], kind: &str, span: SourceSpan) -> ExecBlock {
     let full = lines.join(" ");
     let upper = full.to_uppercase();
@@ -244,9 +312,9 @@ pub fn build_ast_from_normalized(
     let mut linkage_section: Vec<VariableNode> = Vec::new();
     let mut local_storage: Vec<VariableNode> = Vec::new();
     let mut file_section_vars: Vec<VariableNode> = Vec::new();
-    let mut pending_var: Option<(usize, usize)> = None;
-    let mut last_non88_var: Option<(usize, usize)> = None; // (section, index in stack path)
-    let mut var_stack: Vec<(usize, usize)> = Vec::new();
+    let mut pending_var: Option<(usize, Vec<usize>)> = None;
+    let mut last_non88_var: Option<(usize, Vec<usize>)> = None;
+    let mut var_stack: Vec<(usize, Vec<usize>)> = Vec::new();
 
     let mut if_stack: Vec<usize> = Vec::new();
     let mut evaluate_stack: Vec<usize> = Vec::new();
@@ -503,13 +571,9 @@ pub fn build_ast_from_normalized(
                             i += 1;
                         }
                     }
-                    let parent = last_non88_var.as_ref().and_then(|(sec, idx)| {
-                        match sec {
-                            0 => working_storage.get(*idx).map(|v| v.name.clone()),
-                            1 => linkage_section.get(*idx).map(|v| v.name.clone()),
-                            2 => local_storage.get(*idx).map(|v| v.name.clone()),
-                            _ => file_section_vars.get(*idx).map(|v| v.name.clone()),
-                        }
+                    let parent = last_non88_var.as_ref().and_then(|(sec, path)| {
+                        get_var(*sec, path, &working_storage, &linkage_section, &local_storage, &file_section_vars)
+                            .map(|v| v.name.clone())
                     });
                     let cond = Condition88Node {
                         name: vname.clone(),
@@ -518,14 +582,15 @@ pub fn build_ast_from_normalized(
                         parent_variable: parent.clone(),
                         thru_values: thru_vals,
                     };
-                    if let Some((sec, idx)) = last_non88_var {
-                        let target = match sec {
-                            0 => working_storage.get_mut(idx),
-                            1 => linkage_section.get_mut(idx),
-                            2 => local_storage.get_mut(idx),
-                            _ => file_section_vars.get_mut(idx),
-                        };
-                        if let Some(v) = target {
+                    if let Some((sec, path)) = last_non88_var.clone() {
+                        if let Some(v) = get_var_mut(
+                            sec,
+                            &path,
+                            &mut working_storage,
+                            &mut linkage_section,
+                            &mut local_storage,
+                            &mut file_section_vars,
+                        ) {
                             v.conditions.push(cond);
                         }
                     } else {
@@ -558,13 +623,16 @@ pub fn build_ast_from_normalized(
                 };
                 apply_var_clauses(&mut var, clauses);
 
-                while let Some(&(sec, idx)) = var_stack.last() {
-                    let parent_level = match sec {
-                        0 => working_storage.get(idx).map(|v| v.level),
-                        1 => linkage_section.get(idx).map(|v| v.level),
-                        2 => local_storage.get(idx).map(|v| v.level),
-                        _ => file_section_vars.get(idx).map(|v| v.level),
-                    };
+                while let Some((sec, path)) = var_stack.last() {
+                    let parent_level = get_var(
+                        *sec,
+                        path,
+                        &working_storage,
+                        &linkage_section,
+                        &local_storage,
+                        &file_section_vars,
+                    )
+                    .map(|v| v.level);
                     if parent_level.map(|l| l >= level).unwrap_or(false) {
                         var_stack.pop();
                     } else {
@@ -590,53 +658,42 @@ pub fn build_ast_from_normalized(
                     );
                     let idx = vars.len();
                     vars.push(var);
-                    var_stack.push((sec_code, idx));
-                    last_non88_var = Some((sec_code, idx));
-                    pending_var = Some((sec_code, idx));
+                    let path = vec![idx];
+                    var_stack.push((sec_code, path.clone()));
+                    last_non88_var = Some((sec_code, path.clone()));
+                    pending_var = Some((sec_code, path));
                 } else {
-                    let (psec, pidx) = var_stack[var_stack.len() - 1];
-                    match psec {
-                        0 => working_storage[pidx].children.push(var),
-                        1 => linkage_section[pidx].children.push(var),
-                        2 => local_storage[pidx].children.push(var),
-                        _ => file_section_vars[pidx].children.push(var),
+                    let (psec, parent_path) = var_stack.last().cloned().unwrap();
+                    if let Some(parent) = get_var_mut(
+                        psec,
+                        &parent_path,
+                        &mut working_storage,
+                        &mut linkage_section,
+                        &mut local_storage,
+                        &mut file_section_vars,
+                    ) {
+                        parent.children.push(var);
+                        let mut child_path = parent_path;
+                        child_path.push(parent.children.len() - 1);
+                        var_stack.push((psec, child_path.clone()));
+                        last_non88_var = Some((psec, child_path.clone()));
+                        pending_var = Some((psec, child_path));
                     }
-                    let child_idx = match psec {
-                        0 => working_storage[pidx].children.len() - 1,
-                        1 => linkage_section[pidx].children.len() - 1,
-                        2 => local_storage[pidx].children.len() - 1,
-                        _ => file_section_vars[pidx].children.len() - 1,
-                    };
-                    var_stack.push((psec, child_idx));
-                    last_non88_var = Some((psec, child_idx));
-                    pending_var = Some((psec, child_idx));
                 }
                 continue;
             }
 
             if pending_var.is_some() && !re!(r"(?i)^\s*(\d{1,2})\s+").is_match(text) {
-                if let Some((sec, idx)) = pending_var {
-                    match sec {
-                        0 => {
-                            if let Some(v) = working_storage.get_mut(idx) {
-                                apply_var_clauses(v, text);
-                            }
-                        }
-                        1 => {
-                            if let Some(v) = linkage_section.get_mut(idx) {
-                                apply_var_clauses(v, text);
-                            }
-                        }
-                        2 => {
-                            if let Some(v) = local_storage.get_mut(idx) {
-                                apply_var_clauses(v, text);
-                            }
-                        }
-                        _ => {
-                            if let Some(v) = file_section_vars.get_mut(idx) {
-                                apply_var_clauses(v, text);
-                            }
-                        }
+                if let Some((sec, path)) = pending_var.clone() {
+                    if let Some(v) = get_var_mut(
+                        sec,
+                        &path,
+                        &mut working_storage,
+                        &mut linkage_section,
+                        &mut local_storage,
+                        &mut file_section_vars,
+                    ) {
+                        apply_var_clauses(v, text);
                     }
                 }
                 continue;

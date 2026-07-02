@@ -7,7 +7,7 @@ use serde_json::{json, Value};
 use crate::models::ast::{ParagraphNode, ProgramNode};
 
 use super::control_flow::{
-    collect_thru_endpoints, compute_falls_through,
+    collect_thru_endpoints, compute_falls_through, paragraph_index,
 };
 
 #[derive(Debug, Default)]
@@ -153,11 +153,7 @@ pub fn collect_perform_blocks(
     hidden: &HashSet<String>,
 ) -> (Option<String>, Vec<PerformBlock>) {
     let paragraphs = &program.paragraphs;
-    let src_index: HashMap<_, _> = paragraphs
-        .iter()
-        .enumerate()
-        .map(|(i, p)| (p.name.clone(), i))
-        .collect();
+    let src_index = paragraph_index(program);
     let mut blocks = Vec::new();
     let mut caller: Option<String> = None;
     let mut seen_ranges = HashSet::new();
@@ -180,8 +176,8 @@ pub fn collect_perform_blocks(
             if !seen_ranges.insert(key) {
                 continue;
             }
-            let t_idx = src_index.get(&perf.target).copied().unwrap_or(usize::MAX);
-            let e_idx = src_index.get(thru).copied().unwrap_or(usize::MAX);
+            let t_idx = src_index.get(&perf.target.to_uppercase()).copied().unwrap_or(usize::MAX);
+            let e_idx = src_index.get(&thru.to_uppercase()).copied().unwrap_or(usize::MAX);
             if t_idx == usize::MAX || e_idx == usize::MAX {
                 continue;
             }

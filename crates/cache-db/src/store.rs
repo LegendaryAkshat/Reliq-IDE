@@ -761,6 +761,15 @@ impl CacheDb {
         );
     }
 
+    pub fn delete_viewer_cache(&self, path: &Path) {
+        let path = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+        let Ok(conn) = self.conn() else { return };
+        let _ = conn.execute(
+            "DELETE FROM viewer_cache WHERE file_path=?1",
+            params![path.to_string_lossy().to_string()],
+        );
+    }
+
     pub fn cache_stats(&self) -> HashMap<String, Value> {
         let mut stats = HashMap::new();
         let conn = match self.conn() {

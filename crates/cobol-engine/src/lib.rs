@@ -56,6 +56,28 @@ mod tests {
 "#;
 
     #[test]
+    fn nested_data_hierarchy_does_not_panic() {
+        let src = r#"       IDENTIFICATION DIVISION.
+       PROGRAM-ID. NESTED.
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+       01 WS-REC.
+          05 WS-SUB.
+             10 WS-FIELD PIC X(5).
+          05 WS-OTHER PIC X(3).
+       PROCEDURE DIVISION.
+       MAIN.
+           DISPLAY WS-FIELD
+           GOBACK.
+"#;
+        let engine = COBOLAnalysisEngine::new();
+        let result = engine.analyze_source(src, "NESTED.cbl", "NESTED", Some(false));
+        assert_eq!(result.programs.len(), 1);
+        assert_eq!(result.programs[0].working_storage.len(), 1);
+        assert_eq!(result.programs[0].working_storage[0].children.len(), 2);
+    }
+
+    #[test]
     fn analyze_source_builds_graph() {
         let engine = COBOLAnalysisEngine::new();
         let result = engine.analyze_source(SAMPLE, "HELLO.cbl", "HELLO", Some(false));

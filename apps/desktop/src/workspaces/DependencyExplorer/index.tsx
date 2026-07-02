@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { useQuery } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, Loader2, Box } from "lucide-react";
+import { ChevronLeft, ChevronRight, Loader2, Box, Replace } from "lucide-react";
 
 import { api } from "@/api/client";
+import { ChangeProgramDialog } from "@/components/ChangeProgramDialog";
 import { ShellPanels } from "@/design-system/ShellPanels";
 import { PanelSection } from "@/design-system/WorkspaceBackground";
 import { StatusBadge } from "@/design-system/StatusBadge";
@@ -55,6 +56,7 @@ export function DependencyExplorerWorkspace() {
 
   const [leftOpen, setLeftOpen] = useState(true);
   const [bottomOpen, setBottomOpen] = useState(false);
+  const [changeProgramOpen, setChangeProgramOpen] = useState(false);
   const [mapMounted, setMapMounted] = useState(centerTab === "map");
   const graphRef = useRef<GraphCanvasHandle>(null);
   const depth = depthPreset;
@@ -199,6 +201,14 @@ export function DependencyExplorerWorkspace() {
     }
   }
 
+  function handleChangeProgram(item: { kind: string; name: string }) {
+    setGraphCenter({ kind: item.kind, name: item.name });
+    setSelectedEntity({ kind: item.kind, name: item.name });
+    clearSelection();
+    pendingFitRef.current = true;
+    showToast(`Graph centered on ${item.name}`, "success");
+  }
+
   const left = (
     <div className="flex h-full flex-col overflow-hidden">
       <div className="flex items-center justify-between border-b border-overlay px-4 py-3">
@@ -214,11 +224,7 @@ export function DependencyExplorerWorkspace() {
       )}
       <div className="flex-1 overflow-auto">
         <PanelSection title="Current Program">
-          <button
-            type="button"
-            className="w-full rounded-xl border border-overlay-strong bg-overlay-muted px-3 py-2.5 text-left"
-            onClick={() => centerName && setGraphCenter({ kind: centerKind, name: centerName, id: validCenter?.id })}
-          >
+          <div className="rounded-xl border border-overlay-strong bg-overlay-muted px-3 py-2.5">
             <div className="flex items-center gap-2">
               <Box size={14} className="text-cx-text" />
               <span className="font-mono text-sm font-medium">
@@ -230,7 +236,16 @@ export function DependencyExplorerWorkspace() {
                 <StatusBadge status={data.center.health} label={data.center.health} />
               </div>
             )}
-          </button>
+          </div>
+          <Button
+            variant="secondary"
+            size="sm"
+            className="mt-2 w-full justify-center gap-1.5"
+            onClick={() => setChangeProgramOpen(true)}
+          >
+            <Replace size={14} />
+            Change program
+          </Button>
         </PanelSection>
         {(data?.groups ?? []).map((g) => {
           const hidden = g.hidden_count ?? 0;
@@ -511,40 +526,62 @@ export function DependencyExplorerWorkspace() {
   ) : undefined;
 
   if (fullscreen) {
-    return <div className="fixed inset-0 z-[100] bg-surface-workspace">{centerContent}</div>;
+    return (
+      <>
+        <div className="fixed inset-0 z-[100] bg-surface-workspace">{centerContent}</div>
+        <ChangeProgramDialog
+          open={changeProgramOpen}
+          onClose={() => setChangeProgramOpen(false)}
+          projectId={projectId}
+          currentName={centerName}
+          currentKind={centerKind}
+          onSelect={handleChangeProgram}
+        />
+      </>
+    );
   }
 
   return (
-    <ShellPanels
-      left={left}
-      leftOpen={leftOpen}
-      center={
-        <div className="relative flex h-full flex-col">
-          {estateBuilding && hasEstateData && (
-            <div className="shrink-0 border-b border-interactive/20 bg-interactive-muted px-4 py-2 text-xs text-interactive">
-              Re-indexing estate ({estateStatus?.progress_pct ?? "…"}%) — graph may update as indexing continues.
-            </div>
-          )}
-          <div className="relative min-h-0 flex-1">
-            {centerContent}
-            {!leftOpen && (
-              <button
-                type="button"
-                onClick={() => setLeftOpen(true)}
-                className="absolute left-0 top-1/2 z-10 flex h-10 w-6 -translate-y-1/2 items-center justify-center rounded-r-md border border-l-0 border-overlay-strong bg-surface-panel/90 text-cx-muted shadow-elevation-2 backdrop-blur-md hover:bg-surface-raised hover:text-cx-text"
-                title="Show sources"
-              >
-                <ChevronRight size={14} />
-              </button>
+    <>
+      <ShellPanels
+        left={left}
+        leftOpen={leftOpen}
+        center={
+          <div className="relative flex h-full flex-col">
+            {estateBuilding && hasEstateData && (
+              <div className="shrink-0 border-b border-interactive/20 bg-interactive-muted px-4 py-2 text-xs text-interactive">
+                Re-indexing estate ({estateStatus?.progress_pct ?? "…"}%) — graph may update as indexing continues.
+              </div>
             )}
+            <div className="relative min-h-0 flex-1">
+              {centerContent}
+              {!leftOpen && (
+                <button
+                  type="button"
+                  onClick={() => setLeftOpen(true)}
+                  className="absolute left-0 top-1/2 z-10 flex h-10 w-6 -translate-y-1/2 items-center justify-center rounded-r-md border border-l-0 border-overlay-strong bg-surface-panel/90 text-cx-muted shadow-elevation-2 backdrop-blur-md hover:bg-surface-raised hover:text-cx-text"
+                  title="Show sources"
+                >
+                  <ChevronRight size={14} />
+                </button>
+              )}
+            </div>
           </div>
-        </div>
-      }
-      bottom={bottomOpen ? bottom : undefined}
-      toolbar={toolbar}
-      background="graph"
-      bottomOpen={bottomOpen}
-      rightOpen={false}
-    />
+        }
+        bottom={bottomOpen ? bottom : undefined}
+        toolbar={toolbar}
+        background="graph"
+        bottomOpen={bottomOpen}
+        rightOpen={false}
+      />
+      <ChangeProgramDialog
+        open={changeProgramOpen}
+        onClose={() => setChangeProgramOpen(false)}
+        projectId={projectId}
+        currentName={centerName}
+        currentKind={centerKind}
+        onSelect={handleChangeProgram}
+      />
+    </>
   );
 }

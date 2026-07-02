@@ -55,8 +55,8 @@ pub fn build_subgraph(
     kind_filter: Option<Vec<String>>,
     max_nodes: usize,
 ) -> Value {
-    let cid = store::entity_id(center_kind, center_name);
-    let Some(center) = store.entities.get(&cid) else {
+    let Some((center, cid)) = store::resolve_entity(store, center_kind, center_name) else {
+        let cid = store::entity_id(center_kind, center_name);
         return json!({
             "error": format!("Entity not found: {cid}"),
             "center": null,

@@ -164,7 +164,10 @@ pub fn build_thru_sequential_edges(
             );
             let visible: Vec<_> = chain.into_iter().filter(|n| !hidden.contains(n)).collect();
             for w in visible.windows(2) {
-                let key = (w[0].clone(), w[1].clone());
+                let (Some(from), Some(to)) = (w.first(), w.get(1)) else {
+                    continue;
+                };
+                let key = (from.clone(), to.clone());
                 if seen.insert(key.clone()) {
                     edges.push(key);
                 }

@@ -79,8 +79,14 @@ impl<'a> EstateQueryEngine<'a> {
     }
 
     pub fn impact_of_entity(&self, kind: &str, name: &str) -> HashMap<String, Value> {
-        let eid = store::entity_id(kind, name);
-        let entity = self.store.entities.get(&eid);
+        let Some((entity, eid)) = store::resolve_entity(self.store, kind, name) else {
+            return HashMap::from([
+                ("entity".to_string(), json!(null)),
+                ("dependencies".to_string(), json!([])),
+                ("dependents".to_string(), json!([])),
+                ("summary".to_string(), json!("Entity not found in estate index")),
+            ]);
+        };
         let inbound = store::dependents_of(self.store, &eid);
         let outbound = store::dependencies_of(self.store, &eid);
 
@@ -143,13 +149,10 @@ impl<'a> EstateQueryEngine<'a> {
         };
 
         let mut result = HashMap::new();
-        result.insert("entity".to_string(), json!(name));
-        result.insert("kind".to_string(), json!(kind));
-        result.insert("exists_in_kb".to_string(), json!(entity.is_some()));
-        result.insert(
-            "source_files".to_string(),
-            json!(entity.map(|e| &e.source_files).unwrap_or(&Vec::new())),
-        );
+        result.insert("entity".to_string(), json!(entity.name));
+        result.insert("kind".to_string(), json!(entity.kind));
+        result.insert("exists_in_kb".to_string(), json!(true));
+        result.insert("source_files".to_string(), json!(&entity.source_files));
         result.insert("direct_dependents".to_string(), json!(users.len()));
         result.insert("dependents".to_string(), json!(users));
         result.insert("direct_dependencies".to_string(), json!(uses.len()));

@@ -6,13 +6,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { api } from "@/api/client";
 
+import { ProgramNavigator } from "@/components/ProgramNavigator";
 import { AICard } from "@/design-system/AICard";
 
 import { PanelScrollArea } from "@/design-system/PanelScrollArea";
 
 import { ShellPanels } from "@/design-system/ShellPanels";
-
-import { PanelSection } from "@/design-system/WorkspaceBackground";
 
 import { StatusBadge } from "@/design-system/StatusBadge";
 
@@ -42,34 +41,12 @@ import { programDocMarkdown, openEntityInEditor } from "@/lib/workspaceActions";
 
 import { downloadText, showToast } from "@/lib/toast";
 
-import { cn } from "@/lib/utils";
-
-const NAV_SECTIONS = [
-  { key: "programs", label: "COBOL Programs" },
-  { key: "copybooks", label: "Copybooks" },
-  { key: "jcl", label: "JCL" },
-  { key: "cics", label: "CICS" },
-  { key: "vsam", label: "VSAM" },
-  { key: "db2", label: "DB2" },
-];
-
-const HEALTH_DOT: Record<string, string> = {
-  critical: "bg-cx-danger",
-  warning: "bg-cx-warning",
-  healthy: "bg-cx-success",
-};
-
 const CALL_REL_TYPES = new Set(["CALLS", "EXECUTES", "INVOKES"]);
 
 const KIND_TO_NAV_KEY: Record<string, string> = {
-  program: "programs",
-  copybook: "copybooks",
+  program: "cobol",
   jcl_job: "jcl",
-  jcl_proc: "jcl",
-  cics_transaction: "cics",
-  cics_resource: "cics",
-  table: "db2",
-  file: "vsam",
+  jcl_proc: "jcl-proc",
 };
 
 function riskStatus(risk: string | undefined): string {
@@ -81,6 +58,7 @@ function riskStatus(risk: string | undefined): string {
 export function ProgramExplorerWorkspace() {
   const projectId = useWorkspaceStore((s) => s.projectId)!;
   const selected = useWorkspaceStore((s) => s.selectedEntity);
+  const graphCenter = useWorkspaceStore((s) => s.graphCenter);
   const setSelected = useWorkspaceStore((s) => s.setSelectedEntity);
   const setGraphCenter = useWorkspaceStore((s) => s.setGraphCenter);
   const bottomTab = useWorkspaceStore((s) => s.bottomPanelTab);
@@ -92,10 +70,11 @@ export function ProgramExplorerWorkspace() {
   const [navSearch, setNavSearch] = useState("");
   const navScrollRef = useRef<HTMLDivElement>(null);
 
-  const kind = selected?.kind ?? "program";
-  const name = selected?.name ?? "";
+  const activeEntity = selected ?? graphCenter;
+  const kind = activeEntity?.kind ?? "program";
+  const name = activeEntity?.name ?? "";
 
-  const { data: intel, isLoading } = useQuery({
+  const { data: intel, isLoading, isError, error } = useQuery({
     queryKey: ["program-intel", projectId, kind, name],
     queryFn: () => api.programIntelligence(projectId, kind, name),
     enabled: !!projectId && !!name,
@@ -108,11 +87,16 @@ export function ProgramExplorerWorkspace() {
     staleTime: 60_000,
   });
 
-  const { data: tree } = useQuery({
+  const { data: tree, isLoading: treeLoading } = useQuery({
     queryKey: ["tree", projectId],
     queryFn: () => api.tree(projectId),
     enabled: !!projectId,
   });
+
+  useEffect(() => {
+    if (selected || !graphCenter?.name) return;
+    setSelected(graphCenter);
+  }, [selected, graphCenter, setSelected]);
 
   useEffect(() => {
     if (selected || !entryProgram?.found || !entryProgram.program) return;
@@ -138,6 +122,7 @@ export function ProgramExplorerWorkspace() {
 
   const dependencyRisk = String(intel?.dependency_risk ?? intel?.risk ?? "low");
   const aiConfidence = typeof intel?.ai_confidence === "number" ? intel.ai_confidence : undefined;
+  const notIndexed = intel?.indexed === false;
 
   const impact = intel?.impact as {
     dependencies?: { to_id?: string; to_name: string; to_kind?: string; rel_type?: string }[];
@@ -162,14 +147,15 @@ export function ProgramExplorerWorkspace() {
   }
 
   const subsystemLabel = useMemo(() => {
-    const key = KIND_TO_NAV_KEY[kind] ?? "programs";
-    return NAV_SECTIONS.find((s) => s.key === key)?.label ?? "Subsystem";
+    if (kind === "jcl_proc") return "JCL Procedures";
+    if (kind === "jcl_job") return "JCL Jobs";
+    return "COBOL Programs";
   }, [kind]);
 
   const breadcrumbs = useMemo(
     () => [
       { label: "Application", onClick: () => setActiveWorkspace("dashboard") },
-      { label: subsystemLabel, onClick: () => scrollToNavSection(KIND_TO_NAV_KEY[kind] ?? "programs") },
+      { label: subsystemLabel, onClick: () => scrollToNavSection(KIND_TO_NAV_KEY[kind] ?? "cobol") },
       name,
     ],
     [subsystemLabel, kind, name, setActiveWorkspace],
@@ -178,7 +164,7 @@ export function ProgramExplorerWorkspace() {
   const entitySourceFiles = (intel?.entity as { source_files?: string[] } | undefined)?.source_files ?? [];
 
   function handleOpenRelated() {
-    setGraphCenter({ kind, name, id: selected?.id });
+    setGraphCenter({ kind, name, id: activeEntity?.id });
     setActiveWorkspace("dependency");
   }
 
@@ -212,72 +198,22 @@ export function ProgramExplorerWorkspace() {
     setGraphCenter({ kind: item.kind ?? "program", name: item.name, id: item.id });
   }
 
-  const left = (
-    <div className="flex h-full min-h-0 flex-col">
-      <div className="border-b border-overlay p-4">
-        <h2 className="text-[11px] font-semibold uppercase tracking-wider text-cx-muted">Program Navigator</h2>
-        <div className="relative mt-2">
-          <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-cx-muted" />
-          <input
-            value={navSearch}
-            onChange={(e) => setNavSearch(e.target.value)}
-            placeholder="Search…"
-            className="input-premium w-full pl-9 text-xs focus:border-interactive/40"
-          />
-        </div>
-      </div>
-      <div ref={navScrollRef} className="min-h-0 flex-1 overflow-y-auto">
-        {NAV_SECTIONS.map(({ key, label }) => {
-          const items = ((intel?.navigator as Record<string, unknown[]>)?.[key] ?? []) as {
-            id: string;
-            name: string;
-            kind: string;
-            dependency_count: number;
-            health: string;
-          }[];
-          const filtered = items.filter((i) => !navSearch || i.name.toLowerCase().includes(navSearch.toLowerCase()));
-          if (!filtered.length && !intel) return null;
+  function handleNavSelect(item: { kind: string; name: string }) {
+    setSelected({ kind: item.kind, name: item.name });
+    setGraphCenter({ kind: item.kind, name: item.name });
+  }
 
-          return (
-            <PanelSection key={key} id={`nav-section-${key}`} title={label}>
-              <ul className="space-y-0.5">
-                {filtered.slice(0, 15).map((item) => {
-                  const isSelected = selected?.name === item.name && selected?.kind === item.kind;
-                  return (
-                    <li key={item.id}>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSelected({ kind: item.kind, name: item.name, id: item.id });
-                          setGraphCenter({ kind: item.kind, name: item.name, id: item.id });
-                        }}
-                        className={cn(
-                          "flex w-full items-center gap-2 rounded-md border px-2 py-1.5 text-left text-xs font-mono transition-colors",
-                          isSelected
-                            ? "border-interactive/30 bg-interactive-muted text-interactive"
-                            : "border-transparent hover:bg-overlay-hover text-cx-text",
-                        )}
-                      >
-                        <span
-                          className={cn(
-                            "h-1.5 w-1.5 shrink-0 rounded-full",
-                            HEALTH_DOT[item.health] ?? HEALTH_DOT.healthy,
-                          )}
-                        />
-                        <span className="min-w-0 flex-1 truncate">{item.name}</span>
-                        <span className={cn("text-[10px] tabular-nums", isSelected ? "text-interactive/80" : "text-cx-muted")}>
-                          {item.dependency_count}
-                        </span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </PanelSection>
-          );
-        })}
-      </div>
-    </div>
+  const left = (
+    <ProgramNavigator
+      groups={tree?.groups}
+      isLoading={treeLoading}
+      search={navSearch}
+      onSearchChange={setNavSearch}
+      activeName={activeEntity?.name}
+      activeKind={activeEntity?.kind}
+      onSelect={handleNavSelect}
+      scrollRef={navScrollRef}
+    />
   );
 
   const center = !name ? (
@@ -286,8 +222,25 @@ export function ProgramExplorerWorkspace() {
     <div className="flex h-full items-center justify-center">
       <Loader2 className="animate-spin text-cx-muted" />
     </div>
+  ) : isError ? (
+    <div className="flex h-full flex-col items-center justify-center gap-3 px-8 text-center">
+      <p className="text-sm text-cx-danger">
+        {error instanceof Error ? error.message : "Could not load program intelligence."}
+      </p>
+      <p className="text-xs text-cx-muted">
+        The estate may still be building, or {name} is not indexed yet.
+      </p>
+    </div>
   ) : (
     <PanelScrollArea className="program-explorer-hero gap-5 p-6 animate-fade-in">
+      {notIndexed && (
+        <Card padding="md" className="border-cx-warning/30 bg-cx-warning/5">
+          <p className="text-sm text-cx-text">
+            <span className="font-medium">{name}</span> is not in the estate knowledge graph yet. Rebuild the estate
+            from the dashboard to calculate dependencies, fan-in/out, and the architecture map.
+          </p>
+        </Card>
+      )}
       <PageHeader
         gradient
         title={name}

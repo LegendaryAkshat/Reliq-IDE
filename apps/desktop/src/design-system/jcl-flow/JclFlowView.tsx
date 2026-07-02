@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 
-import type { JclFlowGraph } from "@/api/client";
+import type { JclFlowGraph, ViewerUsedByEntry } from "@/api/client";
+import { UsedByPanel } from "@/components/UsedByPanel";
 import { FlowRelatedFilesPanel, FlowSummaryBanner } from "@/design-system/graph/shared";
 
 import { JclFlowEngine } from "./JclFlowEngine";
@@ -12,6 +13,8 @@ interface JclFlowViewProps {
   graph: JclFlowGraph;
   summaryHtml?: string | null;
   jobName?: string;
+  variant?: "job" | "procedure";
+  usedBy?: ViewerUsedByEntry[];
   onNavigateToLine?: (line: number) => void;
   onOpenRelatedFile?: (externalKey: string, label?: string) => void;
   onOpenRelatedPath?: (path: string, name: string) => void;
@@ -21,6 +24,8 @@ export function JclFlowView({
   graph,
   summaryHtml,
   jobName,
+  variant = "job",
+  usedBy = [],
   onNavigateToLine,
   onOpenRelatedFile,
   onOpenRelatedPath,
@@ -38,6 +43,17 @@ export function JclFlowView({
   return (
     <div className="relative flex h-full w-full flex-col bg-surface-workspace">
       <FlowSummaryBanner summaryHtml={summary} />
+      {variant === "procedure" && (
+        <div className="shrink-0 border-b border-overlay px-4 py-3">
+          <UsedByPanel
+            title="Used by JCL jobs"
+            emptyLabel="No JCL jobs reference this procedure in the indexed codebase."
+            entries={usedBy}
+            onOpenFile={(path, name) => onOpenRelatedPath?.(path, name)}
+            className="border-0 bg-transparent p-0"
+          />
+        </div>
+      )}
       <div className="flex min-h-0 flex-1">
         <FlowRelatedFilesPanel
           related={graph.related}
@@ -58,6 +74,7 @@ export function JclFlowView({
               <JclFlowToolbar
                 graph={graph}
                 jobName={jobName}
+                variant={variant}
                 nodeCount={visibleCounts.nodes}
                 edgeCount={visibleCounts.edges}
                 showSections={showSections}

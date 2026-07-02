@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import {
   ChevronDown,
   ChevronRight,
@@ -9,12 +10,22 @@ import {
   Box,
 } from "lucide-react";
 
-import type { SubgraphResponse } from "@/api/client";
+import { api, type SubgraphResponse } from "@/api/client";
 import { AICard } from "@/design-system/AICard";
 import { Button } from "@/design-system/Button";
+import { GroupedReferenceList } from "@/design-system/GroupedReferenceList";
 import { StatusBadge } from "@/design-system/StatusBadge";
+import { groupKindLabel } from "@/design-system/graph/constants/guideViewKinds";
+import {
+  edgesForNode,
+  edgesToReferences,
+  findInspectorNode,
+  healthLabel,
+  localBusinessSummary,
+} from "@/lib/nodeInspectorUtils";
 import { cn } from "@/lib/utils";
 import { useGraphStore } from "@/stores/graphStore";
+import { useWorkspaceStore } from "@/stores/workspaceStore";
 
 interface NodeInspectorProps {
   entity: { kind: string; name: string; id?: string } | null;
@@ -58,23 +69,44 @@ export function NodeInspector({
   onRecenter,
   className,
 }: NodeInspectorProps) {
+  const projectId = useWorkspaceStore((s) => s.projectId);
   const selectedIds = useGraphStore((s) => s.selectedNodeIds);
   const viewMode = useGraphStore((s) => s.viewMode);
   const setViewMode = useGraphStore((s) => s.setViewMode);
+
   if (!entity && selectedIds.length === 0) return null;
 
-  const node =
-    data?.nodes.find((n) => n.id === entity?.id || n.name === entity?.name) ??
-    data?.nodes.find((n) => n.id === selectedIds[0]);
-
+  const node = findInspectorNode(data?.nodes, entity, selectedIds[0]);
   const displayName = node?.name ?? entity?.name ?? "—";
   const displayKind = node?.kind ?? entity?.kind ?? "—";
+  const nodeId = node?.id;
 
-  const deps = (data?.edges ?? []).filter((e) => e.from === node?.id);
-  const callers = (data?.edges ?? []).filter((e) => e.to === node?.id);
-  const copybooks = (data?.nodes ?? []).filter((n) => n.kind === "copybook");
-  const variables = (data?.nodes ?? []).filter((n) => n.kind === "variable");
+  const { outbound, inbound } = edgesForNode(nodeId, data?.edges);
+  const dependencies = edgesToReferences(outbound, data?.nodes, "outbound");
+  const dependents = edgesToReferences(inbound, data?.nodes, "inbound");
   const hiddenGroups = (data?.groups ?? []).filter((g) => (g.hidden_count ?? 0) > 0);
+
+  const { data: intel } = useQuery({
+    queryKey: ["program-intel", projectId, displayKind, displayName],
+    queryFn: () => api.programIntelligence(projectId!, displayKind, displayName),
+    enabled: !!projectId && !!displayName && displayName !== "—",
+    staleTime: 60_000,
+  });
+
+  const estateFanIn = typeof intel?.fan_in === "number" ? intel.fan_in : undefined;
+  const estateFanOut = typeof intel?.fan_out === "number" ? intel.fan_out : undefined;
+  const businessText =
+    String(intel?.business_purpose ?? "").trim() ||
+    localBusinessSummary(displayKind, displayName, dependencies, dependents);
+  const technicalText = String(intel?.technical_summary ?? "").trim();
+  const aiConfidence = typeof intel?.ai_confidence === "number" ? intel.ai_confidence : undefined;
+  const viewConnections = dependencies.length + dependents.length;
+  const directImpact = viewConnections;
+
+  function handleReferenceSelect(item: { kind?: string; name: string; id?: string }) {
+    if (!onRecenter) return;
+    onRecenter(item.kind ?? "program", item.name, item.id);
+  }
 
   return (
     <div
@@ -84,11 +116,11 @@ export function NodeInspector({
       )}
     >
       <div className="flex items-center justify-between border-b border-overlay px-4 py-3">
-        <div className="flex items-center gap-2 min-w-0">
+        <div className="flex min-w-0 items-center gap-2">
           <Box size={14} className="shrink-0 text-cx-muted" />
           <div className="min-w-0">
             <div className="truncate font-mono text-sm font-medium text-cx-text">{displayName}</div>
-            <div className="text-[10px] uppercase text-cx-muted">{displayKind}</div>
+            <div className="text-[10px] uppercase text-cx-muted">{displayKind.replace(/_/g, " ")}</div>
           </div>
         </div>
         <button type="button" onClick={onClose} className="rounded-lg p-1 text-cx-muted hover:bg-overlay-subtle hover:text-cx-text">
@@ -98,19 +130,27 @@ export function NodeInspector({
 
       <div className="flex-1 overflow-auto px-4">
         <Section title="Summary">
-          <p className="text-xs text-cx-muted">
-            {node?.dependency_count ?? 0} relationships
-            {node?.health && (
-              <span className="ml-2">
-                <StatusBadge status={node.health} label={node.health} />
-              </span>
+          <div className="space-y-2 text-xs text-cx-muted">
+            <p>
+              <span className="font-medium text-cx-text">{dependencies.length}</span> uses ·{" "}
+              <span className="font-medium text-cx-text">{dependents.length}</span> used by{" "}
+              <span className="text-cx-muted">(this view)</span>
+            </p>
+            {estateFanIn != null && estateFanOut != null && (
+              <p>
+                Estate: <span className="font-medium text-cx-text">{estateFanOut}</span> fan-out ·{" "}
+                <span className="font-medium text-cx-text">{estateFanIn}</span> fan-in
+              </p>
             )}
-          </p>
+            {node?.health && (
+              <StatusBadge status={node.health} label={healthLabel(node.health)} />
+            )}
+          </div>
           {viewMode === "guide" && hiddenGroups.length > 0 && (
             <p className="mt-2 text-[10px] leading-relaxed text-cx-muted">
               {hiddenGroups.map((g) => (
                 <span key={g.kind} className="block">
-                  {g.hidden_count} {g.kind.replace(/_/g, " ")} hidden on graph — use Expert view to see all.
+                  {g.hidden_count} {groupKindLabel(g.kind)} hidden on graph — switch to Expert view to see all.
                 </span>
               ))}
             </p>
@@ -118,57 +158,50 @@ export function NodeInspector({
         </Section>
 
         <Section title="Business Explanation">
-          <AICard title="Context" confidence={85} className="!p-2">
-            <p className="text-xs text-cx-muted">
-              {displayKind} artifact in the estate dependency graph. Select Investigation for AI-generated business context.
-            </p>
+          <AICard
+            title="Context"
+            confidence={aiConfidence}
+            tools={intel?.indexed === false ? undefined : ["semantic"]}
+            className="!p-2"
+          >
+            <p className="text-xs leading-relaxed text-cx-text">{businessText}</p>
+            {technicalText && technicalText !== businessText && (
+              <p className="mt-2 text-[11px] leading-relaxed text-cx-muted">{technicalText}</p>
+            )}
           </AICard>
         </Section>
 
-        <Section title="What it uses" defaultOpen={deps.length > 0}>
-          <ul className="max-h-32 space-y-0.5 overflow-auto font-mono text-[10px]">
-            {deps.slice(0, 15).map((e, i) => (
-              <li key={i} className="truncate text-cx-muted">
-                {e.label} → {data?.nodes.find((n) => n.id === e.to)?.name ?? e.to}
-              </li>
-            ))}
-            {!deps.length && <li className="text-cx-muted">No outgoing dependencies.</li>}
-          </ul>
+        <Section title="What it uses" defaultOpen={dependencies.length > 0}>
+          <GroupedReferenceList
+            dependencies={dependencies}
+            dependenciesLabel="Outbound"
+            emptyMessage="No outgoing dependencies in this view."
+            onSelect={(item) => handleReferenceSelect(item)}
+          />
         </Section>
 
-        <Section title="What uses it" defaultOpen={callers.length > 0}>
-          <ul className="max-h-32 space-y-0.5 overflow-auto font-mono text-[10px]">
-            {callers.slice(0, 15).map((e, i) => (
-              <li key={i} className="truncate text-cx-muted">
-                {data?.nodes.find((n) => n.id === e.from)?.name ?? e.from} → {e.label}
-              </li>
-            ))}
-            {!callers.length && <li className="text-cx-muted">No incoming references.</li>}
-          </ul>
-        </Section>
-
-        <Section title="Variables" defaultOpen={false}>
-          <ul className="max-h-24 space-y-0.5 overflow-auto font-mono text-[10px]">
-            {variables.slice(0, 10).map((v) => (
-              <li key={v.id}>{v.name}</li>
-            ))}
-            {!variables.length && <li className="text-cx-muted">None in subgraph.</li>}
-          </ul>
-        </Section>
-
-        <Section title="Copybooks" defaultOpen={false}>
-          <ul className="max-h-24 space-y-0.5 overflow-auto font-mono text-[10px]">
-            {copybooks.slice(0, 10).map((c) => (
-              <li key={c.id}>{c.name}</li>
-            ))}
-            {!copybooks.length && <li className="text-cx-muted">None in subgraph.</li>}
-          </ul>
+        <Section title="What uses it" defaultOpen={dependents.length > 0}>
+          <GroupedReferenceList
+            dependents={dependents}
+            dependentsLabel="Inbound"
+            emptyMessage="No incoming references in this view."
+            onSelect={(item) => handleReferenceSelect(item)}
+          />
         </Section>
 
         <Section title="Impact">
           <div className="flex items-start gap-2 text-xs text-cx-muted">
             <AlertTriangle size={14} className="shrink-0 text-cx-warning" />
-            Changes may affect {(data?.nodes ?? []).length - 1} connected artifacts in current view.
+            <p>
+              {directImpact > 0
+                ? `Changes may affect ${directImpact} directly connected artifact${directImpact === 1 ? "" : "s"} in the current view.`
+                : "No direct connections in the current view — impact may still exist elsewhere in the estate."}
+              {estateFanIn != null && estateFanIn > 0 && (
+                <span className="mt-1 block text-cx-muted">
+                  {estateFanIn} artifact{estateFanIn === 1 ? "" : "s"} across the estate reference this {displayKind.replace(/_/g, " ")}.
+                </span>
+              )}
+            </p>
           </div>
         </Section>
 

@@ -57,7 +57,7 @@ interface WorkspaceState {
   backendReady: boolean;
   openTabs: OpenTab[];
   activeTabPath: string | null;
-  editorMode: "code" | "analysis";
+  editorMode: "code" | "analysis" | "preview";
   splitEditor: boolean;
   activeWorkspace: WorkspaceId;
   assistantOpen: boolean;
@@ -82,7 +82,7 @@ interface WorkspaceState {
   openFile: (tab: OpenTab) => void;
   closeTab: (path: string) => void;
   setActiveTab: (path: string | null) => void;
-  setEditorMode: (mode: "code" | "analysis") => void;
+  setEditorMode: (mode: "code" | "analysis" | "preview") => void;
   setSplitEditor: (v: boolean) => void;
   setActiveWorkspace: (ws: WorkspaceId) => void;
   toggleAssistant: () => void;

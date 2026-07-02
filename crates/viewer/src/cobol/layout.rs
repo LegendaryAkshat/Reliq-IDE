@@ -602,8 +602,9 @@ pub fn layout_cobol_flowchart(
         });
         layout["division_info"] = json!({
             "identification": { "program_id": cb.name, "type": "COPYBOOK" },
-            "copies": cb.copies.iter().map(|c| json!({ "name": c.name })).collect::<Vec<_>>(),
+            "copies": cb.copies.iter().map(|c| json!({ "name": c.name, "line": c.span.line })).collect::<Vec<_>>(),
         });
+        layout["canvas_h"] = json!(120);
         return layout;
     }
 

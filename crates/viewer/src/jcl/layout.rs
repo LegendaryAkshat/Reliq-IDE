@@ -2,7 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use reliq_jcl_engine::models::ast::{DDNode, JobNode, StepNode};
+use reliq_jcl_engine::models::ast::{DDNode, JobNode, ProcNode, StepNode};
 use reliq_jcl_engine::models::output::{AnalysisResult, StepSummary};
 use serde_json::{json, Map, Value};
 
@@ -159,13 +159,40 @@ impl LayoutCtx {
 
 // ── Public entry ──────────────────────────────────────────────────────────────
 
+fn proc_to_job(proc: &ProcNode) -> JobNode {
+    JobNode {
+        name: proc.name.clone(),
+        parameters: proc.parameters.clone(),
+        span: proc.span.clone(),
+        steps: proc.steps.clone(),
+        job_class: None,
+        msgclass: None,
+        msglevel: None,
+        region: None,
+        time_limit: None,
+        notify: None,
+        accounting: None,
+        procs: Vec::new(),
+        jcllib: Vec::new(),
+        set_vars: HashMap::new(),
+        comments: Vec::new(),
+        control_statements: Vec::new(),
+    }
+}
+
 pub fn layout_flow_graph(result: &AnalysisResult) -> (Vec<Value>, Vec<Value>) {
     let mut ctx = LayoutCtx::new();
-    if result.jobs.is_empty() {
+    let synthetic_job;
+    let is_procedure = result.jobs.is_empty() && !result.procs.is_empty();
+    let job: &JobNode = if let Some(job) = result.jobs.first() {
+        job
+    } else if let Some(proc) = result.procs.first() {
+        synthetic_job = proc_to_job(proc);
+        &synthetic_job
+    } else {
         return (ctx.nodes, ctx.edges);
-    }
+    };
 
-    let job = &result.jobs[0];
     let summary = result.summaries.first();
     let step_summaries: HashMap<String, &StepSummary> = summary
         .map(|s| s.steps.iter().map(|ss| (ss.step.clone(), ss)).collect())
@@ -174,12 +201,22 @@ pub fn layout_flow_graph(result: &AnalysisResult) -> (Vec<Value>, Vec<Value>) {
     let mut y = SECTION_TOP + 28;
     let end_id = format!("End:{}", job.name.to_uppercase());
     let steps = &job.steps;
-    let job_id = format!("Job:{}", job.name.to_uppercase());
+    let root_id = if is_procedure {
+        format!("Proc:{}", job.name.to_uppercase())
+    } else {
+        format!("Job:{}", job.name.to_uppercase())
+    };
+    let root_type = if is_procedure { "Proc" } else { "Job" };
+    let root_label = if is_procedure {
+        format!("PROC {}", job.name)
+    } else {
+        job.name.clone()
+    };
 
     ctx.add_node(json!({
-        "id": job_id,
-        "label": job.name,
-        "type": "Job",
+        "id": root_id,
+        "label": root_label,
+        "type": root_type,
         "x": COL_STEP,
         "y": y,
         "w": SUB_W,
@@ -189,7 +226,7 @@ pub fn layout_flow_graph(result: &AnalysisResult) -> (Vec<Value>, Vec<Value>) {
         "section": 4,
     }));
 
-    let mut prev_id = job_id.clone();
+    let mut prev_id = root_id.clone();
     y += ROW_GAP;
 
     let segments = build_layout_segments(steps);
@@ -747,7 +784,7 @@ fn finalize_proc_groups(ctx: &mut LayoutCtx, segments: &[Segment<'_>]) {
             "boxH": max_y - min_y,
             "spineY": spine_y,
             "collapsedY": collapsed_y,
-            "line": group_steps[0].span.line,
+            "line": group_steps.first().map(|s| s.span.line).unwrap_or(0),
             "file": "primary",
             "section": 4,
             "externalKey": proc.to_lowercase(),

@@ -114,6 +114,10 @@ export function SearchWorkspace() {
     const kind = String(r.kind ?? r.entity_kind ?? "program");
     if (openEntityInEditor(tree?.groups, program, kind, openFile)) return;
     setGraphCenter({ kind, name: program.replace(/\.[^.]+$/, "").toUpperCase() });
+    useWorkspaceStore.getState().setSelectedEntity({
+      kind,
+      name: program.replace(/\.[^.]+$/, "").toUpperCase(),
+    });
     setActiveWorkspace("program");
   }
 

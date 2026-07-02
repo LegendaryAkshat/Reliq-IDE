@@ -55,7 +55,14 @@ pub fn analyze_jcl_viewer(
         .map(|s| s.to_string_lossy().to_string())
         .unwrap_or_default();
 
-    let result = engine.analyze_source(content, &source_file, &member_name);
+    let mut result = engine.analyze_source(content, &source_file, &member_name);
+    if result.jobs.is_empty() {
+        if let Some(proc) = result.procs.first() {
+            result
+                .summaries
+                .push(summary::build_proc_summary(proc, &source_file));
+        }
+    }
     let related = resolve_related_files(&result, index, Some(root));
     let file_meta = enrich_file_meta(&related, index, path.parent().unwrap_or(root));
     let panels = build_file_panels(&file_meta, path);

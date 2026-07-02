@@ -14,7 +14,8 @@ import { EmptyState } from "@/design-system/EmptyState";
 
 import { cn } from "@/lib/utils";
 
-import { editorAnalysisKind, supportsEditorAnalysis } from "@/lib/editorAnalysis";
+import { editorAnalysisKind, editorSecondaryTabLabel, isValidEditorModeForExt } from "@/lib/editorAnalysis";
+import { filePathBreadcrumb } from "@/lib/filePreview";
 
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { useSettingsStore } from "@/stores/settingsStore";
@@ -25,6 +26,8 @@ import { showToast } from "@/lib/toast";
 
 import { EditorAnalysisPanel } from "@/components/EditorAnalysisPanel";
 
+import { MarkdownPreviewPanel } from "@/components/MarkdownPreviewPanel";
+
 import { MonacoPane } from "@/components/MonacoPane";
 
 import { BottomPanelTabs } from "@/shell/BottomPanel";
@@ -32,6 +35,8 @@ import { BottomPanelTabs } from "@/shell/BottomPanel";
 import { Button } from "@/design-system/Button";
 
 import { ReferenceList, mapFileReferenceRow } from "@/design-system/ReferenceList";
+
+import { ProjectFileTree } from "@/components/ProjectFileTree";
 
 
 
@@ -88,12 +93,12 @@ export function EditorWorkspace() {
 
 
   const active = tabs.find((t) => t.path === activePath);
+  const breadcrumb = active ? filePathBreadcrumb(active.path) : null;
   const analysisKind = editorAnalysisKind(active?.ext ?? "");
-
+  const secondaryTabLabel = editorSecondaryTabLabel(active?.ext ?? "");
   useEffect(() => {
-    if (mode === "analysis" && !supportsEditorAnalysis(active?.ext ?? "")) {
-      setEditorMode("code");
-    }
+    if (!active?.ext || isValidEditorModeForExt(mode, active.ext)) return;
+    setEditorMode("code");
   }, [activePath, active?.ext, mode, setEditorMode]);
 
 
@@ -191,39 +196,13 @@ export function EditorWorkspace() {
 
             <div className="px-2 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-cx-muted">{g.label}</div>
 
-            {g.files.slice(0, 30).map((f) => {
-
-              const Icon = fileIcon(g.ext);
-
-              return (
-
-                <button
-
-                  key={f.path}
-
-                  type="button"
-
-                  onClick={() => openFile({ path: f.path, name: f.name, ext: g.ext })}
-
-                  className={cn(
-
-                    "flex w-full items-center gap-2 truncate rounded-md px-2 py-1.5 text-left text-xs transition-colors",
-
-                    activePath === f.path ? "bg-overlay-muted text-cx-text" : "text-cx-muted hover:bg-overlay-hover hover:text-cx-text",
-
-                  )}
-
-                >
-
-                  <Icon size={13} className="shrink-0 opacity-60" />
-
-                  <span className="truncate font-mono">{f.name}</span>
-
-                </button>
-
-              );
-
-            })}
+            <ProjectFileTree
+              files={g.files}
+              ext={g.ext}
+              activePath={activePath ?? undefined}
+              fileIcon={fileIcon(g.ext)}
+              onOpenFile={openFile}
+            />
 
           </div>
 
@@ -333,16 +312,18 @@ export function EditorWorkspace() {
               >
                 Source
               </button>
-              {analysisKind !== null && (
+              {secondaryTabLabel && (
                 <button
                   type="button"
                   className={cn(
                     "rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
-                    mode === "analysis" ? "bg-interactive-muted text-interactive" : "text-cx-muted hover:text-cx-text",
+                    (mode === "analysis" || mode === "preview")
+                      ? "bg-interactive-muted text-interactive"
+                      : "text-cx-muted hover:text-cx-text",
                   )}
-                  onClick={() => setEditorMode("analysis")}
+                  onClick={() => setEditorMode(secondaryTabLabel === "Preview" ? "preview" : "analysis")}
                 >
-                  Analysis
+                  {secondaryTabLabel}
                 </button>
               )}
             </div>
@@ -380,10 +361,18 @@ export function EditorWorkspace() {
 
           <div className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden text-[10px] text-cx-muted">
           <span className="shrink-0 uppercase tracking-wider">estate</span>
-          <ChevronRight size={10} className="shrink-0 opacity-40" />
-          <span className="shrink-0 uppercase tracking-wider">{active.ext}</span>
-          <ChevronRight size={10} className="shrink-0 opacity-40" />
-          <span className="truncate font-medium text-cx-text">{active.name}</span>
+          {breadcrumb?.folders.map((folder) => (
+            <span key={folder} className="flex min-w-0 items-center gap-1">
+              <ChevronRight size={10} className="shrink-0 opacity-40" />
+              <span className="shrink-0 uppercase tracking-wider">{folder}</span>
+            </span>
+          ))}
+          {breadcrumb && (
+            <>
+              <ChevronRight size={10} className="shrink-0 opacity-40" />
+              <span className="truncate font-medium text-cx-text">{breadcrumb.fileName}</span>
+            </>
+          )}
           </div>
 
         </div>
@@ -435,6 +424,10 @@ export function EditorWorkspace() {
             onChange={handleEditorChange}
             revealLine={revealLine}
           />
+
+        ) : mode === "preview" && activePath && fileData ? (
+
+          <MarkdownPreviewPanel content={editorContent_text} fileName={active?.name} />
 
         ) : mode === "analysis" && analysisKind !== null && activePath ? (
 

@@ -65,6 +65,18 @@ mod tests {
     }
 
     #[test]
+    fn proc_body_without_proc_card_parses_steps() {
+        let body_only = r#"//STEP1   EXEC PGM=IEFBR14
+//DD1     DD DSN=HLQ.PROC.DATA,DISP=SHR
+"#;
+        let mut engine = JCLAnalysisEngine::new();
+        let r = engine.analyze_source(body_only, "BLDCIDB2.prc", "BLDCIDB2");
+        assert_eq!(r.procs.len(), 1, "errors: {:?}", r.errors);
+        assert_eq!(r.procs[0].name, "BLDCIDB2");
+        assert_eq!(r.procs[0].steps.len(), 1);
+    }
+
+    #[test]
     fn proc_catalog_registers_inner_steps() {
         let proc_jcl = r#"//MYPROC  PROC
 //STEP1   EXEC PGM=IEFBR14

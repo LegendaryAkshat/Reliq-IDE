@@ -172,7 +172,18 @@ fn extract_proc_defaults(proc: &mut ProcNode) {
     }
 }
 
-pub fn build_ast_from_normalized(lines: &[NormalizedLine]) -> (Option<AstRoot>, Vec<String>) {
+fn is_proc_source(source_file: &str, member_name: &str) -> bool {
+    let sf = source_file.to_lowercase();
+    if sf.ends_with(".prc") || sf.ends_with(".proc") {
+        return true;
+    }
+    !member_name.is_empty() && (sf.contains(".prc") || sf.contains(".proc"))
+}
+
+pub fn build_ast_from_normalized(
+    lines: &[NormalizedLine],
+    member_name: &str,
+) -> (Option<AstRoot>, Vec<String>) {
     let mut errors = Vec::new();
     let mut parser = JCLParser::new();
     let parse_lines: Vec<(String, String)> = lines
@@ -198,6 +209,26 @@ pub fn build_ast_from_normalized(lines: &[NormalizedLine]) -> (Option<AstRoot>, 
     let mut inside_proc = false;
     let mut concat_counter: u32 = 0;
     let mut last_dd: Option<DDNode> = None;
+
+    let source_file = lines
+        .first()
+        .map(|l| l.span.source_file.as_str())
+        .unwrap_or("");
+    let assume_proc = is_proc_source(source_file, member_name);
+    if assume_proc {
+        let proc_name = if member_name.is_empty() {
+            "PROC".to_string()
+        } else {
+            member_name.to_uppercase()
+        };
+        let span = lines
+            .iter()
+            .find(|l| l.kind == "statement")
+            .map(|l| l.span.clone())
+            .unwrap_or_else(|| SourceSpan::new(source_file, 1, 0, ""));
+        inside_proc = true;
+        root = Some(AstRoot::Proc(ProcNode::new(proc_name, vec![], span)));
+    }
 
     for item in &tree.statements {
         match item {
@@ -249,8 +280,16 @@ pub fn build_ast_from_normalized(lines: &[NormalizedLine]) -> (Option<AstRoot>, 
                         );
                         extract_proc_defaults(&mut proc);
                         inside_proc = true;
-                        if root.is_none() {
-                            root = Some(AstRoot::Proc(proc));
+                        match &mut root {
+                            Some(AstRoot::Proc(existing)) => {
+                                existing.name = proc.name;
+                                existing.parameters = proc.parameters;
+                                existing.defaults = proc.defaults;
+                                existing.span = proc.span;
+                                existing.symbolics = proc.symbolics;
+                            }
+                            None => root = Some(AstRoot::Proc(proc)),
+                            _ => {}
                         }
                     }
                     "PEND" => {
@@ -341,6 +380,10 @@ pub fn build_ast_from_normalized(lines: &[NormalizedLine]) -> (Option<AstRoot>, 
         }
     } else if root.is_none() {
         errors.push("No JOB or PROC statement found".to_string());
+    } else if let Some(AstRoot::Proc(proc)) = &root {
+        if proc.steps.is_empty() {
+            errors.push("PROC contains no EXEC steps".to_string());
+        }
     }
 
     (root, errors)
@@ -370,5 +413,5 @@ pub fn parse_jcl_source(
     } else {
         lines
     };
-    build_ast_from_normalized(&lines)
+    build_ast_from_normalized(&lines, member_name)
 }

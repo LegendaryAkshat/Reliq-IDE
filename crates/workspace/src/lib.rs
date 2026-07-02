@@ -8,16 +8,18 @@ mod subgraph;
 mod entry_program;
 mod feedback;
 mod neo4j_export;
+mod used_by;
 mod file_preview;
 
 pub use file_preview::{classify_file_preview, FilePreviewKind};
 
-pub use store::{entity_id, dependencies_of, dependents_of, entities_by_kind};
+pub use store::{entity_id, dependencies_of, dependents_of, entities_by_kind, find_entity_by_name, resolve_entity};
 pub use queries::EstateQueryEngine;
 pub use subgraph::build_subgraph;
 pub use entry_program::pick_entry_program;
 pub use feedback::{apply_feedback, list_feedback, new_feedback};
 pub use neo4j_export::export_estate_cypher_script;
+pub use used_by::{collect_file_used_by, used_by_to_json, UsedByEntry};
 
 pub use error::WorkspaceError;
 pub use service::{

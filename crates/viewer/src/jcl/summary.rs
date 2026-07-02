@@ -1,6 +1,7 @@
 //! Deterministic HTML step summary from the static JCL parser (no LLM).
 
-use reliq_jcl_engine::models::output::AnalysisResult;
+use reliq_jcl_engine::models::ast::{ProcNode, StepNode};
+use reliq_jcl_engine::models::output::{AnalysisResult, JobSummary, StepSummary};
 
 fn html_escape(s: &str) -> String {
     s.replace('&', "&amp;")
@@ -9,18 +10,44 @@ fn html_escape(s: &str) -> String {
         .replace('"', "&quot;")
 }
 
-pub fn build_graph_summary(result: &AnalysisResult) -> String {
-    let summary = match result.summaries.first() {
-        Some(s) => s,
-        None => {
-            return "<p class='summary-empty'>No analysis summary available.</p>".to_string();
-        }
-    };
+fn step_summary_from_node(step: &StepNode) -> StepSummary {
+    StepSummary {
+        step: step.name.clone(),
+        launcher: step.exec_node.pgm.clone(),
+        program: step.exec_node.pgm.clone(),
+        proc: step
+            .exec_node
+            .proc
+            .clone()
+            .or(step.original_proc.clone()),
+        psb: None,
+        db2_plan: None,
+        utility: None,
+        datasets: step
+            .exec_node
+            .dds
+            .iter()
+            .filter_map(|d| d.dsn.clone())
+            .collect(),
+        produces: Vec::new(),
+        consumes: Vec::new(),
+    }
+}
 
+pub fn build_proc_summary(proc: &ProcNode, source_file: &str) -> JobSummary {
+    JobSummary {
+        job: proc.name.clone(),
+        source_file: source_file.to_string(),
+        steps: proc.steps.iter().map(step_summary_from_node).collect(),
+        metadata: serde_json::json!({ "artifact_kind": "procedure" }),
+    }
+}
+
+fn render_summary_html(title: &str, summary: &JobSummary) -> String {
     let mut parts = vec![
         "<div class='graph-summary'>".to_string(),
         format!(
-            "<p class='summary-lead'>Job <strong>{}</strong> — {} step(s). \
+            "<p class='summary-lead'>{title} <strong>{}</strong> — {} step(s). \
              Built by the static JCL engine (no AI / no LLM).</p>",
             html_escape(&summary.job),
             summary.steps.len()
@@ -93,4 +120,20 @@ pub fn build_graph_summary(result: &AnalysisResult) -> String {
     parts.push("</ul></section>".to_string());
     parts.push("</div>".to_string());
     parts.join("")
+}
+
+pub fn build_graph_summary(result: &AnalysisResult) -> String {
+    if let Some(summary) = result.summaries.first() {
+        let title = if result.jobs.is_empty() && !result.procs.is_empty() {
+            "Procedure"
+        } else {
+            "Job"
+        };
+        return render_summary_html(title, summary);
+    }
+    if let Some(proc) = result.procs.first() {
+        let summary = build_proc_summary(proc, "");
+        return render_summary_html("Procedure", &summary);
+    }
+    "<p class='summary-empty'>No analysis summary available.</p>".to_string()
 }

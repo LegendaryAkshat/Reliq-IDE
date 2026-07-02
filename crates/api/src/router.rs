@@ -138,10 +138,14 @@ pub fn dispatch(
                 .as_ref()
                 .and_then(|q| q.get("theme").cloned())
                 .unwrap_or_else(|| "dark".to_string());
+            let force_refresh = query
+                .as_ref()
+                .and_then(|q| q.get("refresh").cloned())
+                .is_some_and(|v| matches!(v.as_str(), "1" | "true" | "yes"));
             let file_resp = service.get_file(project_id, &file_path).map_err(|e| e.to_string())?;
             let root = service.resolve_project(project_id).map_err(|e| e.to_string())?;
             let index = ensure_index_cached(&service, project_id).ok();
-            Ok(build_viewer_response(
+            let mut resp = build_viewer_response(
                 &root,
                 &file_path,
                 &file_resp.content,
@@ -149,7 +153,27 @@ pub fn dispatch(
                 &file_resp.extension,
                 &theme,
                 index.as_ref(),
-            ))
+                force_refresh,
+            );
+            if matches!(
+                file_resp.extension.to_lowercase().as_str(),
+                "cpy" | "copy" | "prc" | "proc"
+            ) {
+                let store = service.get_estate(project_id).ok();
+                let used_by = reliq_workspace::used_by_to_json(
+                    &reliq_workspace::collect_file_used_by(
+                        store.as_ref(),
+                        index.as_ref(),
+                        &root,
+                        &file_path,
+                        &file_resp.extension,
+                    ),
+                );
+                if let Some(obj) = resp.as_object_mut() {
+                    obj.insert("used_by".to_string(), json!(used_by));
+                }
+            }
+            Ok(resp)
         }
         ["reindex"] => {
             #[derive(Deserialize)]
@@ -718,10 +742,34 @@ fn handle_program_intelligence(
     let kind = query.as_ref().and_then(|q| q.get("kind").cloned()).unwrap_or_else(|| "program".to_string());
     let root = service.resolve_project(project_id).map_err(|e| e.to_string())?;
     let snap = service.get_estate(project_id).map_err(|e| e.to_string())?;
-    let entity_id = reliq_workspace::entity_id(&kind, &name);
-    let Some(ent) = snap.entities.get(&entity_id) else {
-        return Err(format!("Entity not found: {entity_id}"));
+    let navigator = build_navigator_rich(&snap);
+
+    let Some((ent, entity_id)) = reliq_workspace::resolve_entity(&snap, &kind, &name) else {
+        return Ok(json!({
+            "entity": null,
+            "indexed": false,
+            "impact": {
+                "dependencies": [],
+                "dependents": [],
+                "summary": format!("{name} is not in the estate index yet — dependencies cannot be calculated."),
+            },
+            "risk": "low",
+            "dependency_risk": "low",
+            "fan_in": 0,
+            "fan_out": 0,
+            "dependency_count": 0,
+            "modified": null,
+            "criticality": "—",
+            "business_purpose": format!("{name} exists as a source file but has not been indexed as an estate entity."),
+            "owner": "—",
+            "navigator": navigator,
+            "ai_confidence": 0,
+            "technical_summary": "Rebuild the estate index from the dashboard to analyze dependencies and flow for this artifact.",
+            "ai_summary": format!("{name} was not found in the knowledge graph ({kind}:{name}). Open the source in the editor or trigger an estate rebuild to populate analysis."),
+        }));
     };
+
+    let resolved_kind = ent.kind.clone();
     let qe = EstateQueryEngine::new(&snap);
     let fan_in = reliq_workspace::dependents_of(&snap, &entity_id).len();
     let fan_out = reliq_workspace::dependencies_of(&snap, &entity_id).len();
@@ -732,7 +780,7 @@ fn handle_program_intelligence(
     } else {
         "low"
     };
-    let impact = qe.impact_of_entity(&kind, &name);
+    let impact = qe.impact_of_entity(&resolved_kind, &ent.name);
     let modified = ent.source_files.first().and_then(|sf| {
         let p = root.join(sf);
         let modified = std::fs::metadata(&p).ok()?.modified().ok()?;
@@ -740,13 +788,13 @@ fn handle_program_intelligence(
         Some(datetime.to_rfc3339())
     });
 
-    let navigator = build_navigator_rich(&snap);
     let ai_confidence = entity_ai_confidence(ent, fan_in, fan_out);
-    let tech_summary = technical_summary(ent, &kind, &name, fan_in, fan_out, &snap, &entity_id);
+    let tech_summary = technical_summary(ent, &resolved_kind, &ent.name, fan_in, fan_out, &snap, &entity_id);
     let impact_summary = impact.get("summary").and_then(|v| v.as_str()).unwrap_or("");
 
     Ok(json!({
         "entity": ent,
+        "indexed": true,
         "impact": impact,
         "risk": risk,
         "dependency_risk": risk,
@@ -761,12 +809,12 @@ fn handle_program_intelligence(
             .and_then(|v| v.as_str())
             .filter(|s| !s.is_empty() && !s.starts_with("Enterprise program"))
             .map(str::to_string)
-            .unwrap_or_else(|| business_purpose_for(&kind, &name)),
+            .unwrap_or_else(|| business_purpose_for(&resolved_kind, &ent.name)),
         "owner": ent.properties.get("owner").cloned().unwrap_or(json!("Application Team")),
         "navigator": navigator,
         "ai_confidence": ai_confidence,
         "technical_summary": tech_summary,
-        "ai_summary": format!("{name} is a {kind} with {fan_out} outbound and {fan_in} inbound dependencies. Risk level: {risk}. {impact_summary}")
+        "ai_summary": format!("{} is a {} with {} outbound and {} inbound dependencies. Risk level: {}. {}", ent.name, resolved_kind, fan_out, fan_in, risk, impact_summary)
     }))
 }
 

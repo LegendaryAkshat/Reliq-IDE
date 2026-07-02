@@ -224,6 +224,16 @@ pub fn build_cobol_graph_payload(layout: &Value, theme: &str) -> Value {
             }
         }
     }
+    if let Some(copy_e) = layout.get("copy_edges").and_then(|v| v.as_array()) {
+        for e in copy_e {
+            edges.push(json!({
+                "from": e.get("from").cloned().unwrap_or(json!("")),
+                "to": e.get("to").cloned().unwrap_or(json!("")),
+                "kind": "copy",
+                "line": e.get("line"),
+            }));
+        }
+    }
 
     let para_x = layout["para_x"].as_i64().unwrap_or(240);
     let para_w = layout["para_w"].as_i64().unwrap_or(190);

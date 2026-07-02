@@ -814,13 +814,47 @@ impl WorkspaceService {
         file_path: &str,
     ) -> Result<serde_json::Value, WorkspaceError> {
         let store = self.get_estate(project_id)?;
+        let root = self.resolve_project(project_id)?;
+        let ext = std::path::Path::new(file_path)
+            .extension()
+            .and_then(|s| s.to_str())
+            .unwrap_or("")
+            .to_lowercase();
         let name = std::path::Path::new(file_path)
             .file_stem()
             .and_then(|s| s.to_str())
             .unwrap_or("")
             .to_uppercase();
 
-        let mut eid = crate::entity_id("program", &name);
+        let preferred_kind = match ext.as_str() {
+            "cpy" | "copy" => Some("copybook"),
+            "prc" | "proc" => Some("jcl_proc"),
+            "jcl" => Some("jcl_job"),
+            "cbl" | "cob" | "cobol" | "sqb" => Some("program"),
+            _ => None,
+        };
+
+        let mut eid = preferred_kind
+            .map(|kind| crate::entity_id(kind, &name))
+            .filter(|id| store.entities.contains_key(id))
+            .or_else(|| {
+                store
+                    .entities
+                    .values()
+                    .find(|e| e.name.eq_ignore_ascii_case(&name))
+                    .map(|e| e.id.clone())
+            })
+            .unwrap_or_else(|| crate::entity_id(preferred_kind.unwrap_or("program"), &name));
+
+        let index = self.ensure_index(project_id).ok();
+        let used_by = crate::used_by_to_json(&crate::collect_file_used_by(
+            Some(&store),
+            index.as_ref(),
+            &root,
+            file_path,
+            &ext,
+        ));
+
         if !store.entities.contains_key(&eid) {
             if let Some(ent) = crate::store::find_entity_by_name(&store, &name) {
                 eid = ent.id.clone();
@@ -832,7 +866,8 @@ impl WorkspaceService {
                 "path": file_path,
                 "entity": null,
                 "dependents": [],
-                "dependencies": []
+                "dependencies": [],
+                "used_by": used_by,
             }));
         }
 
@@ -855,6 +890,7 @@ impl WorkspaceService {
             "entity": crate::EstateQueryEngine::entity_to_json(entity),
             "dependents": dependents,
             "dependencies": deps,
+            "used_by": used_by,
         }))
     }
 

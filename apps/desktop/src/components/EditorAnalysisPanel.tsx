@@ -2,6 +2,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, RefreshCw } from "lucide-react";
 
 import { api, ApiError, type CobolFlowGraph, type JclFlowGraph, type ViewerResponse } from "@/api/client";
+import { CopybookAnalysisView } from "@/components/CopybookAnalysisView";
+import { UsedByPanel } from "@/components/UsedByPanel";
 import { FlowViewerFrame } from "@/components/FlowViewerFrame";
 import { Button } from "@/design-system/Button";
 import { EmptyState } from "@/design-system/EmptyState";
@@ -9,17 +11,24 @@ import { CobolFlowView } from "@/design-system/cobol-flow";
 import { useFlowGraphNavigation } from "@/design-system/graph/shared";
 import { JclFlowView } from "@/design-system/jcl-flow";
 import type { EditorAnalysisKind } from "@/lib/editorAnalysis";
+import { extFromPath } from "@/lib/filePreview";
+import { useWorkspaceStore } from "@/stores/workspaceStore";
 
 function JclAnalysisContent({
   graph,
   summaryHtml,
   jobName,
+  variant = "job",
+  usedBy = [],
   onNavigateToLine,
 }: {
   graph: JclFlowGraph;
   summaryHtml?: string | null;
   jobName?: string;
+  variant?: "job" | "procedure";
+  usedBy?: ViewerResponse["used_by"];
   onNavigateToLine: (line: number) => void;
+  onOpenUsedByFile?: (path: string, name: string) => void;
 }) {
   const { openRelatedFile, openRelatedPath } = useFlowGraphNavigation({
     extMap: graph.extMap,
@@ -31,6 +40,8 @@ function JclAnalysisContent({
       graph={graph}
       summaryHtml={summaryHtml}
       jobName={jobName}
+      variant={variant}
+      usedBy={usedBy}
       onNavigateToLine={onNavigateToLine}
       onOpenRelatedFile={openRelatedFile}
       onOpenRelatedPath={openRelatedPath}
@@ -58,7 +69,7 @@ interface EditorAnalysisPanelProps {
   projectId: string;
   activePath: string;
   theme: string;
-  analysisKind: Exclude<EditorAnalysisKind, null>;
+  analysisKind: EditorAnalysisKind;
   programName?: string;
   onNavigateToLine: (line: number) => void;
 }
@@ -72,11 +83,24 @@ export function EditorAnalysisPanel({
   onNavigateToLine,
 }: EditorAnalysisPanelProps) {
   const qc = useQueryClient();
+  const openFile = useWorkspaceStore((s) => s.openFile);
+
+  function openUsedByFile(path: string, name: string) {
+    const ext = extFromPath(path);
+    const baseName = path.split(/[/\\]/).pop() ?? name;
+    openFile({ path, name: baseName, ext: ext || "txt" });
+  }
 
   const { data: viewerData, isPending, isLoading, isError, error, isFetching } = useQuery({
     queryKey: ["viewer", projectId, activePath, theme],
     queryFn: () => api.viewer(projectId, activePath, theme),
     enabled: !!projectId && !!activePath,
+  });
+
+  const { data: outline } = useQuery({
+    queryKey: ["outline", projectId, activePath],
+    queryFn: () => api.fileOutline(projectId, activePath),
+    enabled: !!projectId && !!activePath && analysisKind === "copybook",
   });
 
   const loading = isPending || isLoading || isFetching;
@@ -85,7 +109,7 @@ export function EditorAnalysisPanel({
     void qc.invalidateQueries({ queryKey: ["viewer", projectId, activePath, theme] });
     void qc.fetchQuery({
       queryKey: ["viewer", projectId, activePath, theme],
-      queryFn: () => api.viewer(projectId, activePath, theme),
+      queryFn: () => api.viewer(projectId, activePath, theme, true),
     });
   }
 
@@ -129,7 +153,9 @@ export function EditorAnalysisPanel({
       viewerData={viewerData}
       analysisKind={analysisKind}
       programName={programName}
+      outlineSymbols={outline?.symbols}
       onNavigateToLine={onNavigateToLine}
+      onOpenFile={openUsedByFile}
       onRebuild={retryLoad}
     />
   );
@@ -139,23 +165,42 @@ function AnalysisContent({
   viewerData,
   analysisKind,
   programName,
+  outlineSymbols,
   onNavigateToLine,
+  onOpenFile,
   onRebuild,
 }: {
   viewerData: ViewerResponse;
-  analysisKind: Exclude<EditorAnalysisKind, null>;
+  analysisKind: EditorAnalysisKind;
   programName?: string;
+  outlineSymbols?: { kind: string; name: string; line: number }[];
   onNavigateToLine: (line: number) => void;
+  onOpenFile: (path: string, name: string) => void;
   onRebuild: () => void;
 }) {
   const kind = viewerData.kind;
   const graph = viewerData.graph;
+  const usedBy = viewerData.used_by ?? [];
   const nodeCount =
     kind === "cobol"
       ? (graph as CobolFlowGraph | null)?.nodes?.length ?? 0
       : kind === "jcl"
         ? (graph as JclFlowGraph | null)?.nodes?.length ?? 0
         : 0;
+
+  if (analysisKind === "copybook" && kind === "cobol") {
+    return (
+      <CopybookAnalysisView
+        viewerData={viewerData}
+        copybookName={programName}
+        outlineSymbols={outlineSymbols}
+        usedBy={usedBy}
+        onNavigateToLine={onNavigateToLine}
+        onOpenFile={onOpenFile}
+        onRebuild={onRebuild}
+      />
+    );
+  }
 
   if (kind === "cobol" && analysisKind === "cobol") {
     if (nodeCount > 0) {
@@ -176,23 +221,37 @@ function AnalysisContent({
     );
   }
 
-  if (kind === "jcl" && analysisKind === "jcl") {
+  if (kind === "jcl" && (analysisKind === "jcl" || analysisKind === "jcl_procedure")) {
     if (nodeCount > 0) {
       return (
         <JclAnalysisContent
           graph={normalizeJclGraph(graph as JclFlowGraph)}
           summaryHtml={viewerData.summary_html}
           jobName={programName}
+          variant={analysisKind === "jcl_procedure" ? "procedure" : "job"}
+          usedBy={usedBy}
           onNavigateToLine={onNavigateToLine}
         />
       );
     }
     return (
-      <AnalysisEmpty
-        title="No JCL flow nodes"
-        summaryHtml={viewerData.summary_html}
-        onRebuild={onRebuild}
-      />
+      <div className="flex h-full flex-col overflow-auto bg-surface-workspace">
+        {analysisKind === "jcl_procedure" && (
+          <div className="shrink-0 border-b border-overlay px-6 py-4">
+            <UsedByPanel
+              title="Used by JCL jobs"
+              emptyLabel="No JCL jobs reference this procedure in the indexed codebase."
+              entries={usedBy}
+              onOpenFile={onOpenFile}
+            />
+          </div>
+        )}
+        <AnalysisEmpty
+          title={analysisKind === "jcl_procedure" ? "No procedure flow nodes" : "No JCL flow nodes"}
+          summaryHtml={viewerData.summary_html}
+          onRebuild={onRebuild}
+        />
+      </div>
     );
   }
 

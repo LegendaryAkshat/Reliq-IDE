@@ -56,6 +56,77 @@ mod viewer_tests {
     }
 
     #[test]
+    fn jcl_procedure_body_only_file_returns_graph_nodes() {
+        let proc_jcl = r#"//STEP1   EXEC PGM=IKJEFT01
+//SYSTSIN  DD *
+  DSN SYSTEM(DB2G)
+  RUN PROGRAM(BLDCIDB2) PLAN(CICDBAT)
+//SYSPRINT DD SYSOUT=*
+//SYSUDUMP DD SYSOUT=*
+"#;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("BLDCIDB2.prc");
+        std::fs::write(&path, proc_jcl).unwrap();
+        let (_result, _related, nodes, _edges, _panels, summary) =
+            analyze_jcl_viewer(proc_jcl, &path, dir.path(), None);
+        assert!(!nodes.is_empty(), "expected body-only procedure layout nodes");
+        assert!(!summary.is_empty());
+    }
+
+    #[test]
+    fn jcl_procedure_viewer_returns_graph_nodes() {
+        let proc_jcl = r#"//MYPROC  PROC
+//STEP1   EXEC PGM=IEFBR14
+//DD1     DD DSN=HLQ.PROC.DATA,DISP=SHR
+//PEND
+"#;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("myproc.prc");
+        std::fs::write(&path, proc_jcl).unwrap();
+        let (_result, _related, nodes, edges, _panels, summary) =
+            analyze_jcl_viewer(proc_jcl, &path, dir.path(), None);
+        assert!(!nodes.is_empty(), "expected procedure layout nodes");
+        assert!(
+            nodes.iter().any(|n| n.get("type").and_then(|t| t.as_str()) == Some("Proc")),
+            "expected Proc root node"
+        );
+        let graph = build_jcl_graph_payload(
+            &nodes,
+            &edges,
+            &std::collections::HashMap::new(),
+            &summary,
+            Some("dark"),
+        );
+        assert!(
+            graph
+                .get("nodes")
+                .and_then(|v: &serde_json::Value| v.as_array())
+                .is_some_and(|a| !a.is_empty())
+        );
+    }
+
+    #[test]
+    fn cobol_viewer_handles_single_paragraph_program() {
+        let src = r#"       IDENTIFICATION DIVISION.
+       PROGRAM-ID. ONEPARA.
+       PROCEDURE DIVISION.
+       MAIN.
+           DISPLAY 'ONLY'
+           GOBACK.
+"#;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("onepara.cbl");
+        std::fs::write(&path, src).unwrap();
+        let (_result, layout, _summary) = analyze_cobol_viewer(src, &path, dir.path());
+        let graph = build_cobol_graph_payload(&layout, "dark");
+        let nodes = graph
+            .get("nodes")
+            .and_then(|v: &serde_json::Value| v.as_array())
+            .unwrap();
+        assert!(!nodes.is_empty(), "expected COBOL graph nodes for single-paragraph program");
+    }
+
+    #[test]
     fn cobol_viewer_returns_graph_payload() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("hello.cbl");
@@ -82,6 +153,7 @@ mod viewer_tests {
             "jcl",
             "dark",
             None,
+            false,
         );
         let resp2 = build_viewer_response(
             dir.path(),
@@ -91,6 +163,7 @@ mod viewer_tests {
             "jcl",
             "dark",
             None,
+            false,
         );
         assert_eq!(resp1["kind"], resp2["kind"]);
         assert_eq!(
