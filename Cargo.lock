@@ -2733,6 +2733,7 @@ dependencies = [
  "reliq-cache-db",
  "reliq-config",
  "reliq-core",
+ "reliq-graph",
  "reliq-workspace",
  "reqwest 0.12.28",
  "serde",

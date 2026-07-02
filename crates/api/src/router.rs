@@ -1,7 +1,11 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-use reliq_ai::{chat, chat_stream, get_openai_api_key};
+use reliq_ai::{
+    build_lexical_index, chat, chat_stream, domain_search, embed_index, ensure_rag_index,
+    is_embeddings_configured, masked_settings, merge_settings_update, rag_modes_available, rag_status_for_project,
+    save_ai_settings, test_ai_connection, AiSettingsUpdate,
+};
 use reliq_cache_db::CacheDb;
 use reliq_datasets::handle_datasets_route;
 use reliq_estate_engine::{
@@ -49,10 +53,28 @@ pub fn dispatch(
     let parts_with_root: Vec<&str> = std::iter::once("").chain(parts.iter().copied()).collect();
 
     if path == "/health" {
+        let ai = masked_settings();
+        let rag_modes = rag_modes_available();
         return Ok(json!({
             "status": "ok",
-            "openai_key_set": get_openai_api_key().is_some(),
+            "ai_configured": ai.configured,
+            "ai_provider": ai.provider.as_str(),
+            "embeddings_available": ai.embeddings_available,
+            "openai_key_set": ai.configured,
+            "rag_modes": rag_modes,
         }));
+    }
+
+    if path == "/v1/settings/ai" {
+        return match method.as_str() {
+            "GET" => handle_get_ai_settings(),
+            "PUT" => handle_put_ai_settings(body),
+            _ => Err(format!("Method not allowed: {method}")),
+        };
+    }
+
+    if path == "/v1/settings/ai/test" && method == "POST" {
+        return handle_test_ai_settings(body);
     }
 
     // /terminal/*
@@ -217,6 +239,8 @@ pub fn dispatch(
         }
         ["chat"] => handle_chat(project_id, &service, body),
         ["chat", "stream"] => handle_chat_stream(project_id, &service, body),
+        ["rag", "status"] => handle_rag_status(project_id, &service),
+        ["rag", "ensure"] if method == "POST" => handle_rag_ensure(project_id, &service, &query),
         ["entity"] => handle_entity(project_id, &service, &query),
         ["knowledge", "inventory"] => handle_knowledge_inventory(project_id, &service),
         ["knowledge", "feedback"] if method == "GET" => {
@@ -389,9 +413,17 @@ fn handle_estate_build(
     }
 
     let pid = project_id.to_string();
+    let index_for_rag = index.clone();
     let result = start_estate_build(project_id, &root, index, force, move |snap| {
         let svc = create_service();
-        let _ = svc.cache_estate(&pid, snap);
+        let _ = svc.cache_estate(&pid, snap.clone());
+        if let Ok(root_path) = svc.resolve_project(&pid) {
+            let idx = ensure_index_cached(&svc, &pid).unwrap_or(index_for_rag.clone());
+            let _ = build_lexical_index(&snap, &root_path, &idx);
+            if is_embeddings_configured() {
+                let _ = embed_index(&root_path, &idx);
+            }
+        }
     });
     let mut out = result.as_object().cloned().unwrap_or_default();
     out.insert("project_id".to_string(), json!(project_id));
@@ -462,21 +494,15 @@ fn handle_chat(project_id: &str, service: &reliq_workspace::WorkspaceService, bo
     Ok(json!({
         "answer": resp.answer,
         "sources": resp.sources,
-        "context_preview": resp.context_preview
+        "context_preview": resp.context_preview,
+        "rag_mode": resp.rag_mode,
+        "answer_blocks": resp.answer_blocks,
     }))
 }
 
 fn handle_chat_stream(project_id: &str, service: &reliq_workspace::WorkspaceService, body: Option<Value>) -> Result<Value, String> {
     let (message, hist, focus) = parse_chat_request(body);
     let (ws, root, index, store) = chat_context(project_id, service);
-
-    if get_openai_api_key().is_none() {
-        let mut events = vec![json!({
-            "token": "Set OPENAI_KEY or OPENAI_API_KEY in .env for AI answers."
-        })];
-        events.push(json!({ "done": true, "sources": [], "actions": [] }));
-        return Ok(json!({ "events": events }));
-    }
 
     let stream = chat_stream(
         &message,
@@ -507,8 +533,45 @@ fn handle_chat_stream(project_id: &str, service: &reliq_workspace::WorkspaceServ
         "done": true,
         "sources": stream.sources,
         "actions": actions,
+        "rag_mode": stream.rag_mode,
+        "answer_blocks": stream.answer_blocks,
     }));
     Ok(json!({ "events": events }))
+}
+
+fn handle_rag_status(project_id: &str, service: &reliq_workspace::WorkspaceService) -> Result<Value, String> {
+    let root = service.resolve_project(project_id).map_err(|e| e.to_string())?;
+    let graph_ready = service.get_estate(project_id).is_ok();
+    let index = ensure_index_cached(service, project_id).ok();
+    Ok(rag_status_for_project(
+        project_id,
+        &root,
+        graph_ready,
+        index.as_ref(),
+    ))
+}
+
+fn handle_rag_ensure(
+    project_id: &str,
+    service: &reliq_workspace::WorkspaceService,
+    query: &Option<HashMap<String, String>>,
+) -> Result<Value, String> {
+    let force = query
+        .as_ref()
+        .and_then(|q| q.get("force"))
+        .map(|v| v == "true" || v == "1")
+        .unwrap_or(false);
+    let root = service.resolve_project(project_id).map_err(|e| e.to_string())?;
+    let snap = service.get_estate(project_id).map_err(|e| e.to_string())?;
+    let index = ensure_index_cached(service, project_id).map_err(|e| e.to_string())?;
+    let result = ensure_rag_index(project_id, &snap, &root, &index, force);
+    Ok(json!({
+        "status": result.status,
+        "vector_index_built": result.vector_index_built,
+        "lexical_index_built": result.lexical_index_built,
+        "semantic_index_built": result.semantic_index_built,
+        "reason": result.reason,
+    }))
 }
 
 fn extract_chat_actions(answer: &str) -> Vec<Value> {
@@ -581,8 +644,37 @@ fn handle_knowledge_inventory(project_id: &str, service: &reliq_workspace::Works
         "stats": snap.stats,
         "by_kind": by_kind,
         "file_count": ws.file_count,
-        "edge_count": snap.edges.len()
+        "edge_count": snap.edges.len(),
+        "vector_index_built": vector_index_exists(&service, project_id),
     }))
+}
+
+fn vector_index_exists(service: &reliq_workspace::WorkspaceService, project_id: &str) -> bool {
+    let Ok(root) = service.resolve_project(project_id) else {
+        return false;
+    };
+    let path = root.join(".codebase_explorer").join("vector_index.json");
+    path.is_file()
+}
+
+fn handle_get_ai_settings() -> Result<Value, String> {
+    serde_json::to_value(masked_settings()).map_err(|e| e.to_string())
+}
+
+fn handle_put_ai_settings(body: Option<Value>) -> Result<Value, String> {
+    let update: AiSettingsUpdate =
+        serde_json::from_value(body.unwrap_or(json!({}))).map_err(|e| e.to_string())?;
+    let settings = merge_settings_update(update)?;
+    save_ai_settings(settings)?;
+    serde_json::to_value(masked_settings()).map_err(|e| e.to_string())
+}
+
+fn handle_test_ai_settings(body: Option<Value>) -> Result<Value, String> {
+    let update: AiSettingsUpdate =
+        serde_json::from_value(body.unwrap_or(json!({}))).map_err(|e| e.to_string())?;
+    let settings = merge_settings_update(update)?;
+    test_ai_connection(&settings)?;
+    Ok(json!({ "ok": true, "message": "Connection successful" }))
 }
 
 fn handle_knowledge_feedback_apply(
@@ -619,10 +711,19 @@ fn handle_search(project_id: &str, service: &reliq_workspace::WorkspaceService, 
     let snap = service.get_estate(project_id).map_err(|e| e.to_string())?;
     let root = service.resolve_project(project_id).map_err(|e| e.to_string())?;
     let index = ensure_index_cached(service, project_id).ok();
+    let mut payload = search_business_logic(&snap, query, max_results, Some(root.as_path()), index.as_ref());
+    if let Some(ref idx) = index {
+        let domain = domain_search(query, None, &snap, &root, idx, None);
+        if let Some(obj) = payload.as_object_mut() {
+            obj.insert("answer_blocks".to_string(), serde_json::to_value(&domain.answer_blocks).unwrap_or(json!([])));
+            obj.insert("rag_mode".to_string(), json!(domain.bundle.mode.as_str()));
+            obj.insert("answer".to_string(), json!(domain.answer_text));
+        }
+    }
     Ok(wrap_ir(
         project_id,
         "search_business_logic",
-        search_business_logic(&snap, query, max_results, Some(root.as_path()), index.as_ref()),
+        payload,
     ))
 }
 

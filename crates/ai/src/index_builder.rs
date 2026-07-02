@@ -4,8 +4,8 @@ use std::path::Path;
 
 use reliq_workspace::{dependents_of, EstateQueryEngine, EstateSnapshot, IndexResult};
 
-use crate::config::get_openai_api_key;
-use crate::vector_store::{default_vector_path, VectorChunk, VectorStore};
+use crate::config::is_embeddings_configured;
+use crate::vector_store::{default_vector_path, load_vector_store, VectorChunk, VectorStore};
 
 fn chunk_from_entity(ent: &reliq_workspace::EstateEntity, store: &EstateSnapshot) -> VectorChunk {
     let deps = dependents_of(store, &ent.id);
@@ -68,7 +68,11 @@ fn chunks_from_files(root: &Path, index: &IndexResult, limit: usize) -> Vec<Vect
             metadata.insert("type".into(), serde_json::json!("source"));
             chunks.push(VectorChunk {
                 id: format!("file:{path:?}"),
-                text: format!("Source file {} ({ext}):\n{}", path.file_name().unwrap_or_default().to_string_lossy(), &header.chars().take(6000).collect::<String>()),
+                text: format!(
+                    "Source file {} ({ext}):\n{}",
+                    path.file_name().unwrap_or_default().to_string_lossy(),
+                    &header.chars().take(6000).collect::<String>()
+                ),
                 metadata,
             });
             count += 1;
@@ -77,14 +81,11 @@ fn chunks_from_files(root: &Path, index: &IndexResult, limit: usize) -> Vec<Vect
     chunks
 }
 
-pub fn build_rag_index(
+pub fn collect_rag_chunks(
     store: &EstateSnapshot,
     root: &Path,
     index: &IndexResult,
-) -> Result<VectorStore, String> {
-    if get_openai_api_key().is_none() {
-        return Err("OPENAI_KEY not set".into());
-    }
+) -> Vec<VectorChunk> {
     let qe = EstateQueryEngine::new(store);
     let mut chunks = Vec::new();
     let inv = qe.inventory_summary();
@@ -110,10 +111,77 @@ pub fn build_rag_index(
         chunks.push(chunk_from_entity(ent, store));
     }
     chunks.extend(chunks_from_files(root, index, 150));
+    chunks
+}
 
+/// Build lexical chunk index (no embeddings required).
+pub fn build_lexical_index(
+    store: &EstateSnapshot,
+    root: &Path,
+    index: &IndexResult,
+) -> Result<VectorStore, String> {
+    let chunks = collect_rag_chunks(store, root, index);
     let mut vs = VectorStore::new(chunks);
-    vs.embed_all()?;
     let out = default_vector_path(root);
-    vs.save(&out, Some(root), Some(index))?;
+    vs.save_lexical(&out, Some(root), Some(index))?;
     Ok(vs)
+}
+
+/// Embed an existing lexical index when API key is available.
+pub fn embed_index(root: &Path, index: &IndexResult) -> Result<(), String> {
+    if !is_embeddings_configured() {
+        return Err("Embeddings not configured".into());
+    }
+    let path = default_vector_path(root);
+    let mut vs = if path.is_file() {
+        VectorStore::load(&path)
+    } else {
+        load_vector_store(root, Some(index))
+    };
+    if vs.chunks.is_empty() {
+        return Err("No lexical chunks to embed".into());
+    }
+    vs.embed_all()?;
+    vs.save_semantic(&path, Some(root), Some(index))?;
+    Ok(())
+}
+
+/// Full semantic build: lexical chunks + embeddings.
+pub fn build_rag_index(
+    store: &EstateSnapshot,
+    root: &Path,
+    index: &IndexResult,
+) -> Result<VectorStore, String> {
+    let mut vs = build_lexical_index(store, root, index)?;
+    if is_embeddings_configured() {
+        vs.embed_all()?;
+        let out = default_vector_path(root);
+        vs.save_semantic(&out, Some(root), Some(index))?;
+    }
+    Ok(vs)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use reliq_workspace::IndexResult;
+    use std::collections::HashMap;
+
+    #[test]
+    fn build_lexical_index_succeeds_without_embeddings() {
+        let root = std::env::temp_dir().join(format!("reliq_lexical_test_{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&root);
+        let store = EstateSnapshot::empty(&root);
+        let index = IndexResult {
+            root: root.to_string_lossy().to_string(),
+            files: vec![],
+            by_extension: HashMap::new(),
+            scan_seconds: 0.0,
+            skipped_dirs: 0,
+        };
+        let vs = build_lexical_index(&store, &root, &index).expect("lexical build");
+        assert!(vs.has_chunks());
+        assert!(default_vector_path(&root).is_file());
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }

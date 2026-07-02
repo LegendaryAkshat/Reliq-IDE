@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { useQuery } from "@tanstack/react-query";
 
-import { api } from "@/api/client";
+import { api, type AnswerBlock } from "@/api/client";
 
 import { AICard } from "@/design-system/AICard";
 
@@ -19,16 +19,59 @@ import { SectionLabel } from "@/design-system/SectionLabel";
 import { BottomPanelTabs } from "@/shell/BottomPanel";
 
 import { cn } from "@/lib/utils";
+import { ragModeLabel } from "@/lib/ragMode";
+import { domainAnswerHeader } from "@/lib/answerBlocks";
+import { openEntityInEditor } from "@/lib/workspaceActions";
 
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
 import { showToast } from "@/lib/toast";
+
+import { RetrievalAnswerCards } from "@/components/RetrievalAnswerCards";
 
 
 
 interface Message {
   role: "user" | "assistant";
   content: string;
+  answerBlocks?: AnswerBlock[];
+  answerHeader?: string;
+}
+
+function formatBusinessSearchAnswer(
+  query: string,
+  blocks: AnswerBlock[],
+  ragMode?: string,
+): { header: string; blocks: AnswerBlock[] } {
+  if (!blocks.length) {
+    return {
+      header: `No programs matched "${query}" in the knowledge graph.`,
+      blocks: [],
+    };
+  }
+  return {
+    header: domainAnswerHeader(query, ragMode),
+    blocks,
+  };
+}
+
+function formatImpactSummary(programName: string, data: Record<string, unknown>): string {
+  const summary = (data.impact_summary as Record<string, unknown> | undefined) ?? {};
+  const total = Number(summary.total ?? summary.total_affected ?? 0);
+  const affected = ((data.affected_artifacts as Record<string, unknown>[]) ?? []).slice(0, 5);
+  const lines = [
+    `Impact analysis for ${programName}: ${total} affected artifact(s).`,
+  ];
+  if (affected.length) {
+    lines.push("Top dependents:");
+    for (const item of affected) {
+      const name = String(item.name ?? "unknown");
+      const kind = String(item.type ?? item.kind ?? "artifact");
+      const depth = item.depth != null ? ` (hop ${item.depth})` : "";
+      lines.push(`- ${name} [${kind}]${depth}`);
+    }
+  }
+  return lines.join("\n");
 }
 
 
@@ -47,11 +90,12 @@ export function InvestigationWorkspace() {
   const setActiveWorkspace = useWorkspaceStore((s) => s.setActiveWorkspace);
   const setSelectedJobId = useWorkspaceStore((s) => s.setSelectedJobId);
   const setGraphCenter = useWorkspaceStore((s) => s.setGraphCenter);
+  const openFile = useWorkspaceStore((s) => s.openFile);
 
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
-  const [pendingTool, setPendingTool] = useState<string | null>("impact_analysis");
+  const [pendingTool, setPendingTool] = useState<string | null>(null);
 
   const activeTab = openTabs.find((t) => t.path === activePath);
 
@@ -59,6 +103,14 @@ export function InvestigationWorkspace() {
     queryKey: ["health"],
     queryFn: () => api.health(),
   });
+
+  const { data: ragStatus } = useQuery({
+    queryKey: ["rag-status", projectId],
+    queryFn: () => api.ragStatus(projectId),
+    enabled: !!projectId,
+  });
+
+  const ragLabel = ragModeLabel(health, ragStatus);
 
   const { data: entryData } = useQuery({
     queryKey: ["entry-program", projectId],
@@ -72,8 +124,14 @@ export function InvestigationWorkspace() {
     enabled: !!projectId,
   });
 
+  const { data: tree } = useQuery({
+    queryKey: ["tree", projectId],
+    queryFn: () => api.tree(projectId),
+    enabled: !!projectId,
+  });
+
   const suggestedActions = useMemo(() => {
-    const actions: { label: string; kind: "send" | "job" | "dependency" | "editor"; payload?: string }[] = [];
+    const actions: { label: string; kind: "send" | "search" | "job" | "dependency" | "impact" | "editor"; payload?: string }[] = [];
     const entryName = String(entryData?.program?.name ?? "").replace(/\.[^.]+$/, "").toUpperCase();
     if (entryName) {
       actions.push({
@@ -100,11 +158,16 @@ export function InvestigationWorkspace() {
         kind: "send",
         payload: `Which copybooks does ${prog} use?`,
       });
+      actions.push({
+        label: `Run impact on ${prog}`,
+        kind: "impact",
+        payload: prog,
+      });
     } else {
       actions.push({
         label: "Find programs that calculate interest",
-        kind: "send",
-        payload: "Which programs implement interest calculation?",
+        kind: "search",
+        payload: "interest calculation",
       });
     }
     return actions.slice(0, 4);
@@ -113,6 +176,39 @@ export function InvestigationWorkspace() {
   const focus = activeTab
     ? { path: activeTab.path, name: activeTab.name, ext: activeTab.ext, program_name: activeTab.name.replace(/\.[^.]+$/, "").toUpperCase() }
     : undefined;
+
+  function openProgram(program: string) {
+    if (openEntityInEditor(tree?.groups, program, "program", openFile)) return;
+    setGraphCenter({ kind: "program", name: program.replace(/\.[^.]+$/, "").toUpperCase() });
+    setActiveWorkspace("program");
+  }
+
+  function openCitation(citation: string, program: string) {
+    const fileMatch = citation.match(/^(.+\.(?:cbl|cpy|jcl|CBL|CPY|JCL)):(\d+)$/i)
+      ?? citation.match(/^(.+\.(?:cbl|cpy|jcl|CBL|CPY|JCL))$/i);
+    if (fileMatch) {
+      const path = fileMatch[1];
+      const name = path.split(/[/\\]/).pop() ?? path;
+      const ext = name.includes(".") ? name.split(".").pop()! : "cbl";
+      openFile({ path, name, ext });
+      return;
+    }
+    const progLine = citation.match(/^([A-Z0-9]+):(\d+)$/i);
+    if (progLine) {
+      openProgram(progLine[1]);
+      return;
+    }
+    openProgram(program);
+  }
+
+  function blocksToSources(blocks: AnswerBlock[]) {
+    return blocks.map((b) => ({
+      kind: "program",
+      label: b.program,
+      detail: b.evidences[0]?.citation ?? "",
+      score: b.score,
+    }));
+  }
 
   useEffect(() => {
     if (investigationPrefill) {
@@ -129,6 +225,8 @@ export function InvestigationWorkspace() {
     setMessages(nextHistory);
     setLoading(true);
     let assistantText = "";
+    let answerBlocks: AnswerBlock[] | undefined;
+    let answerHeader: string | undefined;
     setMessages([...nextHistory, { role: "assistant", content: "" }]);
     try {
       for await (const chunk of api.chatStream(
@@ -139,10 +237,22 @@ export function InvestigationWorkspace() {
       )) {
         if (chunk.token) {
           assistantText += chunk.token;
-          setMessages([...nextHistory, { role: "assistant", content: assistantText }]);
+          setMessages([...nextHistory, { role: "assistant", content: assistantText, answerBlocks, answerHeader }]);
         }
         if (chunk.done) {
-          if (chunk.sources) setLastChatSources(chunk.sources);
+          if (chunk.answer_blocks?.length) {
+            answerBlocks = chunk.answer_blocks;
+            answerHeader = domainAnswerHeader(userMsg, chunk.rag_mode);
+            setMessages([
+              ...nextHistory,
+              { role: "assistant", content: assistantText, answerBlocks, answerHeader },
+            ]);
+          }
+          if (chunk.sources) {
+            setLastChatSources(chunk.sources);
+          } else if (answerBlocks?.length) {
+            setLastChatSources(blocksToSources(answerBlocks));
+          }
           if (chunk.actions?.length) {
             for (const action of chunk.actions) {
               if (action.type === "open_program") {
@@ -159,6 +269,45 @@ export function InvestigationWorkspace() {
     }
   }
 
+  async function runBusinessSearch(query: string) {
+    if (!projectId || loading) return;
+    const userMsg = query.trim();
+    if (!userMsg) return;
+    const nextHistory = [...messages, { role: "user" as const, content: userMsg }];
+    setMessages(nextHistory);
+    setLoading(true);
+    try {
+      const res = await api.searchBusinessLogic(projectId, userMsg);
+      const answerBlocks = res.answer_blocks ?? [];
+      const { header, blocks } = formatBusinessSearchAnswer(userMsg, answerBlocks, res.rag_mode);
+      if (!blocks.length) {
+        const warnings = res.warnings ?? [];
+        const fallback = warnings.length
+          ? `${header} ${warnings.join("; ")}`
+          : header;
+        setMessages([...nextHistory, { role: "assistant", content: fallback }]);
+        return;
+      }
+      setMessages([
+        ...nextHistory,
+        {
+          role: "assistant",
+          content: "",
+          answerBlocks: blocks,
+          answerHeader: header,
+        },
+      ]);
+      setLastChatSources(blocksToSources(blocks));
+    } catch (e) {
+      setMessages([
+        ...nextHistory,
+        { role: "assistant", content: `Error: ${e instanceof Error ? e.message : "Search failed"}` },
+      ]);
+    } finally {
+      setLoading(false);
+    }
+  }
+
   async function approveTool() {
     const programName = focus?.program_name ?? graphCenter?.name;
     if (!programName) {
@@ -170,8 +319,8 @@ export function InvestigationWorkspace() {
     setLoading(true);
     try {
       const res = await api.impactAnalysis(projectId, "program", programName);
-      const summary = String((res as { summary?: string }).summary ?? JSON.stringify(res, null, 2));
-      setMessages((prev) => [...prev, { role: "assistant", content: `Impact analysis for ${programName}:\n${summary}` }]);
+      const summary = formatImpactSummary(programName, res as Record<string, unknown>);
+      setMessages((prev) => [...prev, { role: "assistant", content: summary }]);
       showToast("Impact analysis complete", "success");
     } catch (e) {
       showToast(e instanceof Error ? e.message : "Impact analysis failed", "error");
@@ -189,6 +338,14 @@ export function InvestigationWorkspace() {
     if (action.kind === "dependency" && action.payload) {
       setGraphCenter({ kind: "program", name: action.payload });
       setActiveWorkspace("dependency");
+      return;
+    }
+    if (action.kind === "search" && action.payload) {
+      void runBusinessSearch(action.payload);
+      return;
+    }
+    if (action.kind === "impact" && action.payload) {
+      setPendingTool("impact_analysis");
       return;
     }
     const msg = action.payload ?? action.label;
@@ -216,6 +373,12 @@ export function InvestigationWorkspace() {
 
   const center = (
     <div className="flex h-full flex-col">
+      <div className="border-b border-overlay bg-overlay-subtle px-4 py-2 text-xs text-cx-muted">
+        <span className="font-medium text-cx-text">{ragLabel}</span>
+        {!health?.ai_configured && (
+          <span className="ml-2 text-cx-muted">— evidence-ranked retrieval with citations</span>
+        )}
+      </div>
       <div className="flex-1 overflow-auto p-6 space-y-4">
         {messages.length === 0 && (
           <div className="flex flex-col items-center justify-center py-16 text-center">
@@ -233,7 +396,16 @@ export function InvestigationWorkspace() {
                 : "mr-8 bg-surface-card border border-overlay text-cx-text/90",
             )}
           >
-            {m.content}
+            {m.role === "assistant" && m.answerBlocks?.length ? (
+              <RetrievalAnswerCards
+                blocks={m.answerBlocks}
+                header={m.answerHeader}
+                onProgramClick={openProgram}
+                onCitationClick={openCitation}
+              />
+            ) : (
+              <span className="whitespace-pre-wrap">{m.content}</span>
+            )}
           </div>
         ))}
         {loading && (
@@ -282,9 +454,14 @@ export function InvestigationWorkspace() {
           ))}
         </ul>
       </AICard>
-      <AICard title="Suggested Actions" confidence={80}>
-        {!health?.openai_key_set && (
-          <p className="text-[10px] uppercase text-cx-warning mb-2">Graph RAG (no API key)</p>
+      <AICard title="Suggested Actions" confidence={80} subtitle={ragLabel}>
+        {!health?.ai_configured && (
+          <p className="text-[10px] text-cx-warning mb-2">
+            {ragLabel}.{" "}
+            <button type="button" className="underline hover:text-cx-text" onClick={() => setActiveWorkspace("settings")}>
+              Configure AI in Settings
+            </button>
+          </p>
         )}
         <ul className="text-xs space-y-2 text-cx-muted">
           {suggestedActions.map((s) => (

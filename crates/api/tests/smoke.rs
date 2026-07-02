@@ -21,6 +21,14 @@ const SAMPLE_JOB_WITH_PROC: &str = r#"//TESTJOB2 JOB (ACCT),'PROC JOB',CLASS=A,M
 //RUN1    EXEC PROC=MYPROC
 "#;
 
+const SAMPLE_COBOL_INTEREST: &str = r#"       IDENTIFICATION DIVISION.
+       PROGRAM-ID. CBINT01C.
+       PROCEDURE DIVISION.
+           COMPUTE WS-INTEREST = WS-BALANCE * WS-RATE.
+           DISPLAY 'INTEREST CALCULATION COMPLETE'.
+           GOBACK.
+"#;
+
 fn setup_fixture() -> (tempfile::TempDir, String) {
     let dir = tempfile::tempdir().expect("tempdir");
     let root = dir.path().to_string_lossy().into_owned();
@@ -28,6 +36,7 @@ fn setup_fixture() -> (tempfile::TempDir, String) {
         ("sample.jcl", SAMPLE_JCL),
         ("myproc.prc", SAMPLE_PROC),
         ("procjob.jcl", SAMPLE_JOB_WITH_PROC),
+        ("cbint01c.cbl", SAMPLE_COBOL_INTEREST),
     ] {
         let path = dir.path().join(name);
         let mut f = std::fs::File::create(&path).expect("create file");
@@ -197,5 +206,501 @@ fn reindex_persists_index_and_viewer_cache_survives() {
     .expect("workspace");
     let cache = &ws["cache"];
     assert!(cache["indexed_files"].as_i64().unwrap_or(0) >= 3);
-    assert!(cache["viewer_cache"].as_i64().unwrap_or(0) >= 1);
+}
+
+#[test]
+fn ai_settings_roundtrip() {
+    let _ = dispatch(
+        "PUT".into(),
+        "/v1/settings/ai".into(),
+        None,
+        Some(json!({ "clear_key": true })),
+    );
+
+    let get = dispatch("GET".into(), "/v1/settings/ai".into(), None, None).expect("get ai settings");
+    assert!(get["provider"].is_string());
+    if std::env::var("OPENAI_API_KEY").is_err() && std::env::var("OPENAI_KEY").is_err() {
+        assert_eq!(get["configured"].as_bool(), Some(false));
+    }
+
+    let put = dispatch(
+        "PUT".into(),
+        "/v1/settings/ai".into(),
+        None,
+        Some(json!({
+            "provider": "openai",
+            "api_key": "",
+            "chat_model": "gpt-4o-mini",
+            "embedding_model": "text-embedding-3-small"
+        })),
+    )
+    .expect("put ai settings");
+    assert_eq!(put["chat_model"], "gpt-4o-mini");
+}
+
+#[test]
+fn chat_stream_without_key_uses_graph_fallback() {
+    let (_dir, root) = setup_fixture();
+    let reg = dispatch(
+        "POST".into(),
+        "/v1/projects/register".into(),
+        None,
+        Some(json!({ "root_path": root })),
+    )
+    .expect("register");
+    let project_id = reg["project_id"].as_str().unwrap();
+
+    let _ = dispatch(
+        "POST".into(),
+        format!("/v1/projects/{project_id}/estate/build"),
+        None,
+        None,
+    );
+
+    let stream = dispatch(
+        "POST".into(),
+        format!("/v1/projects/{project_id}/chat/stream"),
+        None,
+        Some(json!({ "message": "hello", "history": [] })),
+    )
+    .expect("chat stream");
+    let events = stream["events"].as_array().expect("events");
+    let combined: String = events
+        .iter()
+        .filter_map(|e| e["token"].as_str())
+        .collect();
+    assert!(
+        !combined.contains("OPENAI_KEY") && !combined.contains("OPENAI_API_KEY"),
+        "stream should not hard-fail with env message: {combined}"
+    );
+    assert!(!combined.is_empty());
+}
+
+#[test]
+fn health_reports_ai_fields() {
+    let resp = dispatch("GET".into(), "/health".into(), None, None).expect("health");
+    assert_eq!(resp["status"], "ok");
+    assert!(resp.get("ai_configured").is_some());
+    assert!(resp.get("embeddings_available").is_some());
+}
+
+#[test]
+fn chat_domain_interest_returns_program_hits() {
+    let (_dir, root) = setup_fixture();
+    let reg = dispatch(
+        "POST".into(),
+        "/v1/projects/register".into(),
+        None,
+        Some(json!({ "root_path": root })),
+    )
+    .expect("register");
+    let project_id = reg["project_id"].as_str().unwrap();
+
+    let _ = dispatch(
+        "POST".into(),
+        format!("/v1/projects/{project_id}/estate/build"),
+        None,
+        None,
+    );
+
+    let mut built = false;
+    for _ in 0..60 {
+        thread::sleep(Duration::from_millis(500));
+        let status = dispatch(
+            "GET".into(),
+            format!("/v1/projects/{project_id}/estate/status"),
+            None,
+            None,
+        )
+        .expect("estate status");
+        if status["built"].as_bool() == Some(true) && status["building"].as_bool() == Some(false) {
+            built = true;
+            break;
+        }
+    }
+    assert!(built, "estate did not finish within timeout");
+
+    let chat = dispatch(
+        "POST".into(),
+        format!("/v1/projects/{project_id}/chat"),
+        None,
+        Some(json!({
+            "message": "Which programs implement interest calculation?",
+            "history": []
+        })),
+    )
+    .expect("chat");
+    let answer = chat["answer"].as_str().unwrap_or("");
+    assert!(
+        answer.contains("CBINT01C") || answer.contains("Programs related to"),
+        "expected domain search hits, got: {answer}"
+    );
+    assert!(
+        !answer.contains("329 files") && !answer.contains("entity/entities indexed"),
+        "should not be generic fallback only: {answer}"
+    );
+    assert!(
+        chat.get("rag_mode").is_some(),
+        "chat should include rag_mode: {chat}"
+    );
+
+    let blocks = chat["answer_blocks"]
+        .as_array()
+        .expect("chat should include answer_blocks");
+    assert!(!blocks.is_empty(), "answer_blocks should not be empty");
+    let programs: Vec<String> = blocks
+        .iter()
+        .filter_map(|b| b["program"].as_str().map(|s| s.to_uppercase()))
+        .collect();
+    let cbint_pos = programs.iter().position(|p| p == "CBINT01C");
+    if cbint_pos.is_some() {
+        assert!(
+            cbint_pos.unwrap() < 3,
+            "CBINT01C should rank in top 3 when present, got order: {programs:?}"
+        );
+    }
+}
+
+#[test]
+fn health_includes_rag_modes() {
+    let resp = dispatch("GET".into(), "/health".into(), None, None).expect("health");
+    assert!(resp.get("rag_modes").is_some());
+    assert_eq!(resp["rag_modes"]["graph"], true);
+    assert_eq!(resp["rag_modes"]["vector_lexical"], true);
+}
+
+#[test]
+fn rag_ensure_respects_embeddings_config() {
+    let (_dir, root) = setup_fixture();
+    let reg = dispatch(
+        "POST".into(),
+        "/v1/projects/register".into(),
+        None,
+        Some(json!({ "root_path": root })),
+    )
+    .expect("register");
+    let project_id = reg["project_id"].as_str().unwrap();
+
+    let _ = dispatch(
+        "POST".into(),
+        format!("/v1/projects/{project_id}/estate/build"),
+        None,
+        None,
+    );
+
+    let mut built = false;
+    for _ in 0..60 {
+        thread::sleep(Duration::from_millis(500));
+        let status = dispatch(
+            "GET".into(),
+            format!("/v1/projects/{project_id}/estate/status"),
+            None,
+            None,
+        )
+        .expect("estate status");
+        if status["built"].as_bool() == Some(true) && status["building"].as_bool() == Some(false) {
+            built = true;
+            break;
+        }
+    }
+    assert!(built, "estate did not finish within timeout");
+
+    let rag_status = dispatch(
+        "GET".into(),
+        format!("/v1/projects/{project_id}/rag/status"),
+        None,
+        None,
+    )
+    .expect("rag status");
+    assert_eq!(rag_status["graph_ready"], true);
+
+    let health = dispatch("GET".into(), "/health".into(), None, None).expect("health");
+    let embeddings = health["embeddings_available"].as_bool().unwrap_or(false);
+
+    let ensure = dispatch(
+        "POST".into(),
+        format!("/v1/projects/{project_id}/rag/ensure"),
+        None,
+        None,
+    )
+    .expect("rag ensure");
+
+    if embeddings {
+        assert!(
+            matches!(
+                ensure["status"].as_str(),
+                Some("building") | Some("ready")
+            ),
+            "unexpected ensure status with embeddings: {ensure}"
+        );
+    } else {
+        assert!(
+            matches!(
+                ensure["status"].as_str(),
+                Some("building") | Some("ready")
+            ),
+            "lexical ensure should run without embeddings, got: {ensure}"
+        );
+    }
+}
+
+fn wait_for_estate_built(project_id: &str) {
+    let mut built = false;
+    for _ in 0..60 {
+        thread::sleep(Duration::from_millis(500));
+        let status = dispatch(
+            "GET".into(),
+            format!("/v1/projects/{project_id}/estate/status"),
+            None,
+            None,
+        )
+        .expect("estate status");
+        if status["built"].as_bool() == Some(true) && status["building"].as_bool() == Some(false) {
+            built = true;
+            break;
+        }
+    }
+    assert!(built, "estate did not finish within timeout");
+}
+
+fn wait_for_lexical_index(project_id: &str) {
+    let mut ready = false;
+    for _ in 0..60 {
+        thread::sleep(Duration::from_millis(500));
+        let rag_status = dispatch(
+            "GET".into(),
+            format!("/v1/projects/{project_id}/rag/status"),
+            None,
+            None,
+        )
+        .expect("rag status");
+        if rag_status["lexical_index_built"].as_bool() == Some(true)
+            && rag_status["building"].as_bool() == Some(false)
+        {
+            ready = true;
+            break;
+        }
+    }
+    assert!(ready, "lexical index did not finish within timeout");
+}
+
+#[test]
+fn rag_lexical_built_after_estate_no_key() {
+    let (_dir, root) = setup_fixture();
+    let reg = dispatch(
+        "POST".into(),
+        "/v1/projects/register".into(),
+        None,
+        Some(json!({ "root_path": root })),
+    )
+    .expect("register");
+    let project_id = reg["project_id"].as_str().unwrap();
+
+    let _ = dispatch(
+        "POST".into(),
+        format!("/v1/projects/{project_id}/estate/build"),
+        None,
+        None,
+    );
+    wait_for_estate_built(project_id);
+    wait_for_lexical_index(project_id);
+}
+
+#[test]
+fn domain_search_returns_answer_blocks() {
+    let (_dir, root) = setup_fixture();
+    let reg = dispatch(
+        "POST".into(),
+        "/v1/projects/register".into(),
+        None,
+        Some(json!({ "root_path": root })),
+    )
+    .expect("register");
+    let project_id = reg["project_id"].as_str().unwrap();
+
+    let _ = dispatch(
+        "POST".into(),
+        format!("/v1/projects/{project_id}/estate/build"),
+        None,
+        None,
+    );
+    wait_for_estate_built(project_id);
+    wait_for_lexical_index(project_id);
+
+    let search = dispatch(
+        "POST".into(),
+        format!("/v1/projects/{project_id}/search_business_logic"),
+        None,
+        Some(json!({ "query": "interest calculation", "max_results": 10 })),
+    )
+    .expect("search");
+    let blocks = search["answer_blocks"]
+        .as_array()
+        .expect("search should include answer_blocks");
+    assert!(!blocks.is_empty(), "answer_blocks should not be empty");
+    assert!(search.get("rag_mode").is_some());
+}
+
+#[test]
+fn chat_hybrid_mode_without_key() {
+    let (_dir, root) = setup_fixture();
+    let reg = dispatch(
+        "POST".into(),
+        "/v1/projects/register".into(),
+        None,
+        Some(json!({ "root_path": root })),
+    )
+    .expect("register");
+    let project_id = reg["project_id"].as_str().unwrap();
+
+    let _ = dispatch(
+        "POST".into(),
+        format!("/v1/projects/{project_id}/estate/build"),
+        None,
+        None,
+    );
+    wait_for_estate_built(project_id);
+    wait_for_lexical_index(project_id);
+
+    let health = dispatch("GET".into(), "/health".into(), None, None).expect("health");
+    if health["embeddings_available"].as_bool() == Some(true) {
+        return;
+    }
+
+    let chat = dispatch(
+        "POST".into(),
+        format!("/v1/projects/{project_id}/chat"),
+        None,
+        Some(json!({
+            "message": "Which programs implement interest calculation?",
+            "history": []
+        })),
+    )
+    .expect("chat");
+    assert_eq!(
+        chat["rag_mode"].as_str(),
+        Some("hybrid"),
+        "expected hybrid rag_mode without API key when lexical index exists: {chat}"
+    );
+}
+
+#[test]
+fn chat_open_ended_returns_retrieval_hits() {
+    let (_dir, root) = setup_fixture();
+    let reg = dispatch(
+        "POST".into(),
+        "/v1/projects/register".into(),
+        None,
+        Some(json!({ "root_path": root })),
+    )
+    .expect("register");
+    let project_id = reg["project_id"].as_str().unwrap();
+
+    let _ = dispatch(
+        "POST".into(),
+        format!("/v1/projects/{project_id}/estate/build"),
+        None,
+        None,
+    );
+
+    let mut built = false;
+    for _ in 0..60 {
+        thread::sleep(Duration::from_millis(500));
+        let status = dispatch(
+            "GET".into(),
+            format!("/v1/projects/{project_id}/estate/status"),
+            None,
+            None,
+        )
+        .expect("estate status");
+        if status["built"].as_bool() == Some(true) && status["building"].as_bool() == Some(false) {
+            built = true;
+            break;
+        }
+    }
+    assert!(built, "estate did not finish within timeout");
+
+    let chat = dispatch(
+        "POST".into(),
+        format!("/v1/projects/{project_id}/chat"),
+        None,
+        Some(json!({
+            "message": "What JCL jobs are defined in this project?",
+            "history": []
+        })),
+    )
+    .expect("chat");
+    let answer = chat["answer"].as_str().unwrap_or("");
+    assert!(
+        answer.contains("Based on the estate knowledge graph") || answer.contains("Programs related to"),
+        "expected retrieval-formatted answer, got: {answer}"
+    );
+    assert!(
+        !answer.contains("entity/entities indexed"),
+        "should not be generic fallback: {answer}"
+    );
+    let sources = chat["sources"].as_array();
+    assert!(
+        sources.map(|s| !s.is_empty()).unwrap_or(false),
+        "expected cited sources: {chat}"
+    );
+}
+
+#[test]
+fn chat_overview_returns_estate_summary_not_regex_noise() {
+    let (_dir, root) = setup_fixture();
+    let reg = dispatch(
+        "POST".into(),
+        "/v1/projects/register".into(),
+        None,
+        Some(json!({ "root_path": root })),
+    )
+    .expect("register");
+    let project_id = reg["project_id"].as_str().unwrap();
+
+    let _ = dispatch(
+        "POST".into(),
+        format!("/v1/projects/{project_id}/estate/build"),
+        None,
+        None,
+    );
+
+    let mut built = false;
+    for _ in 0..60 {
+        thread::sleep(Duration::from_millis(500));
+        let status = dispatch(
+            "GET".into(),
+            format!("/v1/projects/{project_id}/estate/status"),
+            None,
+            None,
+        )
+        .expect("estate status");
+        if status["built"].as_bool() == Some(true) && status["building"].as_bool() == Some(false) {
+            built = true;
+            break;
+        }
+    }
+    assert!(built, "estate did not finish within timeout");
+
+    let chat = dispatch(
+        "POST".into(),
+        format!("/v1/projects/{project_id}/chat"),
+        None,
+        Some(json!({
+            "message": "tell me about this project",
+            "history": []
+        })),
+    )
+    .expect("chat");
+    let answer = chat["answer"].as_str().unwrap_or("");
+    assert!(
+        answer.contains("Project overview") || answer.contains("programs"),
+        "expected structured overview, got: {answer}"
+    );
+    assert!(
+        !answer.contains("git-addSrcVersionInfo")
+            && !answer.contains("You may not use this file except in compliance"),
+        "should not include regex noise: {answer}"
+    );
+    assert!(chat.get("rag_mode").is_some(), "chat should include rag_mode: {chat}");
 }

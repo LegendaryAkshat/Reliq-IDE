@@ -24,6 +24,11 @@ static SYNONYMS: &[(&str, &[&str])] = &[
     ("program", &["cbl", "cobol", "module"]),
 ];
 
+/// Expand a user query into lexical tokens including synonym terms.
+pub fn expand_query_terms(query: &str) -> Vec<String> {
+    expand_query(query)
+}
+
 fn expand_query(query: &str) -> Vec<String> {
     let normalized = query.to_lowercase();
     let token_re = Regex::new(r"[a-z][a-z0-9-]*").unwrap();

@@ -617,11 +617,17 @@ impl CacheDb {
     ) {
         let Ok(conn) = self.conn() else { return };
         let _ = conn.execute("DELETE FROM vector_chunks", []);
-        for (ch, emb) in chunks.iter().zip(embeddings.iter()) {
-            let mut blob = Vec::with_capacity(emb.len() * 4);
-            for f in emb {
-                blob.extend_from_slice(&f.to_le_bytes());
-            }
+        for (i, ch) in chunks.iter().enumerate() {
+            let emb = embeddings.get(i);
+            let blob: Vec<u8> = if let Some(emb) = emb {
+                let mut b = Vec::with_capacity(emb.len() * 4);
+                for f in emb {
+                    b.extend_from_slice(&f.to_le_bytes());
+                }
+                b
+            } else {
+                Vec::new()
+            };
             let _ = conn.execute(
                 "INSERT INTO vector_chunks(id,text,metadata_json,embedding) VALUES(?,?,?,?)",
                 params![

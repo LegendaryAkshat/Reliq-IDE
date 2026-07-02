@@ -5,6 +5,8 @@ use std::sync::OnceLock;
 
 use std::collections::HashMap;
 
+pub use crate::settings::{get_openai_api_key, is_chat_configured, is_embeddings_configured, load_ai_settings};
+
 pub const EMBEDDING_MODEL: &str = "text-embedding-3-small";
 pub const CHAT_MODEL: &str = "gpt-4o-mini";
 pub const MAX_GRAPH_HOPS: usize = 2;
@@ -29,15 +31,6 @@ fn ensure_env() {
             }
         }
     });
-}
-
-pub fn get_openai_api_key() -> Option<String> {
-    ensure_env();
-    std::env::var("OPENAI_KEY")
-        .or_else(|_| std::env::var("OPENAI_API_KEY"))
-        .ok()
-        .map(|k| k.trim().to_string())
-        .filter(|k| !k.is_empty())
 }
 
 pub fn rag_cache_dir(root: &std::path::Path) -> PathBuf {

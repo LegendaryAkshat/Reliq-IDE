@@ -44,6 +44,8 @@ export function useEstateBuildPoll(projectId: string | null) {
       qc.invalidateQueries({ queryKey: ["tree", projectId] });
       qc.invalidateQueries({ queryKey: ["workspace", projectId] });
       qc.removeQueries({ queryKey: ["search-business", projectId] });
+      qc.invalidateQueries({ queryKey: ["knowledge-inventory", projectId] });
+      void api.ragEnsure(projectId).catch(() => {});
     }
     wasBuilding.current = data.building;
   }, [data, projectId, qc]);

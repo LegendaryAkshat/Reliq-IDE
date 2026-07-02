@@ -245,9 +245,32 @@ export interface ViewerResponse {
   used_by?: ViewerUsedByEntry[];
 }
 
+export interface AnswerEvidence {
+  citation: string;
+  snippet: string;
+}
+
+export interface AnswerBlock {
+  program: string;
+  score: number;
+  purpose?: string;
+  evidences: AnswerEvidence[];
+}
+
+export interface BusinessSearchResponse {
+  results?: Record<string, unknown>[];
+  warnings?: string[];
+  answer_blocks?: AnswerBlock[];
+  rag_mode?: string;
+  answer?: string;
+}
+
 export interface ChatResponse {
   answer: string;
-  sources: { kind: string; label: string; detail: string }[];
+  sources: { kind: string; label: string; detail: string; score?: number }[];
+  context_preview?: string;
+  rag_mode?: string;
+  answer_blocks?: AnswerBlock[];
 }
 
 export interface SubgraphNode {
@@ -273,8 +296,60 @@ export interface SubgraphResponse {
   error?: string;
 }
 
+export type AiProviderId = "openai" | "anthropic" | "openrouter" | "azure_openai" | "custom";
+
+export interface AiSettingsPublic {
+  provider: AiProviderId;
+  provider_label: string;
+  api_key_masked: string;
+  api_key_set: boolean;
+  chat_model: string;
+  embedding_model: string | null;
+  base_url: string | null;
+  azure_deployment: string | null;
+  configured: boolean;
+  embeddings_available: boolean;
+}
+
+export interface AiSettingsUpdate {
+  provider?: AiProviderId;
+  api_key?: string;
+  chat_model?: string;
+  embedding_model?: string;
+  base_url?: string;
+  azure_deployment?: string;
+  clear_key?: boolean;
+}
+
 export const api = {
-  health: () => request<{ status: string; openai_key_set?: boolean }>("/health"),
+  health: () =>
+    request<{
+      status: string;
+      ai_configured?: boolean;
+      ai_provider?: string;
+      embeddings_available?: boolean;
+      openai_key_set?: boolean;
+      rag_modes?: {
+        graph?: boolean;
+        vector_lexical?: boolean;
+        vector_semantic?: boolean;
+        llm_chat?: boolean;
+      };
+    }>("/health"),
+
+  getAiSettings: () => request<AiSettingsPublic>("/v1/settings/ai"),
+
+  saveAiSettings: (body: AiSettingsUpdate) =>
+    request<AiSettingsPublic>("/v1/settings/ai", {
+      method: "PUT",
+      body: JSON.stringify(body),
+    }),
+
+  testAiSettings: (body: AiSettingsUpdate) =>
+    request<{ ok: boolean; message?: string }>("/v1/settings/ai/test", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
 
   registerProject: (root_path: string, name = "") =>
     request<RegisterResponse>("/v1/projects/register", {
@@ -357,13 +432,22 @@ export const api = {
     message: string,
     history: { role: string; content: string }[],
     focus?: Record<string, string>,
-  ): AsyncGenerator<{ token?: string; done?: boolean; sources?: ChatResponse["sources"]; actions?: { type: string; name: string }[] }> {
+  ): AsyncGenerator<{
+    token?: string;
+    done?: boolean;
+    sources?: ChatResponse["sources"];
+    actions?: { type: string; name: string }[];
+    rag_mode?: string;
+    answer_blocks?: AnswerBlock[];
+  }> {
     const res = await request<{
       events: {
         token?: string;
         done?: boolean;
         sources?: ChatResponse["sources"];
         actions?: { type: string; name: string }[];
+        rag_mode?: string;
+        answer_blocks?: AnswerBlock[];
       }[];
     }>(
       `/v1/projects/${projectId}/chat/stream`,
@@ -380,6 +464,27 @@ export const api = {
   knowledgeInventory: (projectId: string) =>
     request<Record<string, unknown>>(`/v1/projects/${projectId}/knowledge/inventory`),
 
+  ragStatus: (projectId: string) =>
+    request<{
+      vector_index_built: boolean;
+      lexical_index_built?: boolean;
+      semantic_index_built?: boolean;
+      building: boolean;
+      embeddings_available: boolean;
+      graph_ready: boolean;
+    }>(`/v1/projects/${projectId}/rag/status`),
+
+  ragEnsure: (projectId: string, force = false) =>
+    request<{
+      status: string;
+      vector_index_built: boolean;
+      lexical_index_built?: boolean;
+      semantic_index_built?: boolean;
+      reason: string;
+    }>(`/v1/projects/${projectId}/rag/ensure${force ? "?force=true" : ""}`, {
+      method: "POST",
+    }),
+
   knowledgeFeedback: (projectId: string) =>
     request<{ feedback: Record<string, unknown>[] }>(`/v1/projects/${projectId}/knowledge/feedback`),
 
@@ -393,7 +498,7 @@ export const api = {
     request<{ cypher: string; entity_count: number; edge_count: number }>(`/v1/projects/${projectId}/knowledge/neo4j-export`),
 
   searchBusinessLogic: (projectId: string, query: string, max_results = 10) =>
-    requestWithTimeout<Record<string, unknown>>(`/v1/projects/${projectId}/search_business_logic`, {
+    requestWithTimeout<BusinessSearchResponse>(`/v1/projects/${projectId}/search_business_logic`, {
       method: "POST",
       body: JSON.stringify({ query, max_results }),
     }),

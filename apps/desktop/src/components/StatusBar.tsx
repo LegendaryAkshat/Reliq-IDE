@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api } from "@/api/client";
 
+import { ragModeLabel } from "@/lib/ragMode";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
 import { ProductBrand } from "@/design-system/ProductBrand";
@@ -105,6 +106,13 @@ export function StatusBar() {
 
 
 
+  const { data: ragStatus } = useQuery({
+    queryKey: ["rag-status", projectId],
+    queryFn: () => api.ragStatus(projectId!),
+    enabled: !!projectId && backendReady,
+    refetchInterval: 15000,
+  });
+
   const indexing = busy || estateBuilding;
 
   const progress = estateStatus?.progress_pct;
@@ -147,6 +155,13 @@ export function StatusBar() {
 
         <StatusChip status="running" label={`Indexing ${progress}%`} />
 
+      )}
+
+      {projectId && ragStatus && (
+        <StatusChip
+          status={ragStatus.building ? "running" : ragStatus.vector_index_built ? "connected" : "offline"}
+          label={ragModeLabel(undefined, ragStatus)}
+        />
       )}
 
       {projectId && (

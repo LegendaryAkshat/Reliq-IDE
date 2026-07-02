@@ -7,6 +7,7 @@ interface AICardProps {
   children: ReactNode;
   confidence?: number;
   timestamp?: string;
+  subtitle?: string;
   className?: string;
   actions?: ReactNode;
   tools?: string[];
@@ -43,7 +44,7 @@ export function AIConfidenceRing({ value = 85, size = 32 }: { value?: number; si
   );
 }
 
-export function AICard({ title, children, confidence, timestamp, className, actions, tools }: AICardProps) {
+export function AICard({ title, children, confidence, timestamp, subtitle, className, actions, tools }: AICardProps) {
   const showFooter = Boolean(timestamp || tools?.length);
   const content =
     typeof children === "string" || typeof children === "number" ? (
@@ -82,7 +83,10 @@ export function AICard({ title, children, confidence, timestamp, className, acti
         </div>
       </div>
 
-      <div className="relative overflow-visible break-words px-4 py-3.5 text-sm leading-relaxed text-cx-text/90">{content}</div>
+      <div className="relative overflow-visible break-words px-4 py-3.5 text-sm leading-relaxed text-cx-text/90">
+        {subtitle && <p className="mb-2 text-[11px] text-cx-muted">{subtitle}</p>}
+        {content}
+      </div>
 
       {showFooter && (
         <div className="relative flex flex-wrap items-center gap-2 border-t border-overlay px-4 py-2.5">

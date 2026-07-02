@@ -5,6 +5,7 @@ import { Check, Loader2 } from "lucide-react";
 import { api } from "@/api/client";
 import { ShellPanels } from "@/design-system/ShellPanels";
 import { PageHeader } from "@/design-system/PageHeader";
+import { AiSettingsPanel } from "@/components/AiSettingsPanel";
 import { StatusChip } from "@/design-system/StatusChip";
 import { cn } from "@/lib/utils";
 import { THEME_OPTIONS, type AppTheme } from "@/lib/theme";
@@ -22,11 +23,6 @@ export function SettingsWorkspace() {
   const setDemoMode = useSettingsStore((s) => s.setDemoMode);
   const theme = useSettingsStore((s) => s.theme);
   const setTheme = useSettingsStore((s) => s.setTheme);
-
-  const { data: health } = useQuery({
-    queryKey: ["health"],
-    queryFn: () => api.health(),
-  });
 
   const { data: inventory } = useQuery({
     queryKey: ["kb-inventory", projectId],
@@ -183,29 +179,16 @@ export function SettingsWorkspace() {
         </div>
       )}
       {tab === "AI" && (
-        <div className="space-y-5 text-sm">
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-cx-muted">OpenAI API Key</span>
-            <StatusChip
-              status={health?.openai_key_set ? "healthy" : "warning"}
-              label={health?.openai_key_set ? "Set" : "Not set"}
-            />
-          </div>
-          <input type="password" placeholder="Set via OPENAI_API_KEY env" className="input-premium" readOnly title="Configure OPENAI_API_KEY in your environment" />
-          <p className="text-xs text-cx-muted">
-            {health?.openai_key_set
-              ? "Streaming chat uses OpenAI; graph RAG still works without a key."
-              : "Investigation uses graph RAG only until OPENAI_API_KEY is configured."}
-          </p>
-          <div className="rounded-lg border border-overlay bg-overlay-subtle px-3 py-3">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-cx-muted mb-2">RAG / estate index</p>
-            <p className="text-xs text-cx-muted">
-              Entities: {String((inventory?.stats as Record<string, unknown>)?.entity_count ?? "—")} ·
-              Files: {String(inventory?.file_count ?? "—")} ·
-              Edges: {String(inventory?.edge_count ?? "—")}
-            </p>
-          </div>
-        </div>
+        <AiSettingsPanel
+          inventory={
+            inventory as {
+              stats?: Record<string, unknown>;
+              file_count?: number;
+              edge_count?: number;
+              vector_index_built?: boolean;
+            }
+          }
+        />
       )}
       {tab === "Connections" && (
         <p className="text-sm text-cx-muted">Manage mainframe connections in the Connection Manager workspace.</p>

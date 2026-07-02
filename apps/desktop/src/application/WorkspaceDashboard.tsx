@@ -39,6 +39,7 @@ import { StatusChip } from "@/design-system/StatusChip";
 import { useWorkspaceStore, type WorkspaceId } from "@/stores/workspaceStore";
 
 import { startGuidedTour } from "@/lib/demoMode";
+import { ragModeLabel } from "@/lib/ragMode";
 
 type WorkspaceCard = {
   id: WorkspaceId;
@@ -104,6 +105,19 @@ export function WorkspaceDashboard() {
     enabled: !!projectId,
     refetchInterval: estateBuilding ? 2000 : 10000,
   });
+
+  const { data: health } = useQuery({
+    queryKey: ["health"],
+    queryFn: () => api.health(),
+  });
+
+  const { data: ragStatus } = useQuery({
+    queryKey: ["rag-status", projectId],
+    queryFn: () => api.ragStatus(projectId),
+    enabled: !!projectId,
+  });
+
+  const ragLabel = ragModeLabel(health, ragStatus);
 
   const { data, isLoading } = useQuery({
     queryKey: ["dashboard", projectId],
@@ -178,7 +192,18 @@ export function WorkspaceDashboard() {
 
         {!estateBuilding && entityCount > 0 && (
           <div className="mb-8">
-            <AICard title="Estate intelligence" confidence={87} tools={["graph-rag"]}>
+            <AICard
+              title="Estate intelligence"
+              subtitle={ragLabel}
+              confidence={87}
+              tools={
+                health?.embeddings_available && ragStatus?.vector_index_built
+                  ? ["graph-rag", "embeddings"]
+                  : ragStatus?.vector_index_built
+                    ? ["graph-rag", "lexical"]
+                    : ["graph-rag"]
+              }
+            >
               <p className="text-sm text-cx-text/80">
                 {entityCount.toLocaleString()} entities · {String(estate.edge_count ?? 0)} dependency edges.
               </p>
