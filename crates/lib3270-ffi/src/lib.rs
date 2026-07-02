@@ -9,7 +9,6 @@ use libloading::Library;
 use serde::{Deserialize, Serialize};
 use tauri::{Emitter, Manager, State};
 use thiserror::Error;
-use tokio::task;
 
 
 #[allow(dead_code, non_camel_case_types, non_snake_case, non_upper_case_globals)]
@@ -387,7 +386,15 @@ impl MainframeSession {
             return String::new();
         }
 
-        let s = unsafe { CStr::from_ptr(ptr).to_string_lossy().into_owned() };
+        let slice = unsafe { std::slice::from_raw_parts(ptr as *const u8, total_chars) };
+        let mut bytes = slice.to_vec();
+        for b in &mut bytes {
+            if *b == 0 {
+                *b = b' ';
+            }
+        }
+        let s = String::from_utf8_lossy(&bytes).into_owned();
+
         unsafe {
             (self.api.free)(ptr as *mut c_void);
         }
@@ -407,6 +414,8 @@ impl Drop for MainframeSession {
 pub struct AppSession {
     pub session: Arc<Mutex<Option<MainframeSession>>>,
     pub api: Arc<Lib3270Api>,
+    pub host: Arc<Mutex<String>>,
+    pub user: Arc<Mutex<String>>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -414,6 +423,374 @@ pub struct ScreenFrame {
     pub content: String,
     pub rows: i32,
     pub cols: i32,
+}
+
+/// Build a JSON screen payload from a connected FFI session.
+fn ffi_screen_payload(session: &MainframeSession) -> serde_json::Value {
+    let screen_text = session.read_screen_matrix();
+    let (rows, cols) = session.get_screen_size();
+    let rows = rows.max(24) as usize;
+    let cols = cols.max(80) as usize;
+
+    // Split into lines
+    let text_lines: Vec<String> = screen_text
+        .as_bytes()
+        .chunks(cols)
+        .map(|chunk| String::from_utf8_lossy(chunk).into_owned())
+        .collect();
+
+    // Cursor: lib3270 returns a flat address; convert to 1-based row/col
+    let cursor_addr = session.get_cursor_address().max(0) as usize;
+    let cursor_row = (cursor_addr / cols + 1) as u32;
+    let cursor_col = (cursor_addr % cols + 1) as u32;
+
+    let keyboard_locked = !session.is_unlocked();
+
+    serde_json::json!({
+        "text": text_lines,
+        "cursor_row": cursor_row,
+        "cursor_col": cursor_col,
+        "keyboard_locked": keyboard_locked,
+        "can_accept_input": !keyboard_locked,
+        "size": [rows, cols],
+    })
+}
+
+/// Dispatch a `/terminal/<action>` API call against the FFI AppSession.
+/// This replaces the old s3270-backed `handle_terminal_route` for the Tauri desktop.
+pub fn dispatch_terminal(
+    app_session: &AppSession,
+    action: &str,
+    body: Option<serde_json::Value>,
+) -> Result<serde_json::Value, String> {
+    use serde_json::json;
+
+    match action {
+        "status" => {
+            let lock = app_session.session.lock().unwrap();
+            let host = app_session.host.lock().unwrap().clone();
+            let user = app_session.user.lock().unwrap().clone();
+            if let Some(session) = lock.as_ref() {
+                Ok(json!({
+                    "connected": session.is_connected(),
+                    "session_name": "A",
+                    "host": host,
+                    "port": 3270,
+                    "user": user,
+                    "backend": "lib3270-ffi",
+                }))
+            } else {
+                Ok(json!({
+                    "connected": false,
+                    "session_name": "A",
+                    "host": host,
+                    "port": 3270,
+                    "user": user,
+                    "backend": "lib3270-ffi",
+                }))
+            }
+        }
+
+        "connect" => {
+            #[derive(serde::Deserialize)]
+            struct ConnectReq {
+                host: String,
+                port: u16,
+                user: String,
+                password: Option<String>,
+            }
+            let req: ConnectReq = serde_json::from_value(body.ok_or("Invalid connection payload")?)
+                .map_err(|_| "Invalid connection payload".to_string())?;
+
+            // Store host/user for later status queries
+            *app_session.host.lock().unwrap() = req.host.clone();
+            *app_session.user.lock().unwrap() = req.user.clone();
+
+            let url = format!("tn3270://{}:{}", req.host, req.port);
+
+            // Disconnect any existing session
+            {
+                let mut lock = app_session.session.lock().unwrap();
+                if let Some(existing) = lock.as_ref() {
+                    existing.disconnect();
+                }
+                *lock = None;
+            }
+
+            // Create session, set URL and trigger non-blocking reconnect
+            let session = MainframeSession::new(app_session.api.clone())
+                .map_err(|e| e.to_string())?;
+            session.set_url(&url).map_err(|e| format!("set_url failed: {e}"))?;
+            session.reconnect(0).map_err(|e| format!("reconnect failed: {e}"))?;
+
+            // Pump events briefly so the TCP handshake can start
+            for _ in 0..20 {
+                session.main_iterate(false);
+                std::thread::sleep(std::time::Duration::from_millis(50));
+                if session.is_connected() {
+                    break;
+                }
+            }
+
+            // Store session — background polling loop will keep pumping it
+            {
+                let mut lock = app_session.session.lock().unwrap();
+                *lock = Some(session);
+            }
+
+            Ok(json!({ "status": "connected", "backend": "lib3270-ffi" }))
+        }
+
+        "disconnect" => {
+            let mut lock = app_session.session.lock().unwrap();
+            if let Some(session) = lock.as_ref() {
+                session.disconnect();
+            }
+            *lock = None;
+            Ok(json!({ "status": "disconnected" }))
+        }
+
+        "logon" => {
+            #[derive(serde::Deserialize)]
+            struct LogonReq {
+                user: Option<String>,
+                password: Option<String>,
+            }
+            let req: LogonReq = serde_json::from_value(body.unwrap_or(json!({})))
+                .unwrap_or(LogonReq { user: None, password: None });
+
+            let user = req.user.unwrap_or_else(|| app_session.user.lock().unwrap().clone());
+            let password = req.password.unwrap_or_default();
+
+            // Verify connected before starting
+            {
+                let lock = app_session.session.lock().unwrap();
+                if lock.is_none() {
+                    return Err("Not connected to mainframe terminal".to_string());
+                }
+            }
+
+            // Run automated TSO logon — acquire/release lock on each iteration
+            for _ in 0..25usize {
+                std::thread::sleep(std::time::Duration::from_millis(300));
+
+                let lock = app_session.session.lock().unwrap();
+                let session = match lock.as_ref() {
+                    Some(s) => s,
+                    None => return Err("Session lost during logon".to_string()),
+                };
+
+                session.main_iterate(false);
+
+                if !session.is_unlocked() {
+                    drop(lock);
+                    continue;
+                }
+
+                let screen = session.read_screen_matrix();
+                let upper = screen.to_uppercase();
+
+                if upper.contains("READY") || upper.contains("SESSION ESTABLISHED") || screen.contains("***") {
+                    eprintln!("[logon] TSO ready");
+                    return Ok(ffi_screen_payload(session));
+                }
+
+                if upper.contains("PASSWORD") {
+                    session.send_string(&password);
+                    session.send_enter();
+                    drop(lock);
+                    continue;
+                }
+
+                if upper.contains("LOGON") && screen.contains("===>") {
+                    session.send_string(&user);
+                    session.send_enter();
+                    drop(lock);
+                    continue;
+                }
+
+                if upper.contains("ENTER LOGON") || (upper.contains("LOGON") && upper.contains("TUR(N)KEY")) {
+                    session.send_string(&user);
+                    session.send_enter();
+                    drop(lock);
+                    continue;
+                }
+
+                if upper.contains("IN USE") || upper.contains("LOGON REJECTED") {
+                    let reconnect = format!("LOGON {} RECONNECT", user);
+                    session.send_string(&reconnect);
+                    session.send_enter();
+                    drop(lock);
+                    continue;
+                }
+
+                drop(lock);
+            }
+
+            // Return whatever screen we have
+            let lock = app_session.session.lock().unwrap();
+            let session = lock.as_ref().ok_or("Not connected")?;
+            Ok(ffi_screen_payload(session))
+        }
+
+        "screen" => {
+            let mut lock = app_session.session.lock().unwrap();
+            let session = lock.as_mut().ok_or("Not connected to mainframe terminal")?;
+            session.main_iterate(false);
+            Ok(ffi_screen_payload(session))
+        }
+
+        "input" => {
+            #[derive(serde::Deserialize)]
+            struct InputReq { text: String }
+            let req: InputReq = serde_json::from_value(body.ok_or("Invalid input payload")?)
+                .map_err(|_| "Invalid input payload".to_string())?;
+
+            let lock = app_session.session.lock().unwrap();
+            let session = lock.as_ref().ok_or("Not connected to mainframe terminal")?;
+
+            let text = req.text.as_str();
+
+            // Handle special tokens
+            if text.starts_with("[eraseeof]") {
+                session.erase_eof();
+                let content = &text["[eraseeof]".len()..];
+                if !content.is_empty() {
+                    session.send_string(content);
+                }
+            } else {
+                match text {
+                    "\x08" => { session.cursor_left(); } // backspace — move cursor
+                    "\t" => { session.next_field(); }
+                    "[BACKTAB]" => { session.previous_field(); }
+                    "[LEFT]" => { session.cursor_left(); }
+                    "[RIGHT]" => { session.cursor_right(); }
+                    "[UP]" => { session.cursor_up(); }
+                    "[DOWN]" => { session.cursor_down(); }
+                    _ => { session.send_string(text); }
+                }
+            }
+
+            session.main_iterate(false);
+            Ok(ffi_screen_payload(session))
+        }
+
+        "cursor" => {
+            #[derive(serde::Deserialize)]
+            struct CursorReq { row: i32, col: i32 }
+            let req: CursorReq = serde_json::from_value(body.ok_or("Invalid cursor payload")?)
+                .map_err(|_| "Invalid cursor payload".to_string())?;
+
+            let lock = app_session.session.lock().unwrap();
+            let session = lock.as_ref().ok_or("Not connected to mainframe terminal")?;
+            // lib3270 uses 0-based coordinates internally; frontend sends 1-based
+            session.set_cursor_position(req.row - 1, req.col - 1);
+            session.main_iterate(false);
+            Ok(ffi_screen_payload(session))
+        }
+
+        "aid" | "send" => {
+            #[derive(serde::Deserialize)]
+            struct AidReq { text: String }
+            let req: AidReq = serde_json::from_value(body.ok_or("Invalid AID payload")?)
+                .map_err(|_| "Invalid AID payload".to_string())?;
+
+            let lock = app_session.session.lock().unwrap();
+            let session = lock.as_ref().ok_or("Not connected to mainframe terminal")?;
+
+            let text = req.text.trim();
+            // Parse the aid token
+            let upper = text.to_uppercase();
+            if upper == "[ENTER]" || upper == "ENTER" {
+                session.send_enter();
+            } else if let Some(n) = parse_pf_token(&upper) {
+                session.send_pf_key(n);
+            } else if upper.starts_with("[PA") {
+                // PA1, PA2, PA3
+                let n: i32 = upper.trim_start_matches("[PA").trim_end_matches(']').parse().unwrap_or(1);
+                session.send_pa_key(n);
+            } else if upper == "[CLEAR]" {
+                session.clear();
+            } else {
+                session.send_string(text);
+            }
+
+            // Poll briefly to let the host respond
+            for _ in 0..5 {
+                session.main_iterate(false);
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+
+            Ok(ffi_screen_payload(session))
+        }
+
+        "send-fields" => {
+            #[derive(serde::Deserialize)]
+            struct FieldReq { row: usize, col: usize, value: String }
+            #[derive(serde::Deserialize)]
+            struct SendFieldsReq {
+                fields: Vec<FieldReq>,
+                aid: Option<String>,
+                cursor_row: Option<i32>,
+                cursor_col: Option<i32>,
+            }
+            let req: SendFieldsReq = serde_json::from_value(body.ok_or("Invalid send-fields payload")?)
+                .map_err(|_| "Invalid send-fields payload".to_string())?;
+
+            let lock = app_session.session.lock().unwrap();
+            let session = lock.as_ref().ok_or("Not connected to mainframe terminal")?;
+
+            // Place cursor at first field and type value
+            for field in &req.fields {
+                session.set_cursor_position((field.row as i32) - 1, (field.col as i32) - 1);
+                session.erase_eof();
+                session.send_string(&field.value);
+            }
+
+            // Move cursor if specified
+            if let (Some(r), Some(c)) = (req.cursor_row, req.cursor_col) {
+                session.set_cursor_position(r - 1, c - 1);
+            }
+
+            // Send AID
+            let aid = req.aid.unwrap_or_else(|| "[enter]".to_string());
+            let aid_upper = aid.to_uppercase();
+            if aid_upper.contains("ENTER") || aid_upper == "[ENTER]" {
+                session.send_enter();
+            } else if let Some(n) = parse_pf_token(&aid_upper) {
+                session.send_pf_key(n);
+            } else {
+                session.send_enter();
+            }
+
+            for _ in 0..5 {
+                session.main_iterate(false);
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+
+            Ok(ffi_screen_payload(session))
+        }
+
+        action if action.starts_with("debug") => {
+            Ok(json!({
+                "status": "ok",
+                "backend": "lib3270-ffi",
+                "message": "Debug overlay uses lib3270 FFI — use the Ctrl+Shift+D overlay in the terminal."
+            }))
+        }
+
+        _ => Err(format!("Unknown terminal action: {action}")),
+    }
+}
+
+fn parse_pf_token(upper: &str) -> Option<i32> {
+    // Matches [PF1], [PF12], PF3, etc.
+    let s = upper.trim_start_matches('[').trim_end_matches(']');
+    if let Some(rest) = s.strip_prefix("PF") {
+        rest.parse().ok()
+    } else {
+        None
+    }
 }
 
 pub mod commands {
@@ -473,15 +850,18 @@ pub fn start_screen_polling_loop(app_handle: tauri::AppHandle) {
     let state = app_handle.state::<AppSession>();
     let session_arc = state.session.clone();
 
-    task::spawn(async move {
+    std::thread::spawn(move || {
         let mut last_screen_content = String::new();
 
         loop {
-            tokio::time::sleep(Duration::from_millis(50)).await;
+            std::thread::sleep(Duration::from_millis(50));
 
             let (content, rows, cols) = {
                 let lock = session_arc.lock().unwrap();
                 if let Some(session) = lock.as_ref() {
+                    // Pump connection event loop
+                    session.main_iterate(false);
+
                     if session.is_connected() {
                         let (r, c) = session.get_screen_size();
                         let screen_text = session.read_screen_matrix();

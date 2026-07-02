@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+﻿import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Terminal } from "xterm";
 import "xterm/css/xterm.css";
@@ -196,32 +196,13 @@ export function TerminalWorkspace() {
     const term = termRef.current;
     if (!term || aidInFlightRef.current) return;
     try {
-      let payload = text;
-      if (text.length === 1 && text >= " ") {
-        const { row, col } = screenCursorRef.current;
-        const edit = fieldEditRef.current;
-        if (!edit || edit.row !== row || col < edit.col) {
-          fieldEditRef.current = { row, col, value: text };
-        } else {
-          fieldEditRef.current = { ...edit, value: edit.value + text };
-        }
-        payload = `[eraseeof]${fieldEditRef.current.value}`;
-      } else if (text === "\x08") {
-        const edit = fieldEditRef.current;
-        if (edit && edit.value.length > 0) {
-          const next = edit.value.slice(0, -1);
-          fieldEditRef.current = next.length > 0 ? { ...edit, value: next } : null;
-          payload = next.length > 0 ? `[eraseeof]${next}` : "[eraseeof]";
-        }
-      } else if (text === "\t" || text === "[BACKTAB]") {
-        fieldEditRef.current = null;
-      }
-      const screen = await api.terminalInput(payload);
+      // For TN3270/lib3270: just send the character or control token directly.
+      // lib3270 handles cursor advancement internally.
+      // Backspace = move cursor left (lib3270 does not have a "delete char" in place).
+      const screen = await api.terminalInput(text);
       applyScreen(term, screen);
       if (screen.keyboard_locked) {
-        showToast("Host is processing — wait before typing", "warning");
-      } else if (text.length === 1 && text >= " " && screen.can_accept_input === false) {
-        showToast("Click the Option ===> field (or press Tab), then type a menu number", "warning");
+        showToast("Keyboard locked — host is processing", "warning");
       }
     } catch (e) {
       showToast(e instanceof Error ? e.message : "Input failed", "error");
@@ -237,33 +218,24 @@ export function TerminalWorkspace() {
       return;
     }
 
-    if (text === "[ENTER]" && isLoopingErrorScreen(screenCapture)) {
-      showToast("This screen is in an error loop — press PF3 or PF15, not Enter", "warning");
-      return;
-    }
-
     lastAidAtRef.current = now;
     aidInFlightRef.current = true;
     setWaitingForHost(true);
     try {
-      const edit = fieldEditRef.current;
-      const cursor = screenCursorRef.current;
-      let screen =
-        edit && edit.value.length > 0
-          ? await api.terminalSendFields(
-              [{ row: edit.row, col: edit.col, value: edit.value }],
-              text,
-              cursor,
-            )
-          : await api.terminalAid(text);
-      fieldEditRef.current = null;
+      // Send the AID key directly — lib3270 already has the typed chars in its buffer
+      let screen = await api.terminalAid(text);
       applyScreen(term, screen);
 
+      // Poll until host unlocks keyboard or timeout
       const deadline = Date.now() + HOST_WAIT_MS;
       while (screen.keyboard_locked && Date.now() < deadline) {
         await sleep(HOST_POLL_MS);
         screen = await api.terminalScreen();
         applyScreen(term, screen);
+        const joined = (screen.text ?? []).join("\n");
+        if (joined.includes("***")) {
+          break;
+        }
       }
 
       if (screen.keyboard_locked) {
@@ -271,7 +243,7 @@ export function TerminalWorkspace() {
         const unlocked = await api.terminalScreen();
         applyScreen(term, unlocked);
       } else {
-        const line = `[${new Date().toLocaleTimeString()}] → ${label}`;
+        const line = `[${new Date().toLocaleTimeString()}] ${label}`;
         setSessionHistory((prev) => [...prev, line]);
       }
     } catch (e) {
@@ -281,7 +253,7 @@ export function TerminalWorkspace() {
       setWaitingForHost(false);
       term.focus();
     }
-  }, [applyScreen, screenCapture]);
+  }, [applyScreen]);
 
   localInputRef.current = localInput;
   sendAidRef.current = sendAid;
@@ -412,15 +384,8 @@ export function TerminalWorkspace() {
           await api.terminalConnect("127.0.0.1", 3270, "HERC01", "CUL8TR");
           st = await api.terminalStatus();
         }
-        setStatus({ connected: st.connected, host: st.host, port: st.port, user: st.user });
-        setSessionHistory([`Session connected — ${st.host}:${st.port} as ${st.user}`]);
-        try {
-          await api.terminalLogon("HERC01", "CUL8TR");
-          setSessionHistory((prev) => [...prev, "TSO logon complete (RECONNECT used if session was in use)"]);
-        } catch (logonErr) {
-          const msg = logonErr instanceof Error ? logonErr.message : "logon failed";
-          setSessionHistory((prev) => [...prev, `Logon: ${msg}`]);
-        }
+        setStatus({ connected: st.connected, host: st.host, port: st.port || 3270, user: st.user });
+        setSessionHistory([`TN3270 connected - ${st.host}:${st.port || 3270}. Type your credentials on the mainframe screen.`]);
         const screen = await api.terminalScreen();
         if (termRef.current === term) {
           applyScreen(term, screen);

@@ -67,6 +67,7 @@ reliq-workspace = { path = "crates/workspace" }
 reliq-cobol-engine = { path = "crates/cobol-engine" }
 reliq-cache-db = { path = "crates/cache-db" }
 reliq-estate-engine = { path = "crates/estate-engine" }
+reliq-lib3270-ffi = { path = "crates/lib3270-ffi" }
 dotenvy = "0.15"
 
 [profile.release]

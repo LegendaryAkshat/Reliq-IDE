@@ -2936,6 +2936,7 @@ dependencies = [
  "reliq-core",
  "reliq-datasets",
  "reliq-jobs",
+ "reliq-lib3270-ffi",
  "reliq-logging",
  "reliq-terminal",
  "reliq-workspace",

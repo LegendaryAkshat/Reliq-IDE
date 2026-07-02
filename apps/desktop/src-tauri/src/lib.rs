@@ -6,6 +6,8 @@ use reliq_logging::init_logging;
 use reliq_workspace::resolve_repo_root;
 use tauri::Manager;
 use tracing::info;
+use std::sync::{Arc, Mutex};
+use reliq_lib3270_ffi::{AppSession, Lib3270Api, dispatch_terminal, start_screen_polling_loop};
 
 #[tauri::command]
 fn get_repo_root() -> String {
@@ -14,11 +16,20 @@ fn get_repo_root() -> String {
 
 #[tauri::command]
 async fn call_codebase_api(
+    state: tauri::State<'_, AppSession>,
     method: String,
     path: String,
     query: Option<std::collections::HashMap<String, String>>,
     body: Option<serde_json::Value>,
 ) -> Result<serde_json::Value, String> {
+    // Intercept /terminal/* routes — forward to FFI session instead of old s3270 handler
+    let parts: Vec<&str> = path.split('/').filter(|p| !p.is_empty()).collect();
+    if parts.first().copied() == Some("terminal") {
+        let action = parts[1..].join("/");
+        return dispatch_terminal(&state, &action, body);
+    }
+
+    // All other routes go to the in-process Rust API router
     tauri::async_runtime::spawn_blocking(move || dispatch(method, path, query, body))
         .await
         .map_err(|e| format!("API worker panicked: {e}"))?
@@ -45,7 +56,23 @@ pub fn run() {
         "Starting RELIQ desktop application"
     );
 
+    // Initialize FFI API Table and state
+    let api = match Lib3270Api::load() {
+        Ok(api) => Arc::new(api),
+        Err(e) => {
+            eprintln!("Failed to load lib3270 FFI library: {e}");
+            std::process::exit(1);
+        }
+    };
+    let app_session = AppSession {
+        session: Arc::new(Mutex::new(None)),
+        api,
+        host: Arc::new(Mutex::new("127.0.0.1".to_string())),
+        user: Arc::new(Mutex::new(String::new())),
+    };
+
     tauri::Builder::default()
+        .manage(app_session)
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
@@ -63,8 +90,13 @@ pub fn run() {
             close_splashscreen,
             get_repo_root,
             call_codebase_api,
+            reliq_lib3270_ffi::commands::connect_mainframe,
+            reliq_lib3270_ffi::commands::handle_xterm_key,
         ])
         .setup(|app| {
+            let handle = app.handle().clone();
+            start_screen_polling_loop(handle);
+
             info!("RELIQ application setup complete");
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.set_title("Reliq — Engineering the Future of Legacy Systems");
@@ -94,5 +126,3 @@ fn resolve_environment() -> Environment {
         None => Environment::Development,
     }
 }
-
-

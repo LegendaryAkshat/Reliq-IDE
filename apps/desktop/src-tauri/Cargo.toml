@@ -27,6 +27,7 @@ reliq-logging = { workspace = true }
 reliq-api = { workspace = true }
 reliq-workspace = { workspace = true }
 reliq-terminal = { workspace = true }
+reliq-lib3270-ffi = { workspace = true }
 reliq-jobs = { workspace = true }
 reliq-datasets = { workspace = true }
 
