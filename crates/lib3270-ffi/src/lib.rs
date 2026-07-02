@@ -66,6 +66,10 @@ type Lib3270GetConnectionState = unsafe extern "C" fn(session: *const c_void) ->
 type Lib3270Pconnected = unsafe extern "C" fn(session: *const c_void) -> c_int;
 type Lib3270SetUrl = unsafe extern "C" fn(session: *mut c_void, url: *const c_char) -> c_int;
 type Lib3270Reconnect = unsafe extern "C" fn(session: *mut c_void, seconds: c_int) -> c_int;
+type Lib3270GetFieldAttribute = unsafe extern "C" fn(session: *const c_void, baddr: c_int) -> u8;
+type Lib3270GetIsProtected = unsafe extern "C" fn(session: *const c_void, baddr: c_int) -> c_int;
+type Lib3270GetAttributeAtAddress =
+    unsafe extern "C" fn(session: *mut c_void, baddr: c_int) -> u16;
 
 /// Struct containing dynamically resolved FFI pointers from lib3270.dll
 pub struct Lib3270Api {
@@ -102,6 +106,9 @@ pub struct Lib3270Api {
     pconnected: Lib3270Pconnected,
     set_url: Lib3270SetUrl,
     reconnect: Lib3270Reconnect,
+    get_field_attribute: Lib3270GetFieldAttribute,
+    get_is_protected: Lib3270GetIsProtected,
+    get_attribute_at_address: Lib3270GetAttributeAtAddress,
 }
 
 impl Lib3270Api {
@@ -170,6 +177,29 @@ impl Lib3270Api {
             let pconnected = *lib.get::<Lib3270Pconnected>(b"lib3270_pconnected\0")?;
             let set_url = *lib.get::<Lib3270SetUrl>(b"lib3270_set_url\0")?;
             let reconnect = *lib.get::<Lib3270Reconnect>(b"lib3270_reconnect\0")?;
+            // Attribute reading — may not exist in older lib3270 builds; fall back gracefully
+            let get_field_attribute = lib
+                .get::<Lib3270GetFieldAttribute>(b"lib3270_get_field_attribute\0")
+                .map(|f| *f)
+                .unwrap_or_else(|_| {
+                    // Stub: always return 0x20 (unprotected normal) if symbol missing
+                    unsafe extern "C" fn stub(_s: *const c_void, _b: c_int) -> u8 { 0x20 }
+                    stub
+                });
+            let get_is_protected = lib
+                .get::<Lib3270GetIsProtected>(b"lib3270_get_is_protected\0")
+                .map(|f| *f)
+                .unwrap_or_else(|_| {
+                    unsafe extern "C" fn stub(_s: *const c_void, _b: c_int) -> c_int { 0 }
+                    stub
+                });
+            let get_attribute_at_address = lib
+                .get::<Lib3270GetAttributeAtAddress>(b"lib3270_get_attribute_at_address\0")
+                .map(|f| *f)
+                .unwrap_or_else(|_| {
+                    unsafe extern "C" fn stub(_s: *mut c_void, _b: c_int) -> u16 { 0 }
+                    stub
+                });
 
             Ok(Self {
                 _lib: lib,
@@ -205,6 +235,9 @@ impl Lib3270Api {
                 pconnected,
                 set_url,
                 reconnect,
+                get_field_attribute,
+                get_is_protected,
+                get_attribute_at_address,
             })
         }
     }
@@ -222,7 +255,7 @@ unsafe impl Sync for MainframeSession {}
 
 impl MainframeSession {
     pub fn new(api: Arc<Lib3270Api>) -> Result<Self, FFIError> {
-        let model = CString::new("3278-2").unwrap();
+        let model = CString::new("3279-2").unwrap();
         let session_ptr = unsafe { (api.session_new)(model.as_ptr()) };
 
         if session_ptr.is_null() {
@@ -400,6 +433,138 @@ impl MainframeSession {
         }
         s
     }
+
+    pub fn get_field_attribute(&self, baddr: i32) -> u8 {
+        unsafe { (self.api.get_field_attribute)(self.session_ptr, baddr as c_int) }
+    }
+
+    pub fn get_is_protected(&self, baddr: i32) -> bool {
+        unsafe { (self.api.get_is_protected)(self.session_ptr, baddr as c_int) == 1 }
+    }
+
+    pub fn get_attribute_at_address(&self, baddr: i32) -> u16 {
+        unsafe { (self.api.get_attribute_at_address)(self.session_ptr, baddr as c_int) }
+    }
+
+    /// Read the screen buffer and produce plain-text lines plus ANSI-colored lines.
+    pub fn read_screen_with_ansi(&self) -> (Vec<String>, Vec<String>) {
+        let screen_text = self.read_screen_matrix();
+        let (rows, cols) = self.get_screen_size();
+        let rows = rows.max(1) as usize;
+        let cols = cols.max(1) as usize;
+        let total = rows * cols;
+
+        let mut chars: Vec<char> = screen_text.chars().collect();
+        if chars.len() < total {
+            chars.resize(total, ' ');
+        } else {
+            chars.truncate(total);
+        }
+
+        let mut text_lines = Vec::with_capacity(rows);
+        let mut ansi_lines = Vec::with_capacity(rows);
+
+        for row in 0..rows {
+            let mut text_line = String::with_capacity(cols);
+            let mut ansi_line = String::with_capacity(cols * 12);
+            let mut prev_style = String::new();
+
+            for col in 0..cols {
+                let idx = row * cols + col;
+                let ch = chars[idx];
+                text_line.push(ch);
+
+                let baddr = idx as i32;
+                let attr = self.get_attribute_at_address(baddr);
+                let field_attr = self.get_field_attribute(baddr);
+                let protected = self.get_is_protected(baddr);
+                let style = cell_style_to_ansi(attr, field_attr, protected);
+
+                if style != prev_style {
+                    if !prev_style.is_empty() {
+                        ansi_line.push_str("\x1b[0m");
+                    }
+                    ansi_line.push_str(&style);
+                    prev_style = style;
+                }
+                ansi_line.push(ch);
+            }
+
+            if !prev_style.is_empty() {
+                ansi_line.push_str("\x1b[0m");
+            }
+
+            text_lines.push(text_line);
+            ansi_lines.push(ansi_line);
+        }
+
+        (text_lines, ansi_lines)
+    }
+}
+
+/// Map IBM 3279 cell + field attributes to an ANSI SGR prefix.
+fn cell_style_to_ansi(attr: u16, field_attr: u8, protected: bool) -> String {
+    const ATTR_COLOR: u16 = 0x000F;
+    const ATTR_INVERT: u16 = 0x0080;
+    const ATTR_INTENSIFY: u16 = 0x0800;
+    const ATTR_UNDERLINE: u16 = 0x0400;
+    const ATTR_BLINK: u16 = 0x0200;
+
+    const FA_INTENSITY: u8 = 0x0c;
+    const FA_INT_HIGH: u8 = 0x08;
+    const FA_INT_ZERO: u8 = 0x0c;
+
+    let mut codes: Vec<&str> = Vec::new();
+
+    // Nondisplay fields render as hidden.
+    if (field_attr & FA_INTENSITY) == FA_INT_ZERO {
+        codes.push("8");
+    }
+
+    match attr & ATTR_COLOR {
+        0x0000 => {
+            if protected {
+                codes.push("34"); // classic protected = blue
+            } else {
+                codes.push("32"); // classic input = green
+            }
+        }
+        0x0001 => codes.push("34"), // Blue
+        0x0002 => codes.push("31"), // Red
+        0x0003 => codes.push("35"), // Pink
+        0x0004 => codes.push("32"), // Green
+        0x0005 => codes.push("36"), // Turquoise
+        0x0006 => codes.push("33"), // Yellow
+        0x0007 => codes.push("37"), // White
+        0x0008 => codes.push("30"), // Black
+        0x0009 => codes.push("94"), // Dark blue
+        0x000A => codes.push("38;5;208"), // Orange
+        0x000B => codes.push("95"), // Purple
+        0x000C => codes.push("92"), // Dark green
+        0x000D => codes.push("96"), // Dark turquoise
+        0x000E => codes.push("93"), // Mustard
+        0x000F => codes.push("90"), // Gray
+        _ => {}
+    }
+
+    if attr & ATTR_INTENSIFY != 0 || (field_attr & FA_INTENSITY) == FA_INT_HIGH {
+        codes.push("1");
+    }
+    if attr & ATTR_UNDERLINE != 0 {
+        codes.push("4");
+    }
+    if attr & ATTR_BLINK != 0 {
+        codes.push("5");
+    }
+    if attr & ATTR_INVERT != 0 {
+        codes.push("7");
+    }
+
+    if codes.is_empty() {
+        String::new()
+    } else {
+        format!("\x1b[{}m", codes.join(";"))
+    }
 }
 
 impl Drop for MainframeSession {
@@ -420,24 +585,18 @@ pub struct AppSession {
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct ScreenFrame {
-    pub content: String,
+    pub text: Vec<String>,
+    pub ansi: Vec<String>,
     pub rows: i32,
     pub cols: i32,
 }
 
 /// Build a JSON screen payload from a connected FFI session.
 fn ffi_screen_payload(session: &MainframeSession) -> serde_json::Value {
-    let screen_text = session.read_screen_matrix();
+    let (text_lines, ansi_lines) = session.read_screen_with_ansi();
     let (rows, cols) = session.get_screen_size();
     let rows = rows.max(24) as usize;
     let cols = cols.max(80) as usize;
-
-    // Split into lines
-    let text_lines: Vec<String> = screen_text
-        .as_bytes()
-        .chunks(cols)
-        .map(|chunk| String::from_utf8_lossy(chunk).into_owned())
-        .collect();
 
     // Cursor: lib3270 returns a flat address; convert to 1-based row/col
     let cursor_addr = session.get_cursor_address().max(0) as usize;
@@ -448,6 +607,7 @@ fn ffi_screen_payload(session: &MainframeSession) -> serde_json::Value {
 
     serde_json::json!({
         "text": text_lines,
+        "ansi": ansi_lines,
         "cursor_row": cursor_row,
         "cursor_col": cursor_col,
         "keyboard_locked": keyboard_locked,
@@ -856,7 +1016,7 @@ pub fn start_screen_polling_loop(app_handle: tauri::AppHandle) {
         loop {
             std::thread::sleep(Duration::from_millis(50));
 
-            let (content, rows, cols) = {
+            let (text_lines, ansi_lines, rows, cols) = {
                 let lock = session_arc.lock().unwrap();
                 if let Some(session) = lock.as_ref() {
                     // Pump connection event loop
@@ -864,8 +1024,8 @@ pub fn start_screen_polling_loop(app_handle: tauri::AppHandle) {
 
                     if session.is_connected() {
                         let (r, c) = session.get_screen_size();
-                        let screen_text = session.read_screen_matrix();
-                        (screen_text, r, c)
+                        let (text, ansi) = session.read_screen_with_ansi();
+                        (text, ansi, r, c)
                     } else {
                         continue;
                     }
@@ -874,23 +1034,15 @@ pub fn start_screen_polling_loop(app_handle: tauri::AppHandle) {
                 }
             };
 
-            // Only emit to frontend if screen contents actually changed to minimize IPC traffic
-            if content != last_screen_content {
-                last_screen_content = content.clone();
+            let content_key = text_lines.join("\n");
 
-                // Format the buffer into string structures with simple ANSI coloring/reset logic
-                let mut ansi_content = String::new();
-                for (i, ch) in content.chars().enumerate() {
-                    // Simple example attributes mapping: wraps characters in normal green terminal styles
-                    ansi_content.push_str("\x1b[32m"); // Green text color
-                    ansi_content.push(ch);
-                    if (i as i32 + 1) % cols == 0 {
-                        ansi_content.push_str("\r\n"); // Line break
-                    }
-                }
+            // Only emit to frontend if screen contents actually changed to minimize IPC traffic
+            if content_key != last_screen_content {
+                last_screen_content = content_key;
 
                 let frame = ScreenFrame {
-                    content: ansi_content,
+                    text: text_lines,
+                    ansi: ansi_lines,
                     rows,
                     cols,
                 };
