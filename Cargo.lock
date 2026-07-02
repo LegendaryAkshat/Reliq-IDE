@@ -1857,6 +1857,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "libtelnet-rs"
+version = "2.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8b91f14f906b14bbd9c2a4c6a81d6f01b825438de64adb3b15c8fcc223de25a1"
+dependencies = [
+ "bytes",
+]
+
+[[package]]
 name = "linux-raw-sys"
 version = "0.12.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2789,10 +2798,12 @@ dependencies = [
 name = "reliq-config"
 version = "0.1.0"
 dependencies = [
+ "dirs",
  "reliq-core",
  "serde",
  "sysinfo",
  "thiserror 2.0.18",
+ "uuid",
 ]
 
 [[package]]
@@ -2807,8 +2818,10 @@ dependencies = [
 name = "reliq-datasets"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "reliq-config",
  "reliq-core",
+ "reliq-terminal",
  "serde",
  "serde_json",
  "thiserror 2.0.18",
@@ -2845,6 +2858,7 @@ dependencies = [
  "regex",
  "reliq-cache-db",
  "reliq-cobol-engine",
+ "reliq-config",
  "reliq-jcl-engine",
  "reliq-workspace",
  "serde",
@@ -2911,6 +2925,7 @@ dependencies = [
 name = "reliq-terminal"
 version = "0.1.0"
 dependencies = [
+ "libtelnet-rs",
  "reliq-config",
  "reliq-core",
  "serde",

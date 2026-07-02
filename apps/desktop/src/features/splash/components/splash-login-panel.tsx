@@ -19,10 +19,10 @@ export function SplashLoginPanel() {
   const [password, setPassword] = useState('');
 
   // Mainframe inputs
-  const [host, setHost] = useState('mainframe.lpar.com');
-  const [port, setPort] = useState('23');
-  const [username, setUsername] = useState('IBMUSER');
-  const [mainframePassword, setMainframePassword] = useState('password123');
+  const [host, setHost] = useState('127.0.0.1');
+  const [port, setPort] = useState('3270');
+  const [username, setUsername] = useState('HERC01');
+  const [mainframePassword, setMainframePassword] = useState('CUL8TR');
 
   const [error, setError] = useState<string | null>(null);
   const [connecting, setConnecting] = useState(false);
@@ -189,7 +189,7 @@ export function SplashLoginPanel() {
                   type="text"
                   value={host}
                   onChange={(e) => { setHost(e.target.value); setError(null); }}
-                  placeholder="mainframe.lpar.com"
+                  placeholder="127.0.0.1"
                   className="h-11 w-full rounded-[var(--radius-md)] border border-[#c5a059]/30 bg-black/60 px-3 text-[length:var(--font-size-sm)] text-white placeholder:text-white/40 outline-none focus:border-[#d4af37] focus:ring-2 focus:ring-[#d4af37]/20"
                 />
               </div>
@@ -202,7 +202,7 @@ export function SplashLoginPanel() {
                   type="text"
                   value={port}
                   onChange={(e) => { setPort(e.target.value); setError(null); }}
-                  placeholder="23"
+                  placeholder="3270"
                   className="h-11 w-full rounded-[var(--radius-md)] border border-[#c5a059]/30 bg-black/60 px-3 text-[length:var(--font-size-sm)] text-white placeholder:text-white/40 outline-none focus:border-[#d4af37] focus:ring-2 focus:ring-[#d4af37]/20"
                 />
               </div>
@@ -216,7 +216,7 @@ export function SplashLoginPanel() {
                 type="text"
                 value={username}
                 onChange={(e) => { setUsername(e.target.value); setError(null); }}
-                placeholder="IBMUSER"
+                placeholder="HERC01"
                 className="h-11 w-full rounded-[var(--radius-md)] border border-[#c5a059]/30 bg-black/60 px-3 text-[length:var(--font-size-sm)] text-white placeholder:text-white/40 outline-none focus:border-[#d4af37] focus:ring-2 focus:ring-[#d4af37]/20"
               />
             </div>

@@ -10,7 +10,7 @@ use sha2::{Digest, Sha256};
 use crate::scoring::simple_semantic_similarity;
 
 fn ir_path(root: &Path) -> PathBuf {
-    root.join(".codebase_explorer").join("semantic_ir.json")
+    reliq_config::project_data_dir(root).join("semantic_ir.json")
 }
 
 pub fn make_ir_id(scope_type: &str, program: &str, name: &str) -> String {

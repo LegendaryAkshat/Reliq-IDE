@@ -9,8 +9,10 @@ license.workspace = true
 [dependencies]
 reliq-core = { workspace = true }
 reliq-config = { workspace = true }
+reliq-terminal = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
+chrono = { workspace = true }
 
 [dev-dependencies]

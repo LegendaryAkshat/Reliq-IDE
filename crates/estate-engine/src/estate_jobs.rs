@@ -52,7 +52,7 @@ pub fn load_store_from_disk(root: &Path, index: &IndexResult) -> Option<EstateSn
             return Some(snap);
         }
     }
-    let json_path = root.join(".codebase_explorer").join("estate_knowledge.json");
+    let json_path = reliq_config::project_data_dir(root).join("estate_knowledge.json");
     if json_path.is_file() {
         if let Ok(content) = std::fs::read_to_string(&json_path) {
             if let Ok(snap) = serde_json::from_str::<EstateSnapshot>(&content) {

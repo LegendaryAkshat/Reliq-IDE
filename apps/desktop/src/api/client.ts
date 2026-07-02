@@ -502,11 +502,35 @@ export const api = {
       `/v1/projects/${projectId}/datasets/${encodeURIComponent(datasetName)}/permissions`,
     ),
 
-  terminalConnect: (host: string, port: number, user: string) =>
+  terminalConnect: (host: string, port: number, user: string, password?: string) =>
     request<{ status: string }>("/terminal/connect", {
       method: "POST",
-      body: JSON.stringify({ host, port, user }),
+      body: JSON.stringify({ host, port, user, password }),
     }),
+
+  terminalFtpConnect: (user: string, password: string) =>
+    request<{ status: string }>("/terminal/ftp-connect", {
+      method: "POST",
+      body: JSON.stringify({ user, password }),
+    }),
+
+  datasetsList: (patterns?: string[]) =>
+    request<{ datasets: { name: string; dsorg: string; recfm: string; lrecl: number }[]; denied_patterns: unknown[] }>(
+      "/datasets",
+      {
+        method: "GET",
+        body: JSON.stringify({ pattern: patterns ?? ["*"] }),
+      },
+    ),
+
+  datasetMembers: (datasetName: string) =>
+    request<{ members: { name: string; version: string; changed: string; size: number }[] }>(
+      `/datasets/${encodeURIComponent(datasetName)}/members`,
+      { method: "GET" },
+    ),
+
+  datasetRead: (datasetName: string) =>
+    request<{ content: string }>(`/datasets/${encodeURIComponent(datasetName)}`, { method: "GET" }),
 
   terminalDisconnect: () =>
     request<{ status: string }>("/terminal/disconnect", { method: "POST" }),
@@ -518,13 +542,74 @@ export const api = {
     ),
 
   terminalScreen: () =>
-    request<{ text: string[]; cursor_row: number; cursor_col: number; size?: number[] }>(
-      "/terminal/screen",
-      { method: "POST" },
-    ),
+    request<{
+      text: string[];
+      ansi?: string[];
+      cursor_row: number;
+      cursor_col: number;
+      keyboard_locked?: boolean;
+      can_accept_input?: boolean;
+      size?: number[];
+      input_fields?: Array<{ row: number; col: number; length: number; value: string; hidden?: boolean }>;
+    }>("/terminal/screen", { method: "POST" }),
 
+  /** Local-only 3270 editing (typing, arrows, tab) — does not transmit to the host. */
+  terminalInput: (text: string) =>
+    request<{
+      text: string[];
+      ansi?: string[];
+      cursor_row: number;
+      cursor_col: number;
+      keyboard_locked?: boolean;
+      can_accept_input?: boolean;
+      size?: number[];
+      input_fields?: Array<{ row: number; col: number; length: number; value: string; hidden?: boolean }>;
+    }>("/terminal/input", {
+      method: "POST",
+      body: JSON.stringify({ text }),
+    }),
+
+  terminalCursor: (row: number, col: number) =>
+    request<{
+      text: string[];
+      ansi?: string[];
+      cursor_row: number;
+      cursor_col: number;
+      keyboard_locked?: boolean;
+      can_accept_input?: boolean;
+      size?: number[];
+      input_fields?: Array<{ row: number; col: number; length: number; value: string; hidden?: boolean }>;
+    }>("/terminal/cursor", {
+      method: "POST",
+      body: JSON.stringify({ row, col }),
+    }),
+
+  /** Transmit an AID key (Enter, PF, PA, Clear) — returns immediately; poll screen while keyboard_locked. */
+  terminalAid: (text: string) =>
+    request<{
+      text: string[];
+      ansi?: string[];
+      cursor_row: number;
+      cursor_col: number;
+      keyboard_locked?: boolean;
+      can_accept_input?: boolean;
+      size?: number[];
+      input_fields?: Array<{ row: number; col: number; length: number; value: string; hidden?: boolean }>;
+    }>("/terminal/aid", {
+      method: "POST",
+      body: JSON.stringify({ text }),
+    }),
+
+  /** @deprecated Use terminalInput (local) or terminalAid (transmit). */
   terminalSend: (text: string) =>
-    request<{ status: string }>("/terminal/send", {
+    request<{
+      text: string[];
+      ansi?: string[];
+      cursor_row: number;
+      cursor_col: number;
+      size?: number[];
+      input_fields?: Array<{ row: number; col: number; length: number; value: string; hidden?: boolean }>;
+    }>("/terminal/send", {
       method: "POST",
       body: JSON.stringify({ text }),
     }),

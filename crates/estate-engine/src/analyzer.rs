@@ -332,9 +332,7 @@ pub fn recompute_stats(snap: &mut EstateSnapshot) {
 fn persist_estate(db: &CacheDb, snap: &mut EstateSnapshot, fp: &str) {
     recompute_stats(snap);
     db.save_estate(snap, fp);
-    let json_path = Path::new(&snap.root)
-        .join(".codebase_explorer")
-        .join("estate_knowledge.json");
+    let json_path = reliq_config::project_data_dir(Path::new(&snap.root)).join("estate_knowledge.json");
     if let Some(parent) = json_path.parent() {
         let _ = std::fs::create_dir_all(parent);
     }
@@ -359,7 +357,7 @@ pub fn load_or_build_estate(
                 return snap;
             }
         }
-        let json_path = root.join(".codebase_explorer").join("estate_knowledge.json");
+        let json_path = reliq_config::project_data_dir(root).join("estate_knowledge.json");
         if json_path.is_file() {
             if let Ok(content) = std::fs::read_to_string(&json_path) {
                 if let Ok(snap) = serde_json::from_str::<EstateSnapshot>(&content) {

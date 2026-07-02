@@ -11,5 +11,7 @@ reliq-core = { workspace = true }
 serde = { workspace = true }
 thiserror = { workspace = true }
 sysinfo = "0.33"
+dirs = "6"
+uuid = { workspace = true }
 
 [dev-dependencies]

@@ -35,16 +35,33 @@ interface Connection {
   port: number;
   environment: string;
   status: string;
+  user?: string;
+  ftpPort?: number;
 }
 
 
 
+const HERCULES_CONNECTION: Connection = {
+  id: "hercules-local",
+  name: "Hercules TK5",
+  host: "127.0.0.1",
+  port: 3270,
+  ftpPort: 2121,
+  user: "HERC01",
+  environment: "LOCAL",
+  status: "disconnected",
+};
+
 function loadLocal(): Connection[] {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? JSON.parse(raw) : [];
+    const parsed: Connection[] = raw ? JSON.parse(raw) : [];
+    if (!parsed.some((c) => c.id === HERCULES_CONNECTION.id)) {
+      return [HERCULES_CONNECTION, ...parsed];
+    }
+    return parsed;
   } catch {
-    return [];
+    return [HERCULES_CONNECTION];
   }
 }
 
@@ -70,6 +87,12 @@ export function ConnectionManagerWorkspace() {
   async function handleConnect(c: Connection) {
     setConnectingId(c.id);
     try {
+      if (c.host && c.port) {
+        await api.terminalConnect(c.host, c.port, c.user ?? "HERC01", "CUL8TR");
+        if (c.ftpPort) {
+          await api.terminalFtpConnect(c.user ?? "HERC01", "CUL8TR");
+        }
+      }
       const res = await api.connectionConnect(c.id);
       const updated = connections.map((conn) =>
         conn.id === c.id ? { ...conn, status: res.status } : conn,
@@ -143,7 +166,7 @@ export function ConnectionManagerWorkspace() {
     <div className="p-4">
       <SectionLabel className="mb-3">Connection Health</SectionLabel>
       <AICard title="Status Overview" confidence={90}>
-        Connections stored locally. Connect to your mainframe LPAR when ready.
+        Hercules TK5 at 127.0.0.1:3270 (TN3270) and :2121 (FTP). Use HERC01 / CUL8TR.
       </AICard>
     </div>
   );

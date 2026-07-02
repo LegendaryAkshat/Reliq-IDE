@@ -3,11 +3,16 @@
 mod environment;
 mod error;
 mod hardware;
+mod paths;
 mod settings;
 
 pub use environment::Environment;
 pub use error::ConfigError;
 pub use hardware::{file_truncation_notice, hardware_limits, HardwareLimits, HardwareTier};
+pub use paths::{
+    default_mainframe_workspace, ensure_dir, normalize_register_path, project_data_dir,
+    registry_path, reliq_documents_dir,
+};
 pub use settings::{AppConfig, LoggingConfig};
 
 /// Loads application configuration for the given environment.

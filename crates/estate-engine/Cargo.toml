@@ -9,6 +9,7 @@ license.workspace = true
 [dependencies]
 reliq-workspace = { workspace = true }
 reliq-cache-db = { workspace = true }
+reliq-config = { workspace = true }
 reliq-cobol-engine = { workspace = true }
 reliq-jcl-engine = { workspace = true }
 serde = { workspace = true }

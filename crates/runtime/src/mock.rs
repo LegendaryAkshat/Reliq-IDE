@@ -181,16 +181,23 @@ impl MockRuntime {
 
     pub fn list_connections(&self) -> Vec<Value> {
         vec![
+            json!({"id": "hercules-local", "name": "Hercules TK5", "type": "mainframe", "host": "127.0.0.1", "port": 3270, "status": "available"}),
             json!({"id": "reliq-dev", "name": "Reliq DEV", "type": "mainframe", "status": "available"}),
             json!({"id": "reliq-test", "name": "Reliq TEST", "type": "mainframe", "status": "available"}),
         ]
     }
 
     pub fn connect(&self, connection_id: &str) -> Value {
+        let message = if connection_id == "hercules-local" {
+            "TN3270 and FTP session established on localhost"
+        } else {
+            "Connection profile activated"
+        };
         json!({
             "id": connection_id,
             "status": "connected",
-            "message": "Mock connection established"
+            "message": message,
+            "last_tested": chrono::Utc::now().to_rfc3339(),
         })
     }
 

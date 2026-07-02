@@ -41,7 +41,7 @@ pub fn get_openai_api_key() -> Option<String> {
 }
 
 pub fn rag_cache_dir(root: &std::path::Path) -> PathBuf {
-    root.join(".codebase_explorer")
+    reliq_config::project_data_dir(root)
 }
 
 pub fn get_neo4j_config() -> HashMap<String, String> {

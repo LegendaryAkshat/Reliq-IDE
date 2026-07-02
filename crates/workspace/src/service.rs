@@ -375,7 +375,8 @@ impl WorkspaceService {
             }
         }
         
-        // 2. Scan for api_projects.json
+        // 2. Load global registry from Documents/.reliq
+        let mut reg_candidates = vec![reliq_config::registry_path()];
         let current_dir = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
         let mut dirs_to_check = vec![current_dir.clone()];
         if let Some(parent) = current_dir.parent() {
@@ -384,9 +385,11 @@ impl WorkspaceService {
                 dirs_to_check.push(grandparent.to_path_buf());
             }
         }
-        
         for base in dirs_to_check {
-            let reg_path = base.join(".codebase_explorer").join("api_projects.json");
+            reg_candidates.push(base.join(".codebase_explorer").join("api_projects.json"));
+        }
+
+        for reg_path in reg_candidates {
             if reg_path.is_file() {
                 if let Ok(content) = std::fs::read_to_string(&reg_path) {
                     if let Ok(data) = serde_json::from_str::<HashMap<String, String>>(&content) {
@@ -412,6 +415,8 @@ impl WorkspaceService {
         Err(WorkspaceError::OperationFailed(format!("Unknown project_id: {}. Register first.", project_id)))
     }
     pub fn register_project(&self, root_path: PathBuf, name: String) -> Result<RegisterResponse, WorkspaceError> {
+        let root_path = reliq_config::normalize_register_path(root_path);
+        let _ = reliq_config::ensure_dir(&reliq_config::reliq_documents_dir());
         if !root_path.exists() {
             let _ = std::fs::create_dir_all(&root_path);
             let cobol_dir = root_path.join("COBOL");
@@ -451,8 +456,8 @@ impl WorkspaceService {
             });
         }
         
-        // Persist to json
-        let reg_path = resolved_path.join(".codebase_explorer").join("api_projects.json");
+        // Persist to global registry under Documents/.reliq
+        let reg_path = reliq_config::registry_path();
         if let Some(parent) = reg_path.parent() {
             let _ = std::fs::create_dir_all(parent);
         }
@@ -755,7 +760,7 @@ impl WorkspaceService {
     }
 
     fn load_estate_from_json(root: &Path) -> Option<crate::EstateSnapshot> {
-        let json_path = root.join(".codebase_explorer").join("estate_knowledge.json");
+        let json_path = reliq_config::project_data_dir(root).join("estate_knowledge.json");
         if !json_path.is_file() {
             return None;
         }
@@ -896,7 +901,7 @@ impl WorkspaceService {
 
     pub fn persist_estate(&self, project_id: &str, snap: &crate::EstateSnapshot) -> Result<(), WorkspaceError> {
         let root = self.resolve_project(project_id)?;
-        let db_path = root.join(".codebase_explorer").join("estate_knowledge.json");
+        let db_path = reliq_config::project_data_dir(&root).join("estate_knowledge.json");
         if let Some(parent) = db_path.parent() {
             let _ = std::fs::create_dir_all(parent);
         }

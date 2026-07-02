@@ -144,7 +144,7 @@ fn apply_pragmas(conn: &Connection) {
 impl CacheDb {
     pub fn new(root: &Path) -> Self {
         let root = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
-        let path = root.join(".codebase_explorer").join("cache.db");
+        let path = reliq_config::project_data_dir(&root).join("cache.db");
         if let Some(parent) = path.parent() {
             let _ = std::fs::create_dir_all(parent);
         }

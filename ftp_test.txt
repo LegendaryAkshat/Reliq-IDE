@@ -1,0 +1,5 @@
+open 127.0.0.1 2121
+user HERC01 CUL8TR
+site filetype=seq
+list 'HERC01.**'
+quit

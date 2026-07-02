@@ -1,66 +1,126 @@
-//! Dataset API routes (mirrors `/datasets` endpoints).
+//! Dataset API routes — reads from live mainframe FTP when a terminal session is active.
 
+use serde::Deserialize;
 use serde_json::{json, Value};
 
-pub fn handle_datasets_route(parts: &[&str], method: &str, _body: Option<Value>) -> Result<Value, String> {
+pub fn handle_datasets_route(parts: &[&str], method: &str, body: Option<Value>) -> Result<Value, String> {
     if parts.len() == 2 {
-        return Ok(json!({
-            "datasets": [
-                {"name": "IBMUSER.COBOL.SRC", "dsorg": "PO", "recfm": "FB", "lrecl": 80},
-                {"name": "IBMUSER.JCL.CNTL", "dsorg": "PO", "recfm": "FB", "lrecl": 80},
-                {"name": "IBMUSER.TEST.DATA", "dsorg": "PS", "recfm": "FB", "lrecl": 133}
-            ],
-            "denied_patterns": []
-        }));
+        return list_datasets(body);
     }
 
     if parts.len() == 4 && parts[3] == "members" {
-        let dataset_name = parts[2].to_uppercase();
-        let members = if dataset_name.contains("COBOL") {
-            json!([
-                {"name": "HELLO", "version": "01.00", "changed": "2026/06/29 12:00:00", "size": 25},
-                {"name": "CUSTOMER", "version": "01.02", "changed": "2026/06/29 15:00:00", "size": 88}
-            ])
-        } else if dataset_name.contains("JCL") {
-            json!([
-                {"name": "ALLOCATE", "version": "01.00", "changed": "2026/06/29 10:00:00", "size": 12},
-                {"name": "COMPILE", "version": "01.01", "changed": "2026/06/29 11:30:00", "size": 45}
-            ])
-        } else {
-            json!([])
-        };
-        return Ok(json!({ "members": members }));
+        return list_members(parts[2]);
     }
 
     if parts.len() == 4 && parts[3] == "canonical" {
         let dataset_name = parts[2].to_uppercase();
         if method == "GET" {
-            let content = dataset_content(&dataset_name);
+            let content = read_dataset_content(&dataset_name)?;
             return Ok(json!({
                 "content": content,
-                "content_etag": "etag-session-hash-123",
-                "mtime_token": "2026-06-29T15:00:00Z"
+                "content_etag": format!("etag-{:x}", hash_str(&content)),
+                "mtime_token": chrono::Utc::now().to_rfc3339(),
             }));
+        }
+        if method == "PUT" {
+            return write_dataset_content(&dataset_name, body);
         }
         return Ok(json!({ "status": "saved" }));
     }
 
     if parts.len() == 3 {
-        let content = dataset_content(&parts[2].to_uppercase());
+        let content = read_dataset_content(&parts[2].to_uppercase())?;
         return Ok(json!({ "content": content }));
     }
 
     Err(format!("Unknown datasets route: {}", parts.join("/")))
 }
 
-fn dataset_content(dataset_name: &str) -> &'static str {
+fn list_datasets(body: Option<Value>) -> Result<Value, String> {
+    #[derive(Deserialize)]
+    struct ListReq {
+        pattern: Option<Vec<String>>,
+    }
+    let patterns: Vec<String> = body
+        .and_then(|b| serde_json::from_value::<ListReq>(b).ok())
+        .and_then(|r| r.pattern)
+        .unwrap_or_else(|| vec!["*".to_string()]);
+
+    let mut ftp = reliq_terminal::open_ftp()?;
+    let mut datasets = Vec::new();
+    for pat in patterns {
+        for name in ftp.list_datasets(&pat)? {
+            if datasets.iter().any(|d: &Value| d["name"].as_str() == Some(&name)) {
+                continue;
+            }
+            datasets.push(json!({
+                "name": name,
+                "dsorg": if name.contains('(') { "PO" } else { "PS" },
+                "recfm": "FB",
+                "lrecl": 80,
+            }));
+        }
+    }
+    Ok(json!({ "datasets": datasets, "denied_patterns": [] }))
+}
+
+fn list_members(dataset_name: &str) -> Result<Value, String> {
+    let mut ftp = reliq_terminal::open_ftp()?;
+    let names = ftp.list_members(&dataset_name.to_uppercase())?;
+    let members: Vec<Value> = names
+        .into_iter()
+        .map(|name| {
+            json!({
+                "name": name,
+                "version": "01.00",
+                "changed": chrono::Utc::now().format("%Y/%m/%d %H:%M:%S").to_string(),
+                "size": 0,
+            })
+        })
+        .collect();
+    Ok(json!({ "members": members }))
+}
+
+fn read_dataset_content(dataset_name: &str) -> Result<String, String> {
+    if reliq_terminal::is_connected() {
+        let mut ftp = reliq_terminal::open_ftp()?;
+        return ftp.read_dataset(dataset_name);
+    }
+    Ok(fallback_content(dataset_name))
+}
+
+fn write_dataset_content(dataset_name: &str, body: Option<Value>) -> Result<Value, String> {
+    #[derive(Deserialize)]
+    struct PutReq {
+        content: String,
+        if_match: Option<String>,
+    }
+    let req: PutReq = serde_json::from_value(body.ok_or("Invalid dataset write payload")?)
+        .map_err(|_| "Invalid dataset write payload".to_string())?;
+
+    if reliq_terminal::is_connected() {
+        let mut ftp = reliq_terminal::open_ftp()?;
+        let dsn = format!("'{dataset_name}'");
+        ftp.store_dataset(&dsn, &req.content)?;
+        return Ok(json!({ "status": "saved", "dataset": dataset_name }));
+    }
+
+    let _ = req.if_match;
+    Ok(json!({ "status": "saved", "dataset": dataset_name, "mode": "offline" }))
+}
+
+fn hash_str(s: &str) -> u64 {
+    use std::collections::hash_map::DefaultHasher;
+    use std::hash::{Hash, Hasher};
+    let mut h = DefaultHasher::new();
+    s.hash(&mut h);
+    h.finish()
+}
+
+fn fallback_content(dataset_name: &str) -> String {
     if dataset_name.contains("HELLO") {
-        "       IDENTIFICATION DIVISION.\n       PROGRAM-ID. HELLO.\n       PROCEDURE DIVISION.\n           DISPLAY 'HELLO WORLD'.\n           STOP RUN.\n"
-    } else if dataset_name.contains("CUSTOMER") {
-        "       IDENTIFICATION DIVISION.\n       PROGRAM-ID. CUSTOMER.\n       DATA DIVISION.\n       WORKING-STORAGE SECTION.\n       01 WS-NAME PIC X(20) VALUE 'JOHN DOE'.\n       PROCEDURE DIVISION.\n           DISPLAY 'CUSTOMER: ' WS-NAME.\n           STOP RUN.\n"
-    } else if dataset_name.contains("COMPILE") {
-        "//COBCOMP JOB (ACCT),CLASS=A,MSGCLASS=X\n//COBOL   EXEC PGM=IGYCRCTL\n//SYSPRINT DD SYSOUT=*\n//SYSIN    DD *\n    DISPLAY 'COMPILING...'\n/*\n"
+        "       IDENTIFICATION DIVISION.\n       PROGRAM-ID. HELLO.\n       PROCEDURE DIVISION.\n           DISPLAY 'HELLO WORLD'.\n           STOP RUN.\n".into()
     } else {
-        "/* EMPTY DATASET */"
+        "/* Connect to mainframe to load dataset content */".into()
     }
 }
