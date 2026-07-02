@@ -9,11 +9,11 @@ import { Button } from "@/design-system/Button";
 import { Card } from "@/design-system/Card";
 import { MetricCard } from "@/design-system/MetricCard";
 import { PageHeader } from "@/design-system/PageHeader";
+import { GroupedReferenceList } from "@/design-system/GroupedReferenceList";
 import { PanelScrollArea } from "@/design-system/PanelScrollArea";
-import { ReferenceList, mapImpactDependencies, mapImpactDependents } from "@/design-system/ReferenceList";
+import { mapImpactDependencies, mapImpactDependents } from "@/design-system/ReferenceList";
 import { StatusBadge } from "@/design-system/StatusBadge";
 import { groupKindLabel } from "@/design-system/graph/constants/guideViewKinds";
-import { cn } from "@/lib/utils";
 
 function riskStatus(risk: string | undefined): string {
   if (risk === "high") return "critical";
@@ -29,6 +29,7 @@ export interface ProgramBriefPanelProps {
   onSelectEntity: (item: { kind: string; name: string; id?: string }) => void;
   onOpenMap: () => void;
   onOpenSource?: () => void;
+  onShowReferences?: () => void;
   className?: string;
 }
 
@@ -40,6 +41,7 @@ export function ProgramBriefPanel({
   onSelectEntity,
   onOpenMap,
   onOpenSource,
+  onShowReferences,
   className,
 }: ProgramBriefPanelProps) {
   const [estateExpanded, setEstateExpanded] = useState(true);
@@ -79,8 +81,14 @@ export function ProgramBriefPanel({
     );
   }
 
+  const fanIn = Number(intel.fan_in ?? 0);
+  const fanOut = Number(intel.fan_out ?? 0);
+
   return (
-    <PanelScrollArea className={cn("program-explorer-hero gap-5 p-6 animate-fade-in", className)}>
+    <PanelScrollArea
+      outerClassName={className}
+      className="program-explorer-hero gap-5 p-6 animate-fade-in"
+    >
       <PageHeader
         gradient
         title={name}
@@ -90,7 +98,7 @@ export function ProgramBriefPanel({
         }
       />
 
-      <Card padding="lg">
+      <Card padding="lg" className="stagger-1 animate-slide-up">
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
           <MetricCard label="Fan-in" value={String(intel.fan_in ?? 0)} trend="neutral" trendLabel="programs that use this" />
           <MetricCard label="Fan-out" value={String(intel.fan_out ?? 0)} trend="neutral" trendLabel="things this uses" />
@@ -109,12 +117,22 @@ export function ProgramBriefPanel({
         </div>
       </Card>
 
-      <AICard title="Summary" confidence={aiConfidence} tools={["semantic"]}>
+      <AICard title="Summary" confidence={aiConfidence} tools={["semantic"]} className="stagger-2 animate-slide-up">
         <p className="text-sm leading-relaxed">{String(intel.ai_summary ?? "")}</p>
       </AICard>
 
-      <Card padding="md">
-        <ReferenceList
+      <Card padding="md" className="stagger-3 animate-slide-up">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs text-cx-muted">
+            {fanOut} outbound · {fanIn} inbound
+          </p>
+          {onShowReferences && (dependencies.length > 0 || dependents.length > 0) && (
+            <Button variant="ghost" size="sm" onClick={onShowReferences}>
+              Open references panel
+            </Button>
+          )}
+        </div>
+        <GroupedReferenceList
           dependencies={dependencies}
           dependents={dependents}
           dependenciesLabel="What it uses"
@@ -127,7 +145,7 @@ export function ProgramBriefPanel({
       </Card>
 
       {groups.length > 0 && (
-        <Card padding="sm">
+        <Card padding="sm" className="stagger-4 animate-slide-up">
           <button
             type="button"
             onClick={() => setEstateExpanded((v) => !v)}
@@ -162,7 +180,7 @@ export function ProgramBriefPanel({
         </Card>
       )}
 
-      <div className="flex flex-wrap items-center gap-3 pb-4">
+      <div className="flex flex-wrap items-center gap-3 pb-4 stagger-5 animate-slide-up">
         <Button variant="primary" size="md" onClick={onOpenMap} className="gap-2">
           <Network size={16} />
           See dependency map

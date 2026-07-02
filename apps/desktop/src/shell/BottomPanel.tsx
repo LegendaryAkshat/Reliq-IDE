@@ -60,7 +60,7 @@ export function BottomPanelTabs({ tabs, active, onChange, children }: BottomPane
 
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto p-4 text-sm">{children}</div>
+      <div className="min-h-0 flex-1 overflow-y-auto p-4 pb-3 text-sm">{children}</div>
 
     </div>
 

@@ -24,6 +24,8 @@ const WORKSPACE_COMMANDS: { id: WorkspaceId; label: string }[] = [
 
   { id: "jobs", label: "Job Explorer" },
 
+  { id: "spool", label: "Spool Viewer" },
+
   { id: "terminal", label: "TN3270 Terminal" },
 
   { id: "dataset", label: "Dataset Explorer" },

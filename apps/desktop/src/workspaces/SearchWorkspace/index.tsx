@@ -117,6 +117,30 @@ export function SearchWorkspace() {
     setActiveWorkspace("program");
   }
 
+  function citationForResult(r: Record<string, unknown>): string | null {
+    const evidence = r.evidence as { location?: string; line?: number }[] | undefined;
+    const loc = evidence?.[0]?.location;
+    if (loc) return loc;
+    const line = evidence?.[0]?.line;
+    const prog = String(r.program ?? "");
+    if (line && prog) return `${prog}:${line}`;
+    return null;
+  }
+
+  function openCitation(r: Record<string, unknown>) {
+    const evidence = r.evidence as { location?: string }[] | undefined;
+    const loc = evidence?.[0]?.location ?? "";
+    const fileMatch = loc.match(/^(.+\.(?:cbl|cpy|jcl|CBL|CPY|JCL)):(\d+)$/i);
+    if (fileMatch) {
+      const path = fileMatch[1];
+      const name = path.split(/[/\\]/).pop() ?? path;
+      const ext = name.includes(".") ? name.split(".").pop()! : "cbl";
+      openFile({ path, name, ext });
+      return;
+    }
+    openBusinessResult(r);
+  }
+
   const filters = ["Programs", "Copybooks", "JCL", "Business Rules"];
 
   const left = (
@@ -220,21 +244,27 @@ export function SearchWorkspace() {
                 {rawBusinessResults.length > 0 ? " with current filters" : ""}.
               </p>
             )}
-            {businessResults.map((r, i) => (
+            {businessResults.map((r, i) => {
+              const citation = citationForResult(r);
+              return (
               <Card
                 key={i}
                 hover
                 padding="md"
                 className="animate-slide-up cursor-pointer"
-                onClick={() => openBusinessResult(r)}
+                onClick={() => openCitation(r)}
               >
                 <p className="font-mono font-medium text-cx-text">{String(r.program ?? r.business_rule ?? "—")}</p>
                 <p className="mt-1 text-xs text-cx-muted">
                   Score: {String(r.score)} · {String(r.kind ?? r.entity_kind ?? "program")}
                   {r.match_stage ? ` · ${String(r.match_stage)}` : ""}
                 </p>
+                {citation && (
+                  <p className="mt-1 font-mono text-[10px] text-interactive">{citation}</p>
+                )}
               </Card>
-            ))}
+            );
+            })}
           </>
         ) : fileResults.length === 0 ? (
           <p className="py-8 text-center text-sm text-cx-muted">

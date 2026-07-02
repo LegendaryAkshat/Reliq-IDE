@@ -14,7 +14,7 @@ These routes are registered in `crates/api/src/router.rs` but **`apps/desktop/sr
 | `GET /jobs/{id}/dds` | Fake SYSPRINT DD |
 | `GET /jobs/{id}/spool/{dd}` | `"COBOL COMPILER OUTPUT - NO ERRORS..."` |
 
-All responses are **hardcoded static JSON** — no JES, no workspace, no Hopper.
+All responses are **hardcoded static JSON** — no JES, no workspace, no mainframe API.
 
 ### Likely intent
 
@@ -22,9 +22,9 @@ Future **Compile Wizard** “Submit Job” flow and COBOL compile pipeline. Toda
 
 ### TODO
 
-- **Option A:** Wire Compile Wizard to `POST /jobs/submit` once Hopper/JES exists.
+- **Option A:** Wire Compile Wizard to `POST /jobs/submit` once mainframe runtime/JES exists.
 - **Option B:** Remove top-level `/jobs/*` if all job ops stay under `/v1/projects/{id}/jobs/*` only.
-- **Option C:** Implement real submit in `handle_jobs_route` via Hopper adapter (shared with project-scoped rerun/spool).
+- **Option C:** Implement real submit in `handle_jobs_route` via mainframe adapter (shared with project-scoped rerun/spool).
 
 ---
 
@@ -54,7 +54,7 @@ The IDE uses only the project-scoped explorer.
 ### TODO
 
 - Document or remove top-level `/datasets/*` to avoid duplicate semantics.
-- If mainframe dataset browser is needed, implement via Hopper and call from a new UI flow (not static strings).
+- If mainframe dataset browser is needed, implement via mainframe API and call from a new UI flow (not static strings).
 
 ---
 

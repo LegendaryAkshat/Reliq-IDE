@@ -1,6 +1,8 @@
 import { Send, Sparkles, Check, X } from "lucide-react";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+
+import { useQuery } from "@tanstack/react-query";
 
 import { api } from "@/api/client";
 
@@ -31,14 +33,6 @@ interface Message {
 
 
 
-const SUGGESTED_ACTIONS = [
-  "Trace entry program dependencies",
-  "Analyze failed job PAYRUN042",
-  "Find copybook usage in current program",
-];
-
-
-
 export function InvestigationWorkspace() {
   const projectId = useWorkspaceStore((s) => s.projectId)!;
   const activePath = useWorkspaceStore((s) => s.activeTabPath);
@@ -60,6 +54,62 @@ export function InvestigationWorkspace() {
   const [pendingTool, setPendingTool] = useState<string | null>("impact_analysis");
 
   const activeTab = openTabs.find((t) => t.path === activePath);
+
+  const { data: health } = useQuery({
+    queryKey: ["health"],
+    queryFn: () => api.health(),
+  });
+
+  const { data: entryData } = useQuery({
+    queryKey: ["entry-program", projectId],
+    queryFn: () => api.entryProgram(projectId),
+    enabled: !!projectId,
+  });
+
+  const { data: jobsData } = useQuery({
+    queryKey: ["jobs", projectId],
+    queryFn: () => api.jobsExplorer(projectId),
+    enabled: !!projectId,
+  });
+
+  const suggestedActions = useMemo(() => {
+    const actions: { label: string; kind: "send" | "job" | "dependency" | "editor"; payload?: string }[] = [];
+    const entryName = String(entryData?.program?.name ?? "").replace(/\.[^.]+$/, "").toUpperCase();
+    if (entryName) {
+      actions.push({
+        label: `Trace ${entryName} dependencies`,
+        kind: "dependency",
+        payload: entryName,
+      });
+    }
+    const jobs = (jobsData?.jobs as Record<string, unknown>[]) ?? [];
+    const failed = jobs.find((j) => String(j.status) === "failed") ?? jobs[0];
+    if (failed?.name || failed?.id) {
+      const jobId = String(failed.name ?? failed.id);
+      const prefix = String(failed.status) === "failed" ? "failed " : "";
+      actions.push({
+        label: `Analyze ${prefix}job ${jobId}`,
+        kind: "job",
+        payload: jobId,
+      });
+    }
+    if (activeTab) {
+      const prog = activeTab.name.replace(/\.[^.]+$/, "").toUpperCase();
+      actions.push({
+        label: `Find copybook usage in ${prog}`,
+        kind: "send",
+        payload: `Which copybooks does ${prog} use?`,
+      });
+    } else {
+      actions.push({
+        label: "Find programs that calculate interest",
+        kind: "send",
+        payload: "Which programs implement interest calculation?",
+      });
+    }
+    return actions.slice(0, 4);
+  }, [entryData, jobsData, activeTab]);
+
   const focus = activeTab
     ? { path: activeTab.path, name: activeTab.name, ext: activeTab.ext, program_name: activeTab.name.replace(/\.[^.]+$/, "").toUpperCase() }
     : undefined;
@@ -130,23 +180,20 @@ export function InvestigationWorkspace() {
     }
   }
 
-  function handleSuggestion(s: string) {
-    if (s.includes("PAYRUN042") || s.includes("failed job")) {
-      setSelectedJobId("PAYRUN042");
+  function handleSuggestion(action: { label: string; kind: string; payload?: string }) {
+    if (action.kind === "job" && action.payload) {
+      setSelectedJobId(action.payload);
       setActiveWorkspace("jobs");
       return;
     }
-    if (s.includes("dependencies")) {
-      if (graphCenter) {
-        setGraphCenter(graphCenter);
-        setActiveWorkspace("dependency");
-      } else {
-        void send(s);
-      }
+    if (action.kind === "dependency" && action.payload) {
+      setGraphCenter({ kind: "program", name: action.payload });
+      setActiveWorkspace("dependency");
       return;
     }
-    setInput(s);
-    void send(s);
+    const msg = action.payload ?? action.label;
+    setInput(msg);
+    void send(msg);
   }
 
   const timeline = [
@@ -236,15 +283,18 @@ export function InvestigationWorkspace() {
         </ul>
       </AICard>
       <AICard title="Suggested Actions" confidence={80}>
+        {!health?.openai_key_set && (
+          <p className="text-[10px] uppercase text-cx-warning mb-2">Graph RAG (no API key)</p>
+        )}
         <ul className="text-xs space-y-2 text-cx-muted">
-          {SUGGESTED_ACTIONS.map((s) => (
-            <li key={s}>
+          {suggestedActions.map((s) => (
+            <li key={s.label}>
               <button
                 type="button"
                 onClick={() => handleSuggestion(s)}
                 className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 hover:bg-overlay-subtle cursor-pointer transition-colors hover:text-interactive text-left"
               >
-                <Sparkles size={11} className="text-interactive/50 shrink-0" /> {s}
+                <Sparkles size={11} className="text-interactive/50 shrink-0" /> {s.label}
               </button>
             </li>
           ))}

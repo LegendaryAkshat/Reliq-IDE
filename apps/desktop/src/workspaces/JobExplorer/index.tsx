@@ -35,6 +35,12 @@ const STATUS_TABLE_LABEL: Record<string, string> = {
   scheduled: "SCH",
 };
 
+function jobAiInsight(job: Record<string, unknown>): string {
+  const raw = job.ai_insight;
+  if (raw != null && String(raw) !== "undefined") return String(raw);
+  return "No analyst notes.";
+}
+
 function jobConfidence(job: Record<string, unknown>): number | undefined {
   const rc = Number(job.return_code ?? 0);
   const status = String(job.status ?? "");
@@ -252,6 +258,13 @@ export function JobExplorerWorkspace() {
         <div className="flex-1 p-4">
           <SkeletonTable rows={8} />
         </div>
+      ) : filtered.length === 0 ? (
+        <div className="flex flex-1 flex-col items-center justify-center px-8 py-16 text-center">
+          <p className="text-sm text-cx-muted">No jobs in the estate index yet.</p>
+          <p className="mt-2 text-xs text-cx-muted max-w-md">
+            Run estate build to populate jobs from JCL entities, or submit a compile job from the Compile Wizard.
+          </p>
+        </div>
       ) : (
         <div ref={parentRef} className="min-h-0 flex-1 overflow-y-auto">
           <div style={{ height: rowVirtualizer.getTotalSize(), position: "relative" }}>
@@ -301,10 +314,10 @@ export function JobExplorerWorkspace() {
                         "flex min-w-0 self-start gap-1 text-left leading-snug",
                         failed ? "text-cx-danger/90" : "text-cx-muted",
                       )}
-                      title={String(j.ai_insight)}
+                      title={jobAiInsight(j)}
                     >
                       <Sparkles size={12} className="mt-0.5 shrink-0 text-interactive/50" />
-                      <span className="min-w-0 overflow-hidden line-clamp-2">{String(j.ai_insight)}</span>
+                      <span className="min-w-0 overflow-hidden line-clamp-2">{jobAiInsight(j)}</span>
                     </span>
                   </button>
                 </div>
@@ -334,7 +347,7 @@ export function JobExplorerWorkspace() {
       <AICard title="Failure Summary" confidence={Number(selected.return_code) > 0 ? 78 : undefined}>
         {Number(selected.return_code) > 0 ? `Return code ${selected.return_code} detected.` : "No failures detected."}
       </AICard>
-      <AICard title="Recommendations" confidence={conf}>{String(selected.ai_insight)}</AICard>
+      <AICard title="Recommendations" confidence={conf}>{jobAiInsight(selected)}</AICard>
       <div className="relative pl-4 pt-2">
         <div className="absolute bottom-2 left-1.5 top-2 w-px bg-overlay-muted" />
         {steps.map((step) => (
@@ -410,7 +423,7 @@ export function JobExplorerWorkspace() {
       )}
       {bottomTab === "ai-notes" && (
         <AICard title="AI Analysis" confidence={conf}>
-          {String(selected?.ai_insight ?? "No AI notes.")}
+          {selected ? jobAiInsight(selected) : "No AI notes."}
         </AICard>
       )}
     </BottomPanelTabs>

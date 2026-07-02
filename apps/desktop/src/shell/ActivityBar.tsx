@@ -30,9 +30,10 @@ import {
 
   BookOpen,
 
+  ScrollText,
+
 } from "lucide-react";
 
-import { ProductBrand } from "@/design-system/ProductBrand";
 import { cn } from "@/lib/utils";
 
 import type { WorkspaceId } from "@/stores/workspaceStore";
@@ -74,6 +75,8 @@ const groups: { label?: string; items: { id: WorkspaceId; icon: typeof Code2; la
     items: [
 
       { id: "jobs", icon: Briefcase, label: "Job Explorer" },
+
+      { id: "spool", icon: ScrollText, label: "Spool Viewer" },
 
       { id: "terminal", icon: Terminal, label: "Terminal" },
 
@@ -127,11 +130,7 @@ export function ActivityBar() {
 
   return (
 
-    <aside className="flex w-[52px] shrink-0 flex-col items-center border-r border-overlay bg-surface-panel py-3 glass-panel">
-
-      <div className="mb-4">
-        <ProductBrand size="sm" logoOnly />
-      </div>
+    <aside className="flex w-[52px] shrink-0 flex-col items-center border-r border-overlay bg-surface-panel py-2 glass-panel">
 
       <div className="flex flex-1 flex-col items-center gap-1 overflow-y-auto">
 

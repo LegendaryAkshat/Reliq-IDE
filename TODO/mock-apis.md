@@ -1,6 +1,6 @@
 # Mock & simulated APIs
 
-These endpoints exist in the router but use **mock or simulated** behavior. They mirror Python’s `api/mock_runtime.py` and need a real mainframe/Hopper adapter.
+These endpoints exist in the router but use **mock or simulated** behavior. They mirror Python’s `api/mock_runtime.py` and need a real mainframe runtime adapter.
 
 ## MockRuntime (`crates/runtime/src/mock.rs`)
 
@@ -25,7 +25,7 @@ Used via `reliq_runtime::create_runtime()` in `router.rs`.
 
 | Method | Path | Behavior |
 |--------|------|----------|
-| GET | `/v1/projects/connections` | Static list: `hopper-dev`, `hopper-test` |
+| GET | `/v1/projects/connections` | Static list: `reliq-dev`, `reliq-test` |
 | POST | `/v1/projects/connections/{id}/connect` | Always `{ status: "connected", message: "Mock connection established" }` |
 
 **UI consumer:** `workspaces/ConnectionManager/index.tsx` (also merges with `localStorage`; see static-hardcoded.md).
@@ -61,23 +61,23 @@ Not `MockRuntime`, but **not real TN3270**.
 
 ---
 
-## Missing: Hopper adapter (Python has it, Rust does not)
+## Missing: mainframe runtime adapter (Python has it, Rust does not)
 
 Python reference: `AI_Code_Analyzer/api/runtime_adapter.py`
 
 | Python | Rust |
 |--------|------|
 | `MockRuntimeAdapter` | `MockRuntime` ✅ |
-| `HopperRuntimeAdapter` when `LEGACY_STUDIO_USE_HOPPER=1` | **Not implemented** |
-| `HOPPER_API_URL` env | **Not implemented** |
+| Remote mainframe runtime adapter | **Not implemented** |
+| `RELIQ_MAINFRAME_API_URL` env (planned) | **Not implemented** |
 
 ### Implementation TODO
 
-1. Add `crates/runtime/src/hopper.rs` (or `adapters/hopper.rs`) implementing the same trait surface as `MockRuntime`:
+1. Add `crates/runtime/src/mainframe.rs` (or `adapters/mainframe.rs`) implementing the same trait surface as `MockRuntime`:
    - `list_connections`, `connect`, `rerun_job`, `generate_spool`, `enrich_job`, `pipeline_counts`
-2. Add env/config: `RELIQ_USE_HOPPER`, `HOPPER_API_URL` (mirror Python names or document mapping).
-3. Replace `create_runtime()` factory to select Hopper vs mock (see `reliq-runtime/src/lib.rs`).
-4. Update Connection Manager copy when real Hopper is wired.
+2. Add env/config: `RELIQ_USE_MAINFRAME_API`, `RELIQ_MAINFRAME_API_URL`.
+3. Replace `create_runtime()` factory to select mainframe adapter vs mock (see `reliq-runtime/src/lib.rs`).
+4. Update Connection Manager copy when real mainframe API is wired.
 
 ---
 

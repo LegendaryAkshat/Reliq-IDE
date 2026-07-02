@@ -2,17 +2,19 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { Loader2, X, ChevronRight, SplitSquareHorizontal, FileCode, FileText, Terminal, Save } from "lucide-react";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 
 import { Panel, PanelGroup, PanelResizeHandle } from "react-resizable-panels";
 
-import { api, type CobolFlowGraph, type JclFlowGraph } from "@/api/client";
+import { api } from "@/api/client";
 
 import { ShellPanels } from "@/design-system/ShellPanels";
 
 import { EmptyState } from "@/design-system/EmptyState";
 
 import { cn } from "@/lib/utils";
+
+import { editorAnalysisKind, supportsEditorAnalysis } from "@/lib/editorAnalysis";
 
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { useSettingsStore } from "@/stores/settingsStore";
@@ -21,11 +23,7 @@ import { openEntityInEditor } from "@/lib/workspaceActions";
 
 import { showToast } from "@/lib/toast";
 
-import { FlowViewerFrame } from "@/components/FlowViewerFrame";
-
-import { CobolFlowView } from "@/design-system/cobol-flow";
-import { useFlowGraphNavigation } from "@/design-system/graph/shared";
-import { JclFlowView } from "@/design-system/jcl-flow";
+import { EditorAnalysisPanel } from "@/components/EditorAnalysisPanel";
 
 import { MonacoPane } from "@/components/MonacoPane";
 
@@ -45,36 +43,6 @@ function fileIcon(ext: string) {
 
   return FileCode;
 
-}
-
-
-
-function JclAnalysisPanel({
-  graph,
-  summaryHtml,
-  jobName,
-  onNavigateToLine,
-}: {
-  graph: JclFlowGraph;
-  summaryHtml?: string | null;
-  jobName?: string;
-  onNavigateToLine: (line: number) => void;
-}) {
-  const { openRelatedFile, openRelatedPath } = useFlowGraphNavigation({
-    extMap: graph.extMap,
-    onNavigateToLine,
-  });
-
-  return (
-    <JclFlowView
-      graph={graph}
-      summaryHtml={summaryHtml}
-      jobName={jobName}
-      onNavigateToLine={onNavigateToLine}
-      onOpenRelatedFile={openRelatedFile}
-      onOpenRelatedPath={openRelatedPath}
-    />
-  );
 }
 
 
@@ -120,6 +88,13 @@ export function EditorWorkspace() {
 
 
   const active = tabs.find((t) => t.path === activePath);
+  const analysisKind = editorAnalysisKind(active?.ext ?? "");
+
+  useEffect(() => {
+    if (mode === "analysis" && !supportsEditorAnalysis(active?.ext ?? "")) {
+      setEditorMode("code");
+    }
+  }, [activePath, active?.ext, mode, setEditorMode]);
 
 
 
@@ -130,18 +105,6 @@ export function EditorWorkspace() {
     queryFn: () => api.file(projectId, activePath!),
 
     enabled: !!projectId && !!activePath,
-
-  });
-
-
-
-  const { data: viewerData, isLoading: viewerLoading } = useQuery({
-
-    queryKey: ["viewer", projectId, activePath, theme],
-
-    queryFn: () => api.viewer(projectId, activePath!, theme),
-
-    enabled: !!projectId && !!activePath && mode === "analysis",
 
   });
 
@@ -360,19 +323,28 @@ export function EditorWorkspace() {
 
           <div className="flex shrink-0 items-center gap-1">
             <div className="flex shrink-0 gap-0.5 rounded-lg border border-overlay-strong bg-overlay-subtle p-0.5">
-              {(["code", "analysis"] as const).map((m) => (
+              <button
+                type="button"
+                className={cn(
+                  "rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
+                  mode === "code" ? "bg-interactive-muted text-interactive" : "text-cx-muted hover:text-cx-text",
+                )}
+                onClick={() => setEditorMode("code")}
+              >
+                Source
+              </button>
+              {analysisKind !== null && (
                 <button
-                  key={m}
                   type="button"
                   className={cn(
                     "rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
-                    mode === m ? "bg-interactive-muted text-interactive" : "text-cx-muted hover:text-cx-text",
+                    mode === "analysis" ? "bg-interactive-muted text-interactive" : "text-cx-muted hover:text-cx-text",
                   )}
-                  onClick={() => setEditorMode(m)}
+                  onClick={() => setEditorMode("analysis")}
                 >
-                  {m === "code" ? "Source" : "Analysis"}
+                  Analysis
                 </button>
-              ))}
+              )}
             </div>
 
             <div className="h-5 w-px bg-overlay-muted" />
@@ -464,36 +436,19 @@ export function EditorWorkspace() {
             revealLine={revealLine}
           />
 
-        ) : viewerLoading ? (
+        ) : mode === "analysis" && analysisKind !== null && activePath ? (
 
-          <div className="flex h-full items-center justify-center"><Loader2 className="animate-spin text-cx-muted" /></div>
-
-        ) : viewerData?.graph && viewerData.kind === "cobol" ? (
-
-          <CobolFlowView
-            graph={viewerData.graph as CobolFlowGraph}
+          <EditorAnalysisPanel
+            projectId={projectId}
+            activePath={activePath}
+            theme={theme}
+            analysisKind={analysisKind}
             programName={active?.name?.replace(/\.[^.]+$/, "")}
             onNavigateToLine={(line) => {
               setEditorMode("code");
               setRevealLine(line);
             }}
           />
-
-        ) : viewerData?.graph && viewerData.kind === "jcl" ? (
-
-          <JclAnalysisPanel
-            graph={viewerData.graph as JclFlowGraph}
-            summaryHtml={viewerData.summary_html}
-            jobName={active?.name?.replace(/\.[^.]+$/, "")}
-            onNavigateToLine={(line) => {
-              setEditorMode("code");
-              setRevealLine(line);
-            }}
-          />
-
-        ) : viewerData ? (
-
-          <FlowViewerFrame html={viewerData.html} />
 
         ) : null}
 
@@ -513,6 +468,8 @@ export function EditorWorkspace() {
         <ReferenceList
           dependencies={(refs?.dependencies ?? []).map((d) => mapFileReferenceRow(d, "dependency"))}
           dependents={(refs?.dependents ?? []).map((d) => mapFileReferenceRow(d, "dependent"))}
+          dependenciesLabel="What it uses"
+          dependentsLabel="What uses it"
           onSelect={(item) => {
             if (!item.name.trim()) return;
             setGraphCenter({ kind: String(item.kind ?? "program"), name: item.name, id: item.id });
@@ -528,7 +485,7 @@ export function EditorWorkspace() {
 
   return (
 
-    <ShellPanels left={left} center={editorContent} bottom={bottom} background="editor" bottomOpen rightOpen={false} />
+    <ShellPanels left={left} center={editorContent} bottom={bottom} background="editor" bottomOpen bottomDefaultSize={34} rightOpen={false} />
 
   );
 

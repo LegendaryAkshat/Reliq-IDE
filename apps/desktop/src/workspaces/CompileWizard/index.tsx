@@ -20,6 +20,8 @@ import { SectionLabel } from "@/design-system/SectionLabel";
 
 import { cn } from "@/lib/utils";
 
+import { showToast } from "@/lib/toast";
+
 
 
 const STEPS = ["Select Program", "Compile Options", "Submit Job", "Complete"];
@@ -32,19 +34,40 @@ export function CompileWizardWorkspace() {
 
   const activeTab = useWorkspaceStore((s) => s.openTabs.find((t) => t.path === s.activeTabPath));
 
+  const setActiveWorkspace = useWorkspaceStore((s) => s.setActiveWorkspace);
+
+  const setSelectedJobId = useWorkspaceStore((s) => s.setSelectedJobId);
+
   const [step, setStep] = useState(0);
+
   const [busy, setBusy] = useState(false);
+
   const [done, setDone] = useState(false);
+
   const [compileProfile, setCompileProfile] = useState("cobol");
+
+  const [submittedJobId, setSubmittedJobId] = useState<string | null>(null);
+  const [statusMessage, setStatusMessage] = useState("");
+
   const qc = useQueryClient();
 
 
 
-  async function runCompile() {
+  const programName = activeTab?.name?.replace(/\.[^.]+$/, "").toUpperCase() ?? "PROGRAM";
+
+
+
+  async function runSubmit() {
 
     setBusy(true);
 
     try {
+
+      const submit = await api.jobsSubmit(programName);
+
+      setSubmittedJobId(submit.job_id);
+
+      setStatusMessage(`Job ${submit.job_id} submitted.`);
 
       await api.reindex(projectId);
 
@@ -54,9 +77,17 @@ export function CompileWizardWorkspace() {
 
       qc.invalidateQueries({ queryKey: ["dashboard", projectId] });
 
+      qc.invalidateQueries({ queryKey: ["jobs", projectId] });
+
       setDone(true);
 
       setStep(3);
+
+      showToast(`Compile job ${submit.job_id} queued`, "success");
+
+    } catch (e) {
+
+      showToast(e instanceof Error ? e.message : "Submit failed", "error");
 
     } finally {
 
@@ -118,7 +149,7 @@ export function CompileWizardWorkspace() {
 
             <p className="text-sm text-cx-muted mb-4">Program: <span className="font-mono text-cx-text">{activeTab?.name ?? "No file selected"}</span></p>
 
-            <Button onClick={() => setStep(1)} className="w-full" size="lg">Continue</Button>
+            <Button onClick={() => setStep(1)} className="w-full" size="lg" disabled={!activeTab}>Continue</Button>
 
           </>
 
@@ -131,9 +162,13 @@ export function CompileWizardWorkspace() {
             <label className="text-[11px] font-semibold uppercase tracking-wider text-cx-muted">Compile profile</label>
 
             <select className="select-premium mt-2 mb-4" value={compileProfile} onChange={(e) => setCompileProfile(e.target.value)}>
+
               <option value="cobol">COBOL — Enterprise COBOL 6.3</option>
+
               <option value="jcl">JCL — Batch submit</option>
+
             </select>
+
             <p className="text-xs text-cx-muted mb-4">Profile: {compileProfile === "jcl" ? "JCL batch submit" : "COBOL compile"}</p>
 
             <Button onClick={() => setStep(2)} className="w-full" size="lg">Next</Button>
@@ -146,11 +181,13 @@ export function CompileWizardWorkspace() {
 
           <>
 
-            <p className="text-sm text-cx-muted mb-4">Re-index estate and rebuild knowledge graph after compile.</p>
+            <p className="text-sm text-cx-muted mb-2">Submit compile JCL via jobs API, then refresh the estate index.</p>
 
-            <Button onClick={runCompile} disabled={busy} className="w-full" size="lg">
+            {statusMessage && <p className="text-xs text-interactive mb-3">{statusMessage}</p>}
 
-              {busy ? <><Loader2 className="animate-spin" size={16} /> Building…</> : "Run Build"}
+            <Button onClick={runSubmit} disabled={busy} className="w-full" size="lg">
+
+              {busy ? <><Loader2 className="animate-spin" size={16} /> Submitting…</> : "Submit compile job"}
 
             </Button>
 
@@ -160,7 +197,21 @@ export function CompileWizardWorkspace() {
 
         {step === 3 && done && (
 
-          <p className="text-sm text-cx-success flex items-center gap-2"><Check size={16} /> Build complete. Estate knowledge graph updated.</p>
+          <div className="space-y-3 text-sm">
+
+            <p className="text-cx-success flex items-center gap-2"><Check size={16} /> Job submitted and estate index refreshed.</p>
+
+            {submittedJobId && (
+
+              <Button variant="secondary" size="sm" onClick={() => { setSelectedJobId(submittedJobId); setActiveWorkspace("jobs"); }}>
+
+                Open {submittedJobId} in Job Explorer
+
+              </Button>
+
+            )}
+
+          </div>
 
         )}
 
@@ -178,9 +229,9 @@ export function CompileWizardWorkspace() {
 
       <SectionLabel className="mb-3">Deploy Assistant</SectionLabel>
 
-      <AICard title="Build Guide" confidence={84}>
+      <AICard title="Build Guide" confidence={84} tools={["jobs-api"]}>
 
-        Local-first compile wizard triggers reindex and estate rebuild. Hopper deploy integration coming soon.
+        Step 3 submits a compile job through the jobs API, then reindexes so dependency and program intelligence reflect the latest sources.
 
       </AICard>
 
@@ -193,5 +244,4 @@ export function CompileWizardWorkspace() {
   return <ShellPanels left={<div className="p-4 text-[11px] font-semibold uppercase tracking-wider text-cx-muted">Compile Wizard</div>} center={center} right={right} background="editor" rightOpen />;
 
 }
-
 

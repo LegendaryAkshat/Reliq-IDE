@@ -68,13 +68,13 @@ Splash **does** call `POST /terminal/connect` — IDE terminal is disconnected f
 | Item | Detail |
 |------|--------|
 | `STORAGE_KEY` | `"legacy-studio-connections"` — rename to `reliq-connections` |
-| Backend | `api.connections()` → mock Hopper dev/test |
+| Backend | `api.connections()` → mock Reliq dev/test |
 | Local | `localStorage` merge with API list |
-| UI copy | *"Mock connections stored locally. Hopper API integration will replace mock layer."* |
+| UI copy | *"Mock connections stored locally. A real mainframe API will replace this mock layer."* |
 
 ### TODO
 
-- Hopper-backed connection CRUD.
+- Mainframe-backed connection CRUD.
 - Persist connections in app data dir (not only localStorage).
 - Rebrand storage key.
 
@@ -91,12 +91,12 @@ Splash **does** call `POST /terminal/connect` — IDE terminal is disconnected f
 | Submit Job | Runs `api.reindex` + `api.estateBuild` only |
 | Complete | Shows success after index/estate rebuild |
 
-Footer: *"Local-first compile wizard triggers reindex and estate rebuild. Hopper deploy integration coming soon."*
+Footer: *"Local-first compile wizard triggers reindex and estate rebuild. Remote deploy integration coming soon."*
 
 ### TODO
 
 - `POST /jobs/submit` (or project-scoped submit) with real COBOL compile JCL.
-- Poll job status / spool from Hopper.
+- Poll job status / spool from mainframe API.
 - Do not label reindex as “compile” in user-facing copy unless intentional.
 
 ---

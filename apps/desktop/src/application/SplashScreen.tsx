@@ -4,13 +4,15 @@ import { useNavigate } from "react-router-dom";
 
 import { waitForBackend } from "@/api/client";
 
+import { ReliqLogo } from "@reliq/icons";
+
 
 
 export function SplashScreen() {
 
   const navigate = useNavigate();
 
-  const [status, setStatus] = useState("Initializing Legacy Studio…");
+  const [status, setStatus] = useState("Initializing Reliq…");
 
   const [progress, setProgress] = useState(0);
 
@@ -66,9 +68,9 @@ export function SplashScreen() {
 
         <div className="absolute -inset-8 rounded-full bg-white/[0.03] blur-2xl" />
 
-        <div className="relative flex h-24 w-24 items-center justify-center rounded-2xl bg-white/[0.06] text-3xl font-bold text-cx-text ring-1 ring-white/10">
+        <div className="relative flex h-24 w-24 items-center justify-center rounded-2xl bg-white/[0.06] ring-1 ring-white/10">
 
-          LS
+          <ReliqLogo size={48} />
 
         </div>
 
@@ -78,9 +80,9 @@ export function SplashScreen() {
 
       <div className="text-center animate-slide-up">
 
-        <h1 className="text-2xl font-semibold tracking-tight text-cx-text">Legacy Studio</h1>
+        <h1 className="text-2xl font-semibold tracking-tight text-cx-text">Reliq</h1>
 
-        <p className="mt-2 text-sm text-cx-muted">Enterprise COBOL Investigation Workspace</p>
+        <p className="mt-2 text-sm text-cx-muted">AI-native mainframe intelligence</p>
 
       </div>
 
@@ -107,5 +109,4 @@ export function SplashScreen() {
   );
 
 }
-
 

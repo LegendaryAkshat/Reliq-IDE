@@ -113,7 +113,7 @@ export function StatusBar() {
 
   return (
 
-    <footer className="flex h-7 items-center gap-3 border-t border-overlay bg-surface-panel/90 px-4 text-xs backdrop-blur-md">
+    <footer className="relative z-10 flex h-7 shrink-0 items-center gap-3 border-t border-overlay bg-surface-panel/90 px-4 text-xs backdrop-blur-md">
 
       <ProductBrand size="sm" />
 

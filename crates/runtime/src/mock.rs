@@ -40,6 +40,33 @@ fn fmt_duration(secs: u64) -> String {
     }
 }
 
+fn job_ai_insight(name: &str, status: &str, rc: u64) -> String {
+    let upper = name.to_uppercase();
+    let topic = if upper.contains("PAY") {
+        "payroll batch"
+    } else if upper.contains("CARD") || upper.starts_with("CB") {
+        "card account processing"
+    } else if upper.contains("CICS") {
+        "CICS online transaction"
+    } else if upper.contains("COMPILE") || upper.contains("COB") {
+        "COBOL compile"
+    } else {
+        "batch workload"
+    };
+
+    match status {
+        "failed" => format!(
+            "RC {rc}: review {topic} JCL — check SYSOUT for abend in downstream step."
+        ),
+        "running" => format!("{topic} in flight — monitor elapsed time and spool DDs."),
+        "queued" | "scheduled" => {
+            format!("{topic} queued — confirm CLASS and MSGCLASS before peak window.")
+        }
+        "output" => format!("{topic} producing SYSOUT — verify DD allocations completed."),
+        _ => format!("{topic} completed — estate links this JCL to dependent COBOL programs."),
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct MockRuntime;
 
@@ -91,6 +118,9 @@ impl MockRuntime {
             "completed": if matches!(status, "completed" | "failed") { Some(Utc::now().to_rfc3339()) } else { None },
             "spool_count": (seed % 12) + 1,
             "source_files": job_entity.get("source_files").cloned().unwrap_or(json!([])),
+            "ai_insight": job_ai_insight(name, status, rc),
+            "programs_executed": 1 + (seed % 5),
+            "datasets_touched": 2 + (seed % 8),
         })
     }
 
@@ -151,8 +181,8 @@ impl MockRuntime {
 
     pub fn list_connections(&self) -> Vec<Value> {
         vec![
-            json!({"id": "hopper-dev", "name": "Hopper DEV", "type": "mainframe", "status": "available"}),
-            json!({"id": "hopper-test", "name": "Hopper TEST", "type": "mainframe", "status": "available"}),
+            json!({"id": "reliq-dev", "name": "Reliq DEV", "type": "mainframe", "status": "available"}),
+            json!({"id": "reliq-test", "name": "Reliq TEST", "type": "mainframe", "status": "available"}),
         ]
     }
 
@@ -163,10 +193,38 @@ impl MockRuntime {
             "message": "Mock connection established"
         })
     }
+
+    pub fn dataset_permissions(&self, dataset_name: &str) -> Value {
+        let seed = seeded_rng(dataset_name);
+        let principals = ["BATCH", "CICSUSR", "PAYADM", "DEV01"];
+        let accesses = ["READ/WRITE", "READ", "UPDATE"];
+        json!({
+            "dataset": dataset_name,
+            "label": "Simulated ACL (dev)",
+            "entries": [
+                {"principal": principals[(seed % 4) as usize], "access": accesses[0]},
+                {"principal": principals[((seed + 1) % 4) as usize], "access": accesses[1]},
+            ]
+        })
+    }
 }
 
 impl Default for MockRuntime {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn enrich_job_includes_ai_insight() {
+        let rt = MockRuntime::new();
+        let job = rt.enrich_job(&json!({"name": "PAYRUN042"}), 0);
+        let insight = job.get("ai_insight").and_then(|v| v.as_str()).unwrap_or("");
+        assert!(!insight.is_empty());
+        assert!(!insight.contains("undefined"));
     }
 }

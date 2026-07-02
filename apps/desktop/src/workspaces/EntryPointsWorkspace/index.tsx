@@ -73,7 +73,12 @@ export function EntryPointsWorkspace() {
                   ) : null}
                 </div>
                 <div className="text-right shrink-0">
-                  <div className="text-lg font-semibold text-cx-text">{ep.score?.toFixed(2) ?? "—"}</div>
+                  <div
+                    className="text-lg font-semibold text-cx-text cursor-help"
+                    title={ep.reasons?.length ? `Score factors: ${ep.reasons.join("; ")}` : "Composite entry-point score from graph topology"}
+                  >
+                    {ep.score?.toFixed(2) ?? "—"}
+                  </div>
                   <div className="text-[10px] uppercase text-cx-muted">{ep.confidence_label ?? "score"}</div>
                 </div>
               </div>

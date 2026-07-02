@@ -50,8 +50,8 @@ export function ReferenceList({
   return (
     <div
       className={cn(
-        "space-y-3 overflow-y-auto",
-        compact ? "max-h-40" : "min-h-0 h-full",
+        "space-y-3",
+        compact ? "max-h-40 overflow-y-auto" : "",
         className,
       )}
     >

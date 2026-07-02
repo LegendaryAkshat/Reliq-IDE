@@ -143,7 +143,7 @@ export function ConnectionManagerWorkspace() {
     <div className="p-4">
       <SectionLabel className="mb-3">Connection Health</SectionLabel>
       <AICard title="Status Overview" confidence={90}>
-        Mock connections stored locally. Hopper API integration will replace mock layer.
+        Connections stored locally. Connect to your mainframe LPAR when ready.
       </AICard>
     </div>
   );

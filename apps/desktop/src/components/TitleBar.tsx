@@ -4,10 +4,14 @@ import { Minus, Square, X } from "lucide-react";
 
 import { ProductBrand } from "@/design-system/ProductBrand";
 import { isTauri } from "@/lib/tauri";
+import { isCardDemoProject } from "@/lib/demoMode";
+import { useWorkspaceStore } from "@/stores/workspaceStore";
 
 export function TitleBar() {
   const [isMaximized, setIsMaximized] = useState(false);
   const inTauri = isTauri();
+  const rootPath = useWorkspaceStore((s) => s.rootPath);
+  const showCardDemoChip = isCardDemoProject() || (rootPath?.toLowerCase().includes("carddemo") ?? false);
 
   const handleDragMouseDown = useCallback(
     (event: MouseEvent<HTMLDivElement>) => {
@@ -81,6 +85,11 @@ export function TitleBar() {
       <div className="pointer-events-none flex min-w-0 items-center gap-2 pl-1" data-tauri-drag-region>
         <ProductBrand size="sm" logoOnly />
         <span className="truncate text-[11px] font-semibold tracking-tight text-cx-text">Reliq</span>
+        {showCardDemoChip && (
+          <span className="rounded-md border border-[#c5a059]/30 bg-[#c5a059]/10 px-1.5 py-0.5 text-[9px] font-medium tracking-wide text-[#d4af37]">
+            Demo · CardDemo
+          </span>
+        )}
       </div>
 
       <div

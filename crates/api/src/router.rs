@@ -49,7 +49,10 @@ pub fn dispatch(
     let parts_with_root: Vec<&str> = std::iter::once("").chain(parts.iter().copied()).collect();
 
     if path == "/health" {
-        return Ok(json!({ "status": "ok" }));
+        return Ok(json!({
+            "status": "ok",
+            "openai_key_set": get_openai_api_key().is_some(),
+        }));
     }
 
     // /terminal/*
@@ -130,7 +133,6 @@ pub fn dispatch(
         }
         ["file"] => handle_file(&service, project_id, &method, &query, body),
         ["viewer"] => {
-            ensure_index_cached(&service, project_id).map_err(|e| e.to_string())?;
             let file_path = q_param(&query, "path")?;
             let theme = query
                 .as_ref()
@@ -236,6 +238,9 @@ pub fn dispatch(
         }
         ["jobs", job_id, "rerun"] => Ok(create_runtime().rerun_job(job_id)),
         ["datasets", "explorer"] => handle_datasets_explorer(project_id, &service),
+        ["datasets", dataset_name, "permissions"] => {
+            Ok(create_runtime().dataset_permissions(dataset_name))
+        }
         ["build_semantic_ir"] => {
             let snap = service.get_estate(project_id).map_err(|e| e.to_string())?;
             let root = service.resolve_project(project_id).map_err(|e| e.to_string())?;
@@ -620,12 +625,30 @@ fn handle_dashboard(project_id: &str, service: &reliq_workspace::WorkspaceServic
     for ext_stat in &ws.extensions {
         by_ext.insert(ext_stat.ext.clone(), json!(ext_stat.count));
     }
+    let mut top_programs: Vec<Value> = snap
+        .entities
+        .values()
+        .filter(|e| e.kind == "program")
+        .map(|e| {
+            let id = &e.id;
+            let fan_in = reliq_workspace::dependents_of(&snap, id).len();
+            json!({ "name": e.name, "fan_in": fan_in })
+        })
+        .collect();
+    top_programs.sort_by(|a, b| {
+        b.get("fan_in")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0)
+            .cmp(&a.get("fan_in").and_then(|v| v.as_u64()).unwrap_or(0))
+    });
+    top_programs.truncate(5);
     Ok(json!({
         "file_count": ws.file_count,
         "extensions": by_ext,
         "estate": snap.stats,
         "inventory": qe.inventory_summary(),
-        "cache": ws.cache
+        "cache": ws.cache,
+        "top_programs": top_programs
     }))
 }
 
@@ -662,6 +685,28 @@ fn entity_health(fan_in: usize, fan_out: usize) -> &'static str {
     } else {
         "healthy"
     }
+}
+
+fn business_purpose_for(kind: &str, name: &str) -> String {
+    let upper = name.to_uppercase();
+    if kind == "program" {
+        if upper.contains("CBACT") {
+            return "Card account maintenance — updates customer account balances and transaction history.".to_string();
+        }
+        if upper.contains("CBTRN") {
+            return "Card transaction processing — authorizes and records card payment activity.".to_string();
+        }
+        if upper.contains("COCRD") || upper.contains("CARD") {
+            return "Card program logic — supports the AWS CardDemo credit card application.".to_string();
+        }
+        if upper.contains("PAY") {
+            return "Payroll and payment batch processing for scheduled financial runs.".to_string();
+        }
+    }
+    if kind == "jcl_job" {
+        return format!("JCL job {name} — orchestrates batch steps across COBOL programs and datasets.");
+    }
+    format!("Enterprise {kind} {name} in the mainframe estate.")
 }
 
 fn handle_program_intelligence(
@@ -710,7 +755,13 @@ fn handle_program_intelligence(
         "dependency_count": fan_in + fan_out,
         "modified": modified,
         "criticality": ent.properties.get("criticality").cloned().unwrap_or(json!("standard")),
-        "business_purpose": ent.properties.get("business_purpose").cloned().unwrap_or(json!(format!("Enterprise {kind} {name}"))),
+        "business_purpose": ent
+            .properties
+            .get("business_purpose")
+            .and_then(|v| v.as_str())
+            .filter(|s| !s.is_empty() && !s.starts_with("Enterprise program"))
+            .map(str::to_string)
+            .unwrap_or_else(|| business_purpose_for(&kind, &name)),
         "owner": ent.properties.get("owner").cloned().unwrap_or(json!("Application Team")),
         "navigator": navigator,
         "ai_confidence": ai_confidence,

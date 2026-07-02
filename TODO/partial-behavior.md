@@ -80,7 +80,7 @@ Users may see fake job status/RC even when JCL structure is real.
 
 ### TODO
 
-- When Hopper exists: enrich from JES, not hash-based mock.
+- When mainframe runtime exists: enrich from JES, not hash-based mock.
 - Remove or label `PAYRUN042` fallback in UI when estate is empty.
 
 ---

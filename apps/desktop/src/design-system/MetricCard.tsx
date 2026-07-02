@@ -14,24 +14,35 @@ interface MetricCardProps {
 export function MetricCard({ label, value, trend, trendLabel, icon, className }: MetricCardProps) {
   const TrendIcon = trend === "up" ? TrendingUp : trend === "down" ? TrendingDown : Minus;
   const trendColor = trend === "up" ? "text-cx-success" : trend === "down" ? "text-cx-danger" : "text-cx-muted";
+  const valueStr = String(value);
+  const isNumeric = /^-?\d+(\.\d+)?$/.test(valueStr.trim());
 
   return (
     <div
       className={cn(
-        "group rounded-xl border border-overlay bg-surface-card p-4 shadow-elevation-2 transition-all duration-200",
+        "group min-w-0 overflow-hidden rounded-xl border border-overlay bg-surface-card p-4 shadow-elevation-2 transition-all duration-200",
         "hover:border-overlay-strong",
         className,
       )}
     >
-      <div className="flex items-start justify-between">
-        <span className="text-[11px] font-semibold uppercase tracking-wider text-cx-muted">{label}</span>
-        {icon && <span className="text-cx-muted transition-colors group-hover:text-cx-text">{icon}</span>}
+      <div className="flex items-start justify-between gap-2">
+        <span className="min-w-0 break-words text-[11px] font-semibold uppercase tracking-wider text-cx-muted">
+          {label}
+        </span>
+        {icon && <span className="shrink-0 text-cx-muted transition-colors group-hover:text-cx-text">{icon}</span>}
       </div>
-      <div className="mt-2 text-2xl font-semibold tracking-tight text-cx-text">{value}</div>
+      <div
+        className={cn(
+          "mt-2 min-w-0 font-semibold tracking-tight text-cx-text",
+          isNumeric ? "text-2xl" : "text-sm leading-snug break-words",
+        )}
+      >
+        {value}
+      </div>
       {trend && (
-        <div className={cn("mt-1.5 flex items-center gap-1 text-xs", trendColor)}>
-          <TrendIcon size={12} />
-          {trendLabel && <span>{trendLabel}</span>}
+        <div className={cn("mt-1.5 flex min-w-0 items-center gap-1 text-xs", trendColor)}>
+          <TrendIcon size={12} className="shrink-0" />
+          {trendLabel && <span className="min-w-0 break-words leading-snug">{trendLabel}</span>}
         </div>
       )}
     </div>

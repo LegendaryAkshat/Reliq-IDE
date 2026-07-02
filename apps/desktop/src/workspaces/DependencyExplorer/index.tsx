@@ -384,21 +384,27 @@ export function DependencyExplorerWorkspace() {
             {centerTab === "brief" ? "Summary and connections" : "Visual dependency map"}
           </p>
         </div>
-        <div className="relative min-h-0 flex-1">
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
           {centerTab === "brief" ? (
             <ProgramBriefPanel
               projectId={projectId}
               kind={centerKind}
               name={centerName}
               subgraphGroups={data.groups}
+              className="min-h-0 flex-1"
               onSelectEntity={(item) => {
                 setGraphCenter({ kind: item.kind, name: item.name, id: item.id });
                 setSelectedEntity({ kind: item.kind, name: item.name, id: item.id });
               }}
               onOpenMap={handleOpenMap}
               onOpenSource={handleOpenSource}
+              onShowReferences={() => {
+                setBottomOpen(true);
+                setBottomTab("references");
+              }}
             />
           ) : mapMounted ? (
+            <div className="min-h-0 flex-1">
             <GraphCanvasView
               ref={graphRef}
               data={data}
@@ -415,6 +421,7 @@ export function DependencyExplorerWorkspace() {
                 setSelectedEntity({ kind, name, id });
               }}
             />
+            </div>
           ) : null}
         </div>
       </div>
@@ -422,6 +429,7 @@ export function DependencyExplorerWorkspace() {
   }
 
   const centerNodeId = data?.center?.id;
+  const nodeNameById = new Map((data?.nodes ?? []).map((n) => [n.id, n.name]));
   const crossEdges = (data?.edges ?? []).filter((e) => e.from === centerNodeId || e.to === centerNodeId);
   const callStack = crossEdges.filter((e) => e.rel_type === "CALLS" || e.label.toLowerCase().includes("call"));
   const historyNodes = (data?.nodes ?? []).filter((n) => n.modified).sort((a, b) => String(b.modified).localeCompare(String(a.modified)));
@@ -439,11 +447,12 @@ export function DependencyExplorerWorkspace() {
     >
       {bottomTab === "references" && (
         <ul className="space-y-0.5 font-mono text-xs">
-          {(data?.nodes ?? []).slice(0, 30).map((n) => (
-            <li key={n.id} className={cn("rounded-md px-2 py-1.5 transition-colors hover:bg-overlay-subtle", n.is_center && "text-cx-text bg-overlay-hover")}>
-              {n.kind}: {n.name}
+          {(data?.edges ?? []).slice(0, 40).map((e, i) => (
+            <li key={i} className="rounded-md px-2 py-1.5 transition-colors hover:bg-overlay-subtle">
+              {e.label || e.rel_type}: {nodeNameById.get(e.from) ?? e.from} → {nodeNameById.get(e.to) ?? e.to}
             </li>
           ))}
+          {!(data?.edges ?? []).length && <li className="text-cx-muted">No edges in current subgraph.</li>}
         </ul>
       )}
       {bottomTab === "cross" && (

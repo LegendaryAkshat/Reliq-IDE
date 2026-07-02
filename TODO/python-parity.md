@@ -49,9 +49,9 @@ Comparison between the Python FastAPI reference and the Reliq Electron Rust back
 | Feature | Python | Rust |
 |---------|--------|------|
 | `MockRuntimeAdapter` | `api/mock_runtime.py` | `crates/runtime/src/mock.rs` |
-| `HopperRuntimeAdapter` | `api/runtime_adapter.py` | **Missing** |
-| `LEGACY_STUDIO_USE_HOPPER` | ✅ | **Missing** (suggest `RELIQ_USE_HOPPER`) |
-| `HOPPER_API_URL` | ✅ | **Missing** |
+| Remote mainframe runtime adapter | `api/runtime_adapter.py` | **Missing** |
+| `RELIQ_USE_MAINFRAME_API` (planned) | — | **Missing** |
+| `RELIQ_MAINFRAME_API_URL` (planned) | — | **Missing** |
 
 ## Terminal
 
@@ -73,8 +73,8 @@ Reliq adds splash/login not present in AI_Code_Analyzer IDE entry — intentiona
 ## Summary
 
 - **Analyzer / IDE API surface:** ~100% route parity in Rust.
-- **Mainframe operations:** Both use mock runtime; Python has Hopper **seam**, Rust does not yet.
+- **Mainframe operations:** Both use mock runtime; Python has remote mainframe runtime **seam**, Rust does not yet.
 - **Streaming chat:** Python SSE vs Rust buffered — behavioral gap.
 - **Reliq-only:** Tauri IPC, splash auth, terminal connect on splash, hardware limits, SQLite cache.
 
-**Next parity milestone:** Port `HopperRuntimeAdapter` behavior to Rust (see mock-apis.md).
+**Next parity milestone:** Port remote mainframe runtime adapter behavior to Rust (see mock-apis.md).

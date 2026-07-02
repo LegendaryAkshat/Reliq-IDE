@@ -10,7 +10,7 @@ Audit of mocked APIs, missing real backend integrations, and static/hardcoded de
 |------|----------|
 | [architecture.md](./architecture.md) | Request flow: UI → Tauri → Rust router |
 | [implemented-apis.md](./implemented-apis.md) | Endpoints backed by real Rust engines |
-| [mock-apis.md](./mock-apis.md) | MockRuntime, terminal simulator, Hopper gaps |
+| [mock-apis.md](./mock-apis.md) | MockRuntime, terminal simulator, mainframe runtime gaps |
 | [dead-routes.md](./dead-routes.md) | Router routes not called from the Tauri UI |
 | [partial-behavior.md](./partial-behavior.md) | Chat stream, RAG, semantic IR — degraded paths |
 | [tauri-ipc-stubs.md](./tauri-ipc-stubs.md) | Placeholder Tauri commands |
@@ -23,7 +23,7 @@ Audit of mocked APIs, missing real backend integrations, and static/hardcoded de
 - **All `client.ts` endpoints are routed** in `crates/api/src/router.rs` — no missing paths for the IDE client.
 - **Gaps are implementation quality**, not routing: mainframe ops (jobs, connections, TN3270, compile/submit) are mock or UI-only.
 - **Core analysis is real:** workspace indexing, estate build, graph/search/impact, viewer, knowledge feedback, Neo4j export.
-- **Python reference has Hopper adapter** (`HopperRuntimeAdapter`); Rust only has `MockRuntime` — highest-impact integration gap.
+- **Python reference has remote mainframe runtime adapter**; Rust only has `MockRuntime` — highest-impact integration gap.
 
 ## Key source files
 
@@ -34,4 +34,4 @@ Audit of mocked APIs, missing real backend integrations, and static/hardcoded de
 | Terminal simulator | `crates/terminal/src/session.rs` |
 | Frontend API client | `apps/desktop/src/api/client.ts` |
 | Tauri invoke | `apps/desktop/src-tauri/src/lib.rs` |
-| Python Hopper seam | `AI_Code_Analyzer/api/runtime_adapter.py` |
+| Python runtime adapter reference | `AI_Code_Analyzer/api/runtime_adapter.py` |

@@ -11,6 +11,7 @@ export interface AppSettings {
   theme: AppTheme;
   graphViewMode: GraphViewMode;
   dependencyCenterTab: DependencyCenterTab;
+  demoMode: boolean;
 }
 
 const defaults: AppSettings = {
@@ -18,6 +19,7 @@ const defaults: AppSettings = {
   theme: "graphite-dark",
   graphViewMode: "guide",
   dependencyCenterTab: "brief",
+  demoMode: false,
 };
 
 function loadSettings(): AppSettings {
@@ -30,6 +32,7 @@ function loadSettings(): AppSettings {
       theme: normalizeTheme(parsed.theme),
       graphViewMode: parsed.graphViewMode === "expert" ? "expert" : "guide",
       dependencyCenterTab: parsed.dependencyCenterTab === "map" ? "map" : "brief",
+      demoMode: parsed.demoMode ?? defaults.demoMode,
     };
   } catch {
     return defaults;
@@ -49,6 +52,7 @@ interface SettingsState extends AppSettings {
   setTheme: (v: AppTheme) => void;
   setGraphViewMode: (v: GraphViewMode) => void;
   setDependencyCenterTab: (v: DependencyCenterTab) => void;
+  setDemoMode: (v: boolean) => void;
 }
 
 function persistSettings(state: AppSettings) {
@@ -57,6 +61,7 @@ function persistSettings(state: AppSettings) {
     theme: state.theme,
     graphViewMode: state.graphViewMode,
     dependencyCenterTab: state.dependencyCenterTab,
+    demoMode: state.demoMode,
   });
 }
 
@@ -82,6 +87,11 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     const next = { ...get(), dependencyCenterTab: v };
     persistSettings(next);
     set({ dependencyCenterTab: v });
+  },
+  setDemoMode: (v) => {
+    const next = { ...get(), demoMode: v };
+    persistSettings(next);
+    set({ demoMode: v });
   },
 }));
 

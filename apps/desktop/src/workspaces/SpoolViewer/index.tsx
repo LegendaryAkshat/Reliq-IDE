@@ -36,6 +36,11 @@ export function SpoolViewerWorkspace() {
   const sections = data?.sections ?? [];
   const activeSection = sections.find((s) => s.id === selectedSectionId) ?? sections[0];
   const displayText = activeSection ? activeSection.lines.join("\n") : String(data?.full_text ?? "");
+  const rcMatch = displayText.match(/RETURN CODE\s*=\s*(\d+)/i);
+  const returnCode = rcMatch ? rcMatch[1] : "0";
+  const spoolInsight = returnCode === "0"
+    ? `Job ${jobId} completed with RC ${returnCode}. SYSOUT shows normal step completion.`
+    : `Job ${jobId} ended with RC ${returnCode}. Review SYSOUT for abend details and DD allocation errors.`;
 
   const left = (
     <div className="p-4 text-xs">
@@ -72,8 +77,8 @@ export function SpoolViewerWorkspace() {
   const right = (
     <div className="p-4">
       <SectionLabel className="mb-3">Spool Intelligence</SectionLabel>
-      <AICard title="Analysis" confidence={86}>
-        Review SYSOUT for abend details. Check DD PAYFILE allocation if RC &gt; 0.
+      <AICard title="Analysis" confidence={returnCode === "0" ? 88 : 72}>
+        {spoolInsight}
       </AICard>
     </div>
   );

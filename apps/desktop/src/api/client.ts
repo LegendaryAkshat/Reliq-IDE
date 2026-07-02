@@ -265,7 +265,7 @@ export interface SubgraphResponse {
 }
 
 export const api = {
-  health: () => request<{ status: string }>("/health"),
+  health: () => request<{ status: string; openai_key_set?: boolean }>("/health"),
 
   registerProject: (root_path: string, name = "") =>
     request<RegisterResponse>("/v1/projects/register", {
@@ -469,6 +469,44 @@ export const api = {
 
   buildSemanticIr: (projectId: string) =>
     request<{ ir_count: number }>(`/v1/projects/${projectId}/build_semantic_ir`, { method: "POST" }),
+
+  jobsSubmit: (programName?: string) =>
+    request<{ job_id: string; job_name?: string }>("/jobs/submit", {
+      method: "POST",
+      body: JSON.stringify({ program_name: programName }),
+    }),
+
+  datasetPermissions: (projectId: string, datasetName: string) =>
+    request<{ dataset: string; label: string; entries: { principal: string; access: string }[] }>(
+      `/v1/projects/${projectId}/datasets/${encodeURIComponent(datasetName)}/permissions`,
+    ),
+
+  terminalConnect: (host: string, port: number, user: string) =>
+    request<{ status: string }>("/terminal/connect", {
+      method: "POST",
+      body: JSON.stringify({ host, port, user }),
+    }),
+
+  terminalDisconnect: () =>
+    request<{ status: string }>("/terminal/disconnect", { method: "POST" }),
+
+  terminalStatus: () =>
+    request<{ connected: boolean; host: string; port: number; user: string; session_name?: string }>(
+      "/terminal/status",
+      { method: "POST" },
+    ),
+
+  terminalScreen: () =>
+    request<{ text: string[]; cursor_row: number; cursor_col: number; size?: number[] }>(
+      "/terminal/screen",
+      { method: "POST" },
+    ),
+
+  terminalSend: (text: string) =>
+    request<{ status: string }>("/terminal/send", {
+      method: "POST",
+      body: JSON.stringify({ text }),
+    }),
 };
 
 function formatInvokeError(error: unknown): string {

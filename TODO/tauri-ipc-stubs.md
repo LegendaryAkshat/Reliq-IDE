@@ -34,7 +34,7 @@ Registered in `apps/desktop/src-tauri/src/lib.rs` `invoke_handler`. Most are **n
 
 ## TODO
 
-1. **Either** wire these to real session/job/dataset state from Hopper terminal + JES,
+1. **Either** wire these to real session/job/dataset state from mainframe terminal + JES,
 2. **Or** remove from public API and rely solely on `call_codebase_api` for consistency.
 3. If kept: `DiagnosticsWorkspace` could show live `session_count` / `active_jobs` from backend.
 

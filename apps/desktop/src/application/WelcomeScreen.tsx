@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { CheckCircle2, Clock, FolderOpen, Loader2, Sparkles } from "lucide-react";
+import { CheckCircle2, Clock, FolderOpen, Loader2, Play, Sparkles } from "lucide-react";
 import { api, waitForBackendDetailed } from "@/api/client";
 import { isTauri, pickFolder } from "@/lib/tauri";
+import { isGuidedTourEnabled, startDemoSession } from "@/lib/demoMode";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { useSettingsStore } from "@/stores/settingsStore";
 import { Button } from "@/design-system/Button";
@@ -15,13 +16,15 @@ const SAMPLE_ESTATE_PATH = "C:\\Github\\aws-mainframe-modernization-carddemo";
 const CAPABILITIES = [
   "Dependency graphs across COBOL, JCL, and copybooks",
   "Semantic program intelligence with risk scoring",
-  "Batch job monitoring with AI failure analysis",
+  "Program briefs with estate-grounded AI summaries",
 ];
 
 export function WelcomeScreen() {
   const navigate = useNavigate();
   const setProject = useWorkspaceStore((s) => s.setProject);
   const setBackendReady = useWorkspaceStore((s) => s.setBackendReady);
+  const setEstateBuilding = useWorkspaceStore((s) => s.setEstateBuilding);
+  const setEstateReady = useWorkspaceStore((s) => s.setEstateReady);
   const backendReady = useWorkspaceStore((s) => s.backendReady);
   const recent = useWorkspaceStore((s) => s.recentWorkspaces);
   const loadRecent = useWorkspaceStore((s) => s.loadRecentWorkspaces);
@@ -41,7 +44,7 @@ export function WelcomeScreen() {
     return pathInput.trim() || pathRef.current?.value.trim() || "";
   }
 
-  async function openProject(rootPath: string, name?: string) {
+  async function openProject(rootPath: string, name?: string, options?: { cardDemo?: boolean }) {
     setError("");
     setStatus("");
     setLoading(true);
@@ -56,10 +59,28 @@ export function WelcomeScreen() {
       setStatus("Opening workspace…");
       const reg = await api.registerProject(rootPath, name);
       setProject(reg.project_id, reg.root_path, name || reg.name);
-      void navigate({ to: "/workspace", replace: true });
-      if (autoBuildEstate) {
-        api.estateBuild(reg.project_id).catch(() => {});
+
+      const shouldBuild = autoBuildEstate || options?.cardDemo;
+      if (shouldBuild) {
+        setEstateBuilding(true);
+        try {
+          setStatus("Indexing COBOL and JCL sources…");
+          const reindex = await api.reindex(reg.project_id);
+          setStatus(`Indexed ${reindex.file_count.toLocaleString()} files — building estate graph…`);
+          await api.estateBuild(reg.project_id);
+          setEstateReady(true);
+        } catch {
+          setStatus("Estate build encountered an issue — you can rebuild from the dashboard.");
+        } finally {
+          setEstateBuilding(false);
+        }
       }
+
+      if (isGuidedTourEnabled() || options?.cardDemo) {
+        startDemoSession();
+      }
+
+      void navigate({ to: "/workspace", replace: true });
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to open project");
     } finally {
@@ -80,6 +101,10 @@ export function WelcomeScreen() {
       return;
     }
     void openProject(path);
+  }
+
+  function handleOpenCardDemo() {
+    void openProject(SAMPLE_ESTATE_PATH, "CardDemo", { cardDemo: true });
   }
 
   const sampleRecent = recent[0];
@@ -109,7 +134,7 @@ export function WelcomeScreen() {
             className="!items-start"
           />
           <p className="mt-6 max-w-md text-sm leading-relaxed text-cx-muted">
-            AI-native investigation workspace for COBOL estates — dependency graphs, job intelligence, and semantic program understanding.
+            Make a 40-year COBOL estate legible in minutes — dependency risk, program briefs, and AI that reads the graph.
           </p>
           <ul className="mt-6 space-y-3">
             {CAPABILITIES.map((cap) => (
@@ -129,8 +154,28 @@ export function WelcomeScreen() {
         </div>
 
         <div className="space-y-6 stagger-2 animate-slide-up">
+          <Card padding="lg" elevated className="border-interactive/20">
+            <h2 className="text-sm font-semibold tracking-tight text-cx-text">Try CardDemo</h2>
+            <p className="mt-1 text-xs text-cx-muted">
+              AWS open-source mainframe sample — indexed estate with COBOL, JCL, and dependency graph.
+            </p>
+            <Button
+              onClick={handleOpenCardDemo}
+              disabled={loading}
+              className="mt-4 w-full gap-2"
+              size="lg"
+            >
+              {loading ? <Loader2 className="animate-spin" size={18} /> : <Play size={18} />}
+              Open CardDemo sample
+            </Button>
+            {status && (
+              <p className="mt-3 text-sm text-interactive animate-pulse-soft">{status}</p>
+            )}
+            {error && <p className="mt-3 text-sm text-cx-danger">{error}</p>}
+          </Card>
+
           <Card padding="lg" elevated>
-            <h2 className="text-sm font-semibold tracking-tight text-cx-text">Open Workspace</h2>
+            <h2 className="text-sm font-semibold tracking-tight text-cx-text">Open your estate</h2>
             <p className="mt-1 text-xs text-cx-muted">Point Reliq at a COBOL or JCL codebase folder.</p>
             <div className="mt-4 flex gap-2">
               <input
@@ -144,34 +189,23 @@ export function WelcomeScreen() {
                 placeholder="Path to COBOL/JCL codebase"
                 className="input-premium flex-1 font-mono text-sm"
               />
-              <Button onClick={handleOpen} disabled={loading} className="min-w-[88px]">
+              <Button variant="secondary" onClick={handleOpen} disabled={loading} className="min-w-[88px]">
                 {loading ? <Loader2 className="animate-spin" size={18} /> : "Open"}
               </Button>
               <Button variant="secondary" onClick={handleBrowse} disabled={loading}>
                 <FolderOpen size={18} />
               </Button>
             </div>
-            {status && <p className="mt-3 text-sm text-interactive animate-pulse-soft">{status}</p>}
-            {error && <p className="mt-3 text-sm text-cx-danger">{error}</p>}
 
             <div className="mt-4 flex flex-wrap gap-2 border-t border-overlay pt-4">
-              {sampleRecent ? (
+              {sampleRecent && (
                 <Button
-                  variant="secondary"
+                  variant="ghost"
                   size="sm"
                   disabled={loading}
                   onClick={() => openProject(sampleRecent.rootPath, sampleRecent.name)}
                 >
                   Open {sampleRecent.name}
-                </Button>
-              ) : (
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  disabled={loading}
-                  onClick={() => openProject(SAMPLE_ESTATE_PATH, "CardDemo")}
-                >
-                  Open sample estate
                 </Button>
               )}
             </div>

@@ -1,20 +1,44 @@
 import { useState } from "react";
-import { Check } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { Check, Loader2 } from "lucide-react";
 
+import { api } from "@/api/client";
 import { ShellPanels } from "@/design-system/ShellPanels";
 import { PageHeader } from "@/design-system/PageHeader";
+import { StatusChip } from "@/design-system/StatusChip";
 import { cn } from "@/lib/utils";
 import { THEME_OPTIONS, type AppTheme } from "@/lib/theme";
 import { useSettingsStore } from "@/stores/settingsStore";
+import { useWorkspaceStore } from "@/stores/workspaceStore";
 
 const TABS = ["General", "Appearance", "Editor", "Terminal", "AI", "Connections"] as const;
 
 export function SettingsWorkspace() {
   const [tab, setTab] = useState<(typeof TABS)[number]>("General");
+  const projectId = useWorkspaceStore((s) => s.projectId);
   const autoBuildEstate = useSettingsStore((s) => s.autoBuildEstate);
   const setAutoBuildEstate = useSettingsStore((s) => s.setAutoBuildEstate);
+  const demoMode = useSettingsStore((s) => s.demoMode);
+  const setDemoMode = useSettingsStore((s) => s.setDemoMode);
   const theme = useSettingsStore((s) => s.theme);
   const setTheme = useSettingsStore((s) => s.setTheme);
+
+  const { data: health } = useQuery({
+    queryKey: ["health"],
+    queryFn: () => api.health(),
+  });
+
+  const { data: inventory } = useQuery({
+    queryKey: ["kb-inventory", projectId],
+    queryFn: () => api.knowledgeInventory(projectId!),
+    enabled: !!projectId && tab === "AI",
+  });
+
+  const { data: terminalStatus, isLoading: terminalLoading } = useQuery({
+    queryKey: ["terminal-status"],
+    queryFn: () => api.terminalStatus(),
+    enabled: tab === "Terminal",
+  });
 
   const left = (
     <div className="p-3">
@@ -52,6 +76,15 @@ export function SettingsWorkspace() {
               className="h-4 w-4 rounded border-overlay-strong bg-overlay-subtle accent-interactive"
             />
             <span className="text-cx-text">Auto-build estate on open</span>
+          </label>
+          <label className="flex items-center gap-3 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={demoMode}
+              onChange={(e) => setDemoMode(e.target.checked)}
+              className="h-4 w-4 rounded border-overlay-strong bg-overlay-subtle accent-interactive"
+            />
+            <span className="text-cx-text">Show guided tour on CardDemo open</span>
           </label>
         </div>
       )}
@@ -120,15 +153,62 @@ export function SettingsWorkspace() {
           </label>
         </div>
       )}
-      {tab === "AI" && (
+      {tab === "Editor" && (
+        <p className="text-sm text-cx-muted">Editor uses the workspace monospace stack and file-type preview from the estate index.</p>
+      )}
+      {tab === "Terminal" && (
         <div className="space-y-4 text-sm">
-          <label className="text-[11px] font-semibold uppercase tracking-wider text-cx-muted">OpenAI API Key</label>
-          <input type="password" placeholder="Set via OPENAI_API_KEY env" className="input-premium" readOnly title="Configure OPENAI_API_KEY in your environment" />
-          <p className="text-xs text-cx-muted">API keys are read from the server environment for security.</p>
+          {terminalLoading ? (
+            <Loader2 className="animate-spin text-cx-muted" size={20} />
+          ) : (
+            <>
+              <div className="flex items-center gap-2">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-cx-muted">Session</span>
+                <StatusChip status={terminalStatus?.connected ? "healthy" : "unknown"} label={terminalStatus?.connected ? "Connected" : "Disconnected"} />
+              </div>
+              <label className="block">
+                <span className="text-xs text-cx-muted">Host</span>
+                <input readOnly className="input-premium mt-1 font-mono" value={terminalStatus?.host ?? "—"} />
+              </label>
+              <label className="block">
+                <span className="text-xs text-cx-muted">Port</span>
+                <input readOnly className="input-premium mt-1 font-mono" value={String(terminalStatus?.port ?? "—")} />
+              </label>
+              <label className="block">
+                <span className="text-xs text-cx-muted">User</span>
+                <input readOnly className="input-premium mt-1 font-mono" value={terminalStatus?.user ?? "—"} />
+              </label>
+            </>
+          )}
         </div>
       )}
-      {tab !== "General" && tab !== "Appearance" && tab !== "AI" && (
-        <p className="text-sm text-cx-muted">{tab} settings — configure in future release.</p>
+      {tab === "AI" && (
+        <div className="space-y-5 text-sm">
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-cx-muted">OpenAI API Key</span>
+            <StatusChip
+              status={health?.openai_key_set ? "healthy" : "warning"}
+              label={health?.openai_key_set ? "Set" : "Not set"}
+            />
+          </div>
+          <input type="password" placeholder="Set via OPENAI_API_KEY env" className="input-premium" readOnly title="Configure OPENAI_API_KEY in your environment" />
+          <p className="text-xs text-cx-muted">
+            {health?.openai_key_set
+              ? "Streaming chat uses OpenAI; graph RAG still works without a key."
+              : "Investigation uses graph RAG only until OPENAI_API_KEY is configured."}
+          </p>
+          <div className="rounded-lg border border-overlay bg-overlay-subtle px-3 py-3">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-cx-muted mb-2">RAG / estate index</p>
+            <p className="text-xs text-cx-muted">
+              Entities: {String((inventory?.stats as Record<string, unknown>)?.entity_count ?? "—")} ·
+              Files: {String(inventory?.file_count ?? "—")} ·
+              Edges: {String(inventory?.edge_count ?? "—")}
+            </p>
+          </div>
+        </div>
+      )}
+      {tab === "Connections" && (
+        <p className="text-sm text-cx-muted">Manage mainframe connections in the Connection Manager workspace.</p>
       )}
     </div>
   );

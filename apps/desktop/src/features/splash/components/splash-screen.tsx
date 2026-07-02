@@ -2,10 +2,12 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { useEffect, useState } from 'react';
 
 import { ReliqLogo } from '@reliq/icons';
+import { waitForBackendDetailed } from '@/api/client';
 import { SplashInitializingOverlay } from '@/features/splash/components/splash-initializing-overlay';
 import { SplashLoginPanel } from '@/features/splash/components/splash-login-panel';
 
-const INITIALIZING_DURATION_MS = 5000;
+const MIN_SPLASH_MS = 800;
+const MAX_SPLASH_MS = 3000;
 
 export type SplashPhase = 'initializing' | 'login';
 
@@ -23,12 +25,15 @@ export function SplashScreen({ initialPhase = 'initializing' }: SplashScreenProp
     }
 
     const startTime = Date.now();
+    let cancelled = false;
+
     const tickInterval = window.setInterval(() => {
       const elapsed = (Date.now() - startTime) / 1000;
       setElapsedSeconds(Math.min(5, elapsed));
-    }, 50); // Fast tick for smooth dots opacity calculations
+    }, 50);
 
-    const phaseTimer = window.setTimeout(() => {
+    const finishSplash = () => {
+      if (cancelled) return;
       if ((window as any).__TAURI_INTERNALS__) {
         import('@tauri-apps/api/core')
           .then(({ invoke }) => invoke('close_splashscreen'))
@@ -39,11 +44,24 @@ export function SplashScreen({ initialPhase = 'initializing' }: SplashScreenProp
       } else {
         setPhase('login');
       }
-    }, INITIALIZING_DURATION_MS);
+    };
+
+    void (async () => {
+      const backendPromise = waitForBackendDetailed(30, 200);
+      const minDelayPromise = new Promise((r) => setTimeout(r, MIN_SPLASH_MS));
+      const maxDelayPromise = new Promise((r) => setTimeout(r, MAX_SPLASH_MS));
+
+      await Promise.race([
+        Promise.all([backendPromise, minDelayPromise]),
+        maxDelayPromise,
+      ]);
+
+      finishSplash();
+    })();
 
     return () => {
+      cancelled = true;
       window.clearInterval(tickInterval);
-      window.clearTimeout(phaseTimer);
     };
   }, [phase]);
 
@@ -255,7 +273,7 @@ function CobolConsoleCard() {
         <br /><br />
         IDENTIFICATION DIVISION.<br />
         PROGRAM-ID. CUSTOMER-ENQ.<br />
-        AUTHOR. HOPPER IDE.<br /><br />
+        AUTHOR. RELIQ.<br /><br />
         DATA DIVISION.<br />
         WORKING-STORAGE SECTION.<br />
         &nbsp;&nbsp;01 WS-CUSTOMER-ID&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;PIC 9(6).<br />

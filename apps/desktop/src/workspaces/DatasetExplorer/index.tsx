@@ -67,6 +67,18 @@ export function DatasetExplorerWorkspace() {
 
   });
 
+  const { data: refsData } = useQuery({
+    queryKey: ["file-refs", projectId, selected?.path],
+    queryFn: () => api.fileReferences(projectId, selected!.path!),
+    enabled: !!projectId && !!selected?.path && bottomOpen,
+  });
+
+  const { data: permsData } = useQuery({
+    queryKey: ["dataset-perms", projectId, selected?.name],
+    queryFn: () => api.datasetPermissions(projectId, selected!.name),
+    enabled: !!projectId && !!selected?.name && bottomOpen && bottomTab === "perms",
+  });
+
 
 
   const left = (
@@ -188,12 +200,7 @@ export function DatasetExplorerWorkspace() {
       <h2 className="text-xl font-semibold tracking-tight font-mono">{selected.name}</h2>
 
       <p className="mt-2 text-sm text-cx-muted">Estate entity · {selected.kind}</p>
-
-      <AICard title="Dataset Intelligence" confidence={83} className="mt-6">
-
-        Referenced in JCL and COBOL programs. Use Dependency Graph for lineage.
-
-      </AICard>
+      <p className="mt-4 text-xs text-cx-muted">No file path on disk — run estate build or pick a dataset with a mapped source file.</p>
 
     </div>
 
@@ -222,14 +229,38 @@ export function DatasetExplorerWorkspace() {
   const bottom = (
     <BottomPanelTabs tabs={[{ id: "refs", label: "References" }, { id: "perms", label: "Permissions" }]} active={bottomTab} onChange={setBottomTab}>
       {bottomTab === "refs" && (
-        <p className="text-xs font-mono text-cx-muted">
-          {selected ? `${selected.name} (${selected.kind}) — referenced in JCL and COBOL via estate graph.` : "Select a dataset to view references."}
-        </p>
+        <div className="text-xs font-mono text-cx-muted space-y-1">
+          {!selected?.path ? (
+            <p>Select a dataset with a file path to view references.</p>
+          ) : (refsData?.dependents?.length || refsData?.dependencies?.length) ? (
+            <>
+              {(refsData!.dependents ?? []).map((r: Record<string, unknown>, i: number) => (
+                <p key={`d-${i}`}>→ uses {String(r.to_name ?? r.name ?? "entity")}</p>
+              ))}
+              {(refsData!.dependencies ?? []).map((r: Record<string, unknown>, i: number) => (
+                <p key={`u-${i}`}>← used by {String(r.from_name ?? r.name ?? "entity")}</p>
+              ))}
+            </>
+          ) : (
+            <p>No direct file references found in the estate index.</p>
+          )}
+        </div>
       )}
       {bottomTab === "perms" && (
-        <p className="text-xs text-cx-muted">
-          {selected ? `Mock permissions: READ/WRITE for BATCH, READ for CICSUSR on ${selected.name}.` : "Select a dataset to view permissions."}
-        </p>
+        <div className="text-xs text-cx-muted">
+          {!selected ? (
+            <p>Select a dataset to view permissions.</p>
+          ) : (
+            <>
+              <p className="mb-2 font-medium text-cx-text">{permsData?.label ?? "Simulated ACL (dev)"}</p>
+              <ul className="space-y-1 font-mono">
+                {(permsData?.entries ?? []).map((e, i) => (
+                  <li key={i}>{e.principal}: {e.access}</li>
+                ))}
+              </ul>
+            </>
+          )}
+        </div>
       )}
     </BottomPanelTabs>
   );

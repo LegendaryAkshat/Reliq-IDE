@@ -53,6 +53,16 @@ export function KnowledgeBaseWorkspace() {
     },
   });
 
+  const semanticIrMutation = useMutation({
+    mutationFn: () => api.buildSemanticIr(projectId),
+    onSuccess: (data) => {
+      showToast(`Semantic IR built — ${data.ir_count ?? 0} entries`, "success");
+    },
+    onError: (e) => showToast(e instanceof Error ? e.message : "Build failed", "error"),
+  });
+
+  const impactRows = ((impactMutation.data as { affected_artifacts?: Record<string, unknown>[] } | undefined)?.affected_artifacts ?? []).slice(0, 50);
+
   const feedbackMutation = useMutation({
     mutationFn: () =>
       api.knowledgeApplyFeedback(projectId, {
@@ -108,6 +118,20 @@ export function KnowledgeBaseWorkspace() {
               </Card>
             ))}
             <Card padding="md" className="col-span-full">
+              <div className="flex items-center justify-between gap-3 mb-3">
+                <h3 className="text-xs font-semibold uppercase text-cx-muted">Semantic index</h3>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => semanticIrMutation.mutate()}
+                  disabled={semanticIrMutation.isPending}
+                >
+                  {semanticIrMutation.isPending ? "Building…" : "Build Semantic IR"}
+                </Button>
+              </div>
+              <p className="text-xs text-cx-muted">Rebuilds business-logic IR used by search and investigation.</p>
+            </Card>
+            <Card padding="md" className="col-span-full">
               <h3 className="text-xs font-semibold uppercase text-cx-muted mb-3">By kind</h3>
               <div className="flex flex-wrap gap-2">
                 {Object.entries(byKind).map(([k, v]) => (
@@ -149,9 +173,24 @@ export function KnowledgeBaseWorkspace() {
             Analyze Impact
           </Button>
           {impactMutation.data && (
-            <pre className="rounded-xl border border-overlay-strong bg-black/30 p-4 text-xs font-mono overflow-auto max-h-96">
-              {JSON.stringify(impactMutation.data, null, 2)}
-            </pre>
+            <div className="space-y-3">
+              <p className="text-xs text-cx-muted">
+                {String((impactMutation.data as { impact_summary?: Record<string, unknown> }).impact_summary?.total_affected ?? impactRows.length)} affected artifacts
+              </p>
+              <DataTable
+                columns={[
+                  { key: "name", header: "Name", render: (row) => <span className="font-mono">{row.name}</span> },
+                  { key: "kind", header: "Kind", render: (row) => row.kind },
+                  { key: "depth", header: "Depth", render: (row) => String(row.depth ?? "—") },
+                ]}
+                data={impactRows.map((a) => ({
+                  name: String(a.name ?? a.artifact_name ?? ""),
+                  kind: String(a.kind ?? a.artifact_type ?? ""),
+                  depth: a.depth ?? a.hop_distance,
+                }))}
+                rowKey={(row) => `${row.kind}-${row.name}`}
+              />
+            </div>
           )}
         </div>
       )}
