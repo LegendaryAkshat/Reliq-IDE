@@ -1,4 +1,4 @@
-﻿[package]
+[package]
 name = "reliq-terminal"
 description = "RELIQ terminal module"
 version.workspace = true
@@ -13,10 +13,9 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
 chrono = { workspace = true }
+reliq-lib3270-ffi = { path = "../lib3270-ffi" }
 
 [features]
 default = []
-# Compile-time gate for TN3270 diagnostic tooling (runtime toggle via RELIQ_TN3270_DEBUG or API).
-tn3270-debug = []
 
 [dev-dependencies]

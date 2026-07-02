@@ -19,6 +19,7 @@ members = [
     "crates/terminal",
     "crates/updater",
     "crates/utils",
+    "crates/lib3270-ffi",
     "crates/viewer",
     "crates/workspace",
 ]

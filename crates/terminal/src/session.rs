@@ -56,6 +56,10 @@ fn screen_payload(client: &S3270Client) -> Value {
 
                 "backend": "s3270",
 
+                "persistent": true,
+
+                "connected": client.is_connected(),
+
                 "last_command": client.last_command(),
 
                 "last_aid": client.last_aid_cmd,
@@ -526,7 +530,7 @@ impl TerminalHandler {
 
                 "backend": "s3270",
 
-                "message": "native tn3270 debug disabled — backend is bundled s3270",
+                "message": "debug overlay not available with s3270 backend",
 
             })),
 

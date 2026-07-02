@@ -80,7 +80,7 @@ impl TsoLogon {
 
     /// Drive a full TSO logon: userid then password, with RECONNECT when userid is already in use.
     pub fn run(client: &mut S3270Client, user: &str, password: &str) -> Result<(), String> {
-        wait_for_logon_screen(client, 120_000)?;
+        wait_for_logon_screen(client, 30_000)?;
         let mut reconnect_attempted = false;
 
         for _ in 0..15 {
@@ -138,7 +138,7 @@ impl TsoLogon {
                 continue;
             }
 
-            client.wait_unlock(3).ok();
+            client.wait_unlock().ok();
         }
 
         client.refresh()?;

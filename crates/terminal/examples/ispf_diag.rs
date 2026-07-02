@@ -1,35 +1,35 @@
 //! Full ISPF Option ===> diagnostic — logon (with RECONNECT), dump fields, test Enter with "3".
 use reliq_terminal::handle_terminal_route;
-use reliq_terminal::require_live_3270;
-use reliq_terminal::TsoLogon;
+use reliq_terminal::{poll_route_unlocked, require_live_3270, StallGuard, TsoLogon};
 use serde_json::json;
 
 fn step(msg: &str) {
     eprintln!("[ispf_diag] {msg}");
 }
 
-fn poll(max: u32) -> serde_json::Value {
-    for i in 0..max {
-        let s = handle_terminal_route("screen", None).unwrap();
-        if !s["keyboard_locked"].as_bool().unwrap_or(true) {
-            return s;
-        }
-        if i > 0 && i % 20 == 0 {
-            step("still waiting for host unlock…");
-        }
-        std::thread::sleep(std::time::Duration::from_millis(150));
-    }
-    handle_terminal_route("screen", None).unwrap()
+fn fetch_screen() -> Result<serde_json::Value, String> {
+    handle_terminal_route("screen", None)
 }
 
-fn aid(text: &str) -> serde_json::Value {
+fn poll(stall: &mut StallGuard, max: u32) -> serde_json::Value {
+    poll_route_unlocked(fetch_screen, max, 150, stall).unwrap_or_else(|e| {
+        eprintln!("[ispf_diag] FATAL: {e}");
+        std::process::exit(1);
+    })
+}
+
+fn aid(stall: &mut StallGuard, text: &str) -> serde_json::Value {
     step(&format!("AID {text}"));
     handle_terminal_route("aid", Some(json!({ "text": text }))).expect("aid");
-    poll(80)
+    stall.reset();
+    poll(stall, 40)
 }
 
 fn line(screen: &serde_json::Value, row: usize) -> String {
-    screen["text"].as_array().unwrap()[row - 1].as_str().unwrap().to_string()
+    screen["text"].as_array().unwrap()[row - 1]
+        .as_str()
+        .unwrap()
+        .to_string()
 }
 
 fn screen_text(screen: &serde_json::Value) -> String {
@@ -44,6 +44,7 @@ fn screen_text(screen: &serde_json::Value) -> String {
 
 fn main() {
     require_live_3270("ispf_diag");
+    let mut poll_stall = StallGuard::new();
     step("disconnecting any prior session");
     let _ = handle_terminal_route("disconnect", None);
 
@@ -61,7 +62,7 @@ fn main() {
 
     handle_terminal_route("debug/enable", None).ok();
 
-    poll(5);
+    poll(&mut poll_stall, 10);
     step("running TSO logon");
     handle_terminal_route(
         "logon",
@@ -69,7 +70,7 @@ fn main() {
     )
     .expect("logon");
 
-    let mut screen = poll(5);
+    let mut screen = poll(&mut poll_stall, 10);
     let mut text = screen_text(&screen);
     println!(
         "After logon: {}",
@@ -85,6 +86,7 @@ fn main() {
     );
 
     let mut invoked_ispf = false;
+    let mut menu_stall = StallGuard::new();
 
     for attempt in 0..6 {
         text = screen_text(&screen);
@@ -98,15 +100,16 @@ fn main() {
 
         if row1.contains("UNIDENTIFIED") {
             eprintln!("UNIDENTIFIED on attempt {attempt}, PF3...");
-            screen = aid("[PF3]");
+            screen = aid(&mut poll_stall, "[PF3]");
             invoked_ispf = false;
+            menu_stall.reset();
             continue;
         }
 
         if !text.contains("ISPF") && !invoked_ispf {
             if text.contains("SESSION ESTABLISHED") && text.matches("READY").count() <= 1 {
                 step("pressing Enter to invoke ISPF");
-                screen = aid("[ENTER]");
+                screen = aid(&mut poll_stall, "[ENTER]");
                 invoked_ispf = true;
                 continue;
             }
@@ -119,15 +122,28 @@ fn main() {
                 Some(json!({ "user": "HERC01", "password": "CUL8TR" })),
             )
             .expect("reconnect logon");
-            screen = poll(5);
+            screen = poll(&mut poll_stall, 10);
             if screen_text(&screen).contains("SESSION ESTABLISHED") {
-                screen = aid("[ENTER]");
+                screen = aid(&mut poll_stall, "[ENTER]");
             }
+            menu_stall.reset();
             continue;
         }
 
+        let reason = format!("ISPF menu attempt {attempt} | row2=|{row2}|");
+        if menu_stall.check(&reason).is_err() {
+            eprintln!("[ispf_diag] stuck reaching ISPF menu — dumping screen");
+            for r in 1..=24 {
+                let l = line(&screen, r);
+                if !l.trim().is_empty() {
+                    eprintln!("  row{r}: |{l}|");
+                }
+            }
+            std::process::exit(1);
+        }
+
         std::thread::sleep(std::time::Duration::from_millis(200));
-        screen = poll(3);
+        screen = poll(&mut poll_stall, 5);
     }
 
     println!("\nRow2: |{}|", line(&screen, 2));
@@ -139,26 +155,7 @@ fn main() {
                 eprintln!("  row{r}: |{l}|");
             }
         }
-        return;
-    }
-
-    let dbg_screen = handle_terminal_route("debug/screen", None).unwrap();
-    println!("\nAll fields on row 2 (Option ===>):");
-    if let Some(fields) = dbg_screen["fields"].as_array() {
-        for f in fields {
-            if f["start_row"].as_u64() == Some(2) {
-                println!(
-                    "  start={} col={} end={} len={} prot={} mdt={} text='{}'",
-                    f["start_addr"],
-                    f["start_col"],
-                    f["end_addr"],
-                    f["length"],
-                    f["protected"],
-                    f["modified"],
-                    f["text"].as_str().unwrap_or("").trim()
-                );
-            }
-        }
+        std::process::exit(1);
     }
 
     step("send-fields option 3 + Enter");
@@ -172,10 +169,13 @@ fn main() {
         })),
     )
     .expect("send-fields option 3");
-    screen = poll(80);
+    screen = poll(&mut poll_stall, 40);
     println!("\nAfter Enter row1: |{}|", line(&screen, 1));
     println!("After Enter row2: |{}|", line(&screen, 2));
 
     let unidentified = screen_text(&screen).to_uppercase().contains("UNIDENTIFIED");
     println!("\nUNIDENTIFIED INPUT FIELD = {unidentified}");
+    if unidentified {
+        std::process::exit(1);
+    }
 }

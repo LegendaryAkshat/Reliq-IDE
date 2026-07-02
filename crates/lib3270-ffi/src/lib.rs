@@ -1,0 +1,626 @@
+use std::env;
+use std::ffi::{CStr, CString};
+use std::fs::File;
+use std::io::Write;
+use std::os::raw::{c_char, c_int, c_void};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+use libloading::Library;
+use serde::{Deserialize, Serialize};
+use tauri::{Emitter, Manager, State};
+use thiserror::Error;
+use tokio::task;
+
+
+#[allow(dead_code, non_camel_case_types, non_snake_case, non_upper_case_globals)]
+pub mod bindings {
+    include!(concat!(env!("OUT_DIR"), "/bindings.rs"));
+}
+
+
+// Include the compiled lib3270.dll bytes directly into our binary at compile-time.
+// This ensures single-binary zero-dependency deployment on Windows.
+const LIB3270_DLL_BYTES: &[u8] = include_bytes!("../lib3270.dll");
+
+#[derive(Error, Debug)]
+pub enum FFIError {
+    #[error("IO error: {0}")]
+    Io(#[from] std::io::Error),
+    #[error("Library loading error: {0}")]
+    LibLoading(#[from] libloading::Error),
+    #[error("Mainframe Session creation failed")]
+    SessionCreationCanceled,
+    #[error("Symbol resolution failed: {0}")]
+    SymbolNotFound(String),
+}
+
+/// Dynamic function signatures for lib3270 mapping.
+type Lib3270SessionNew = unsafe extern "C" fn(brand: *const c_char) -> *mut c_void;
+type Lib3270SessionFree = unsafe extern "C" fn(session: *mut c_void);
+type Lib3270ConnectUrl = unsafe extern "C" fn(session: *mut c_void, url: *const c_char, seconds: c_int) -> c_int;
+type Lib3270Disconnect = unsafe extern "C" fn(session: *mut c_void) -> c_int;
+type Lib3270Enter = unsafe extern "C" fn(session: *mut c_void) -> c_int;
+type Lib3270PfKey = unsafe extern "C" fn(session: *mut c_void, key: c_int) -> c_int;
+type Lib3270PaKey = unsafe extern "C" fn(session: *mut c_void, key: c_int) -> c_int;
+type Lib3270InputString = unsafe extern "C" fn(session: *mut c_void, text: *const c_char, length: c_int) -> c_int;
+type Lib3270IsConnected = unsafe extern "C" fn(session: *mut c_void) -> c_int;
+type Lib3270GetScreenSize = unsafe extern "C" fn(session: *mut c_void, rows: *mut c_int, cols: *mut c_int);
+type Lib3270GetStringAtAddress = unsafe extern "C" fn(session: *mut c_void, offset: c_int, len: c_int, lf: c_char) -> *mut c_char;
+type Lib3270Free = unsafe extern "C" fn(ptr: *mut c_void);
+type Lib3270CursorLeft = unsafe extern "C" fn(session: *mut c_void) -> c_int;
+type Lib3270CursorRight = unsafe extern "C" fn(session: *mut c_void) -> c_int;
+type Lib3270CursorUp = unsafe extern "C" fn(session: *mut c_void) -> c_int;
+type Lib3270CursorDown = unsafe extern "C" fn(session: *mut c_void) -> c_int;
+type Lib3270NextField = unsafe extern "C" fn(session: *mut c_void) -> c_int;
+type Lib3270PreviousField = unsafe extern "C" fn(session: *mut c_void) -> c_int;
+type Lib3270EraseEof = unsafe extern "C" fn(session: *mut c_void) -> c_int;
+type Lib3270KybdReset = unsafe extern "C" fn(session: *mut c_void) -> c_int;
+type Lib3270IsUnlocked = unsafe extern "C" fn(session: *mut c_void) -> c_int;
+type Lib3270GetCursorAddress = unsafe extern "C" fn(session: *mut c_void) -> c_int;
+type Lib3270SetCursorPosition = unsafe extern "C" fn(session: *mut c_void, row: c_int, col: c_int) -> c_int;
+type Lib3270MainIterate = unsafe extern "C" fn(session: *mut c_void, wait: c_int);
+type Lib3270Wait = unsafe extern "C" fn(session: *mut c_void, seconds: c_int) -> c_int;
+type Lib3270WaitForReady = unsafe extern "C" fn(session: *mut c_void, seconds: c_int) -> c_int;
+type Lib3270Clear = unsafe extern "C" fn(session: *mut c_void) -> c_int;
+type Lib3270WaitForConnected = unsafe extern "C" fn(session: *mut c_void, seconds: c_int) -> c_int;
+type Lib3270GetConnectionState = unsafe extern "C" fn(session: *const c_void) -> c_int;
+type Lib3270Pconnected = unsafe extern "C" fn(session: *const c_void) -> c_int;
+type Lib3270SetUrl = unsafe extern "C" fn(session: *mut c_void, url: *const c_char) -> c_int;
+type Lib3270Reconnect = unsafe extern "C" fn(session: *mut c_void, seconds: c_int) -> c_int;
+
+/// Struct containing dynamically resolved FFI pointers from lib3270.dll
+pub struct Lib3270Api {
+    _lib: Library,
+    session_new: Lib3270SessionNew,
+    session_free: Lib3270SessionFree,
+    connect_url: Lib3270ConnectUrl,
+    disconnect: Lib3270Disconnect,
+    enter: Lib3270Enter,
+    pf_key: Lib3270PfKey,
+    pa_key: Lib3270PaKey,
+    input_string: Lib3270InputString,
+    is_connected: Lib3270IsConnected,
+    get_screen_size: Lib3270GetScreenSize,
+    get_string_at_address: Lib3270GetStringAtAddress,
+    free: Lib3270Free,
+    cursor_left: Lib3270CursorLeft,
+    cursor_right: Lib3270CursorRight,
+    cursor_up: Lib3270CursorUp,
+    cursor_down: Lib3270CursorDown,
+    next_field: Lib3270NextField,
+    previous_field: Lib3270PreviousField,
+    erase_eof: Lib3270EraseEof,
+    kybd_reset: Lib3270KybdReset,
+    is_unlocked: Lib3270IsUnlocked,
+    get_cursor_address: Lib3270GetCursorAddress,
+    set_cursor_position: Lib3270SetCursorPosition,
+    main_iterate: Lib3270MainIterate,
+    wait: Lib3270Wait,
+    wait_for_ready: Lib3270WaitForReady,
+    clear: Lib3270Clear,
+    wait_for_connected: Lib3270WaitForConnected,
+    get_connection_state: Lib3270GetConnectionState,
+    pconnected: Lib3270Pconnected,
+    set_url: Lib3270SetUrl,
+    reconnect: Lib3270Reconnect,
+}
+
+impl Lib3270Api {
+    /// Extract embedded DLL and load its symbols at runtime.
+    pub fn load() -> Result<Self, FFIError> {
+        // Find or create a temporary path for the DLL
+        let mut temp_dir = env::temp_dir();
+        temp_dir.push("reliq_lib3270.dll");
+
+        // Write the embedded bytes out to disk.
+        // On Windows, if the DLL is already loaded in this or another process,
+        // File::create will fail with Error 32 (sharing violation).
+        // In that case, we can safely ignore the write error and proceed to load the existing DLL.
+        match File::create(&temp_dir) {
+            Ok(mut file) => {
+                let _ = file.write_all(LIB3270_DLL_BYTES);
+                let _ = file.flush();
+            }
+            Err(e) => {
+                if e.raw_os_error() != Some(32) {
+                    return Err(FFIError::Io(e));
+                }
+            }
+        }
+
+        // Prepend MSYS2 MinGW64 bin directory to PATH to resolve dynamic link dependencies on Windows.
+        if let Ok(path) = env::var("PATH") {
+            let new_path = format!(r"C:\msys64\mingw64\bin;{}", path);
+            unsafe {
+                let _ = env::set_var("PATH", new_path);
+            }
+        }
+
+        unsafe {
+            let lib = Library::new(&temp_dir)?;
+
+            let session_new = *lib.get::<Lib3270SessionNew>(b"lib3270_session_new\0")?;
+            let session_free = *lib.get::<Lib3270SessionFree>(b"lib3270_session_free\0")?;
+            let connect_url = *lib.get::<Lib3270ConnectUrl>(b"lib3270_connect_url\0")?;
+            let disconnect = *lib.get::<Lib3270Disconnect>(b"lib3270_disconnect\0")?;
+            let enter = *lib.get::<Lib3270Enter>(b"lib3270_enter\0")?;
+            let pf_key = *lib.get::<Lib3270PfKey>(b"lib3270_pfkey\0")?;
+            let pa_key = *lib.get::<Lib3270PaKey>(b"lib3270_pakey\0")?;
+            let input_string = *lib.get::<Lib3270InputString>(b"lib3270_input_string\0")?;
+            let is_connected = *lib.get::<Lib3270IsConnected>(b"lib3270_is_connected\0")?;
+            let get_screen_size = *lib.get::<Lib3270GetScreenSize>(b"lib3270_get_screen_size\0")?;
+            let get_string_at_address = *lib.get::<Lib3270GetStringAtAddress>(b"lib3270_get_string_at_address\0")?;
+            let free = *lib.get::<Lib3270Free>(b"lib3270_free\0")?;
+            let cursor_left = *lib.get::<Lib3270CursorLeft>(b"lib3270_cursor_left\0")?;
+            let cursor_right = *lib.get::<Lib3270CursorRight>(b"lib3270_cursor_right\0")?;
+            let cursor_up = *lib.get::<Lib3270CursorUp>(b"lib3270_cursor_up\0")?;
+            let cursor_down = *lib.get::<Lib3270CursorDown>(b"lib3270_cursor_down\0")?;
+            let next_field = *lib.get::<Lib3270NextField>(b"lib3270_nextfield\0")?;
+            let previous_field = *lib.get::<Lib3270PreviousField>(b"lib3270_previousfield\0")?;
+            let erase_eof = *lib.get::<Lib3270EraseEof>(b"lib3270_eraseeof\0")?;
+            let kybd_reset = *lib.get::<Lib3270KybdReset>(b"lib3270_kybdreset\0")?;
+            let is_unlocked = *lib.get::<Lib3270IsUnlocked>(b"lib3270_is_unlocked\0")?;
+            let get_cursor_address = *lib.get::<Lib3270GetCursorAddress>(b"lib3270_get_cursor_address\0")?;
+            let set_cursor_position = *lib.get::<Lib3270SetCursorPosition>(b"lib3270_set_cursor_position\0")?;
+            let main_iterate = *lib.get::<Lib3270MainIterate>(b"lib3270_main_iterate\0")?;
+            let wait = *lib.get::<Lib3270Wait>(b"lib3270_wait\0")?;
+            let wait_for_ready = *lib.get::<Lib3270WaitForReady>(b"lib3270_wait_for_ready\0")?;
+            let clear = *lib.get::<Lib3270Clear>(b"lib3270_clear\0")?;
+            let wait_for_connected = *lib.get::<Lib3270WaitForConnected>(b"lib3270_wait_for_connected\0")?;
+            let get_connection_state = *lib.get::<Lib3270GetConnectionState>(b"lib3270_get_connection_state\0")?;
+            let pconnected = *lib.get::<Lib3270Pconnected>(b"lib3270_pconnected\0")?;
+            let set_url = *lib.get::<Lib3270SetUrl>(b"lib3270_set_url\0")?;
+            let reconnect = *lib.get::<Lib3270Reconnect>(b"lib3270_reconnect\0")?;
+
+            Ok(Self {
+                _lib: lib,
+                session_new,
+                session_free,
+                connect_url,
+                disconnect,
+                enter,
+                pf_key,
+                pa_key,
+                input_string,
+                is_connected,
+                get_screen_size,
+                get_string_at_address,
+                free,
+                cursor_left,
+                cursor_right,
+                cursor_up,
+                cursor_down,
+                next_field,
+                previous_field,
+                erase_eof,
+                kybd_reset,
+                is_unlocked,
+                get_cursor_address,
+                set_cursor_position,
+                main_iterate,
+                wait,
+                wait_for_ready,
+                clear,
+                wait_for_connected,
+                get_connection_state,
+                pconnected,
+                set_url,
+                reconnect,
+            })
+        }
+    }
+}
+
+/// Thread-safe active mainframe emulator session wrapper.
+pub struct MainframeSession {
+    api: Arc<Lib3270Api>,
+    session_ptr: *mut c_void,
+}
+
+// Make MainframeSession Send and Sync so we can share it across Tauri command threads.
+unsafe impl Send for MainframeSession {}
+unsafe impl Sync for MainframeSession {}
+
+impl MainframeSession {
+    pub fn new(api: Arc<Lib3270Api>) -> Result<Self, FFIError> {
+        let model = CString::new("3278-2").unwrap();
+        let session_ptr = unsafe { (api.session_new)(model.as_ptr()) };
+
+        if session_ptr.is_null() {
+            return Err(FFIError::SessionCreationCanceled);
+        }
+
+        Ok(Self { api, session_ptr })
+    }
+
+    pub fn connect(&self, host: &str) -> Result<(), String> {
+        let url = if host.contains("://") {
+            host.to_string()
+        } else {
+            format!("tn3270://{}", host)
+        };
+        let url_c = CString::new(url).map_err(|e| e.to_string())?;
+        let res = unsafe { (self.api.connect_url)(self.session_ptr, url_c.as_ptr(), 10) };
+        if res < 0 {
+            return Err(format!("Connection failed with error code: {}", res));
+        }
+        Ok(())
+    }
+
+    pub fn disconnect(&self) {
+        unsafe { (self.api.disconnect)(self.session_ptr) };
+    }
+
+    pub fn is_connected(&self) -> bool {
+        unsafe { (self.api.is_connected)(self.session_ptr) != 0 }
+    }
+
+    pub fn send_enter(&self) {
+        unsafe { (self.api.enter)(self.session_ptr) };
+    }
+
+    pub fn send_pf_key(&self, key: i32) {
+        unsafe { (self.api.pf_key)(self.session_ptr, key as c_int) };
+    }
+
+    pub fn send_pa_key(&self, key: i32) {
+        unsafe { (self.api.pa_key)(self.session_ptr, key as c_int) };
+    }
+
+    pub fn send_string(&self, text: &str) {
+        let text_c = CString::new(text).unwrap();
+        unsafe { (self.api.input_string)(self.session_ptr, text_c.as_ptr(), -1) };
+    }
+
+    pub fn get_screen_size(&self) -> (i32, i32) {
+        let mut rows: c_int = 0;
+        let mut cols: c_int = 0;
+        unsafe { (self.api.get_screen_size)(self.session_ptr, &mut rows, &mut cols) };
+        (rows as i32, cols as i32)
+    }
+
+    pub fn cursor_left(&self) {
+        unsafe { (self.api.cursor_left)(self.session_ptr); }
+    }
+
+    pub fn cursor_right(&self) {
+        unsafe { (self.api.cursor_right)(self.session_ptr); }
+    }
+
+    pub fn cursor_up(&self) {
+        unsafe { (self.api.cursor_up)(self.session_ptr); }
+    }
+
+    pub fn cursor_down(&self) {
+        unsafe { (self.api.cursor_down)(self.session_ptr); }
+    }
+
+    pub fn next_field(&self) {
+        unsafe { (self.api.next_field)(self.session_ptr); }
+    }
+
+    pub fn previous_field(&self) {
+        unsafe { (self.api.previous_field)(self.session_ptr); }
+    }
+
+    pub fn erase_eof(&self) {
+        unsafe { (self.api.erase_eof)(self.session_ptr); }
+    }
+
+    pub fn kybd_reset(&self) {
+        unsafe { (self.api.kybd_reset)(self.session_ptr); }
+    }
+
+    pub fn is_unlocked(&self) -> bool {
+        unsafe { (self.api.is_unlocked)(self.session_ptr) != 0 }
+    }
+
+    pub fn get_cursor_address(&self) -> i32 {
+        unsafe { (self.api.get_cursor_address)(self.session_ptr) }
+    }
+
+    pub fn set_cursor_position(&self, row: i32, col: i32) {
+        unsafe { (self.api.set_cursor_position)(self.session_ptr, row, col); }
+    }
+
+    pub fn main_iterate(&self, wait: bool) {
+        unsafe { (self.api.main_iterate)(self.session_ptr, if wait { 1 } else { 0 }); }
+    }
+
+    pub fn wait(&self, seconds: i32) {
+        unsafe { (self.api.wait)(self.session_ptr, seconds); }
+    }
+
+    pub fn wait_for_ready(&self, seconds: i32) {
+        unsafe { (self.api.wait_for_ready)(self.session_ptr, seconds); }
+    }
+
+    pub fn wait_for_connected(&self, seconds: i32) -> Result<(), String> {
+        let res = unsafe { (self.api.wait_for_connected)(self.session_ptr, seconds) };
+        if res != 0 {
+            return Err(format!("Wait for connected failed or timed out with code: {}", res));
+        }
+        Ok(())
+    }
+
+    pub fn get_connection_state(&self) -> i32 {
+        unsafe { (self.api.get_connection_state)(self.session_ptr) }
+    }
+
+    pub fn pconnected(&self) -> bool {
+        unsafe { (self.api.pconnected)(self.session_ptr) != 0 }
+    }
+
+    pub fn set_url(&self, url: &str) -> Result<(), String> {
+        let url_c = CString::new(url).map_err(|e| e.to_string())?;
+        let res = unsafe { (self.api.set_url)(self.session_ptr, url_c.as_ptr()) };
+        if res < 0 {
+            return Err(format!("set_url failed with error: {}", res));
+        }
+        Ok(())
+    }
+
+    pub fn reconnect(&self, seconds: i32) -> Result<(), String> {
+        let res = unsafe { (self.api.reconnect)(self.session_ptr, seconds) };
+        if res < 0 {
+            return Err(format!("reconnect failed with error: {}", res));
+        }
+        Ok(())
+    }
+
+    pub fn clear(&self) {
+        unsafe { (self.api.clear)(self.session_ptr); }
+    }
+
+    pub fn read_screen_matrix(&self) -> String {
+        let (rows, cols) = self.get_screen_size();
+        if rows <= 0 || cols <= 0 {
+            return String::new();
+        }
+
+        let total_chars = (rows * cols) as usize;
+        let ptr = unsafe {
+            (self.api.get_string_at_address)(self.session_ptr, 0, total_chars as c_int, 0)
+        };
+
+        if ptr.is_null() {
+            return String::new();
+        }
+
+        let s = unsafe { CStr::from_ptr(ptr).to_string_lossy().into_owned() };
+        unsafe {
+            (self.api.free)(ptr as *mut c_void);
+        }
+        s
+    }
+}
+
+impl Drop for MainframeSession {
+    fn drop(&mut self) {
+        unsafe {
+            (self.api.session_free)(self.session_ptr);
+        }
+    }
+}
+
+/// Tauri Application state containing our active session and the API table.
+pub struct AppSession {
+    pub session: Arc<Mutex<Option<MainframeSession>>>,
+    pub api: Arc<Lib3270Api>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct ScreenFrame {
+    pub content: String,
+    pub rows: i32,
+    pub cols: i32,
+}
+
+pub mod commands {
+    use super::*;
+
+    /// Connects to a mainframe host.
+    #[tauri::command]
+    pub fn connect_mainframe(state: State<'_, AppSession>, host: String) -> Result<String, String> {
+        let mut lock = state.session.lock().unwrap();
+        if lock.is_some() {
+            lock.as_ref().unwrap().disconnect();
+        }
+
+        let session = MainframeSession::new(state.api.clone()).map_err(|e| e.to_string())?;
+        session.connect(&host)?;
+        *lock = Some(session);
+
+        Ok("Connected successfully".to_string())
+    }
+
+    /// Command to process incoming keyboard actions from the xterm.js frontend.
+    #[tauri::command]
+    pub fn handle_xterm_key(state: State<'_, AppSession>, data: String) -> Result<(), String> {
+        let lock = state.session.lock().unwrap();
+        let session = lock.as_ref().ok_or("No active mainframe session")?;
+
+        match data.as_str() {
+            "\r" | "\n" => {
+                session.send_enter();
+            }
+            "\u{001b}OP" => session.send_pf_key(1),  // PF1
+            "\u{001b}OQ" => session.send_pf_key(2),  // PF2
+            "\u{001b}OR" => session.send_pf_key(3),  // PF3
+            "\u{001b}OS" => session.send_pf_key(4),  // PF4
+            "\u{001b}[15~" => session.send_pf_key(5), // PF5
+            "\u{001b}[17~" => session.send_pf_key(6), // PF6
+            "\u{001b}[18~" => session.send_pf_key(7), // PF7
+            "\u{001b}[19~" => session.send_pf_key(8), // PF8
+            "\u{001b}[20~" => session.send_pf_key(9), // PF9
+            "\u{001b}[21~" => session.send_pf_key(10), // PF10
+            "\u{001b}[23~" => session.send_pf_key(11), // PF11
+            "\u{001b}[24~" => session.send_pf_key(12), // PF12
+            // Match standard text characters or words
+            text => {
+                if text.len() == 1 && !text.chars().next().unwrap().is_control() {
+                    session.send_string(text);
+                }
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// Spawns the Dynamic Frame Loop to poll the active lib3270 screen state.
+pub fn start_screen_polling_loop(app_handle: tauri::AppHandle) {
+    let state = app_handle.state::<AppSession>();
+    let session_arc = state.session.clone();
+
+    task::spawn(async move {
+        let mut last_screen_content = String::new();
+
+        loop {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+
+            let (content, rows, cols) = {
+                let lock = session_arc.lock().unwrap();
+                if let Some(session) = lock.as_ref() {
+                    if session.is_connected() {
+                        let (r, c) = session.get_screen_size();
+                        let screen_text = session.read_screen_matrix();
+                        (screen_text, r, c)
+                    } else {
+                        continue;
+                    }
+                } else {
+                    continue;
+                }
+            };
+
+            // Only emit to frontend if screen contents actually changed to minimize IPC traffic
+            if content != last_screen_content {
+                last_screen_content = content.clone();
+
+                // Format the buffer into string structures with simple ANSI coloring/reset logic
+                let mut ansi_content = String::new();
+                for (i, ch) in content.chars().enumerate() {
+                    // Simple example attributes mapping: wraps characters in normal green terminal styles
+                    ansi_content.push_str("\x1b[32m"); // Green text color
+                    ansi_content.push(ch);
+                    if (i as i32 + 1) % cols == 0 {
+                        ansi_content.push_str("\r\n"); // Line break
+                    }
+                }
+
+                let frame = ScreenFrame {
+                    content: ansi_content,
+                    rows,
+                    cols,
+                };
+
+                let _ = app_handle.emit("3270-screen-frame", frame);
+            }
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_load_and_init() {
+        // Load the API dynamically from extracted bytes
+        let api = Lib3270Api::load().expect("Failed to load DLL");
+        let api_arc = Arc::new(api);
+
+        // Try creating a new session
+        let session = MainframeSession::new(api_arc).expect("Failed to create session");
+
+        // Get screen size (unconnected session might return 24x80 default, check what it is)
+        let (rows, cols) = session.get_screen_size();
+        println!("Screen size: {}x{}", rows, cols);
+
+        // Check if initially connected (should be false)
+        assert!(!session.is_connected());
+    }
+
+    #[test]
+    fn test_connect_live() {
+        // Force Winsock initialization in this test process.
+        let _ = std::net::TcpStream::connect("127.0.0.1:3270");
+
+        let api = Lib3270Api::load().expect("Failed to load DLL");
+        let api_arc = Arc::new(api);
+        let session = MainframeSession::new(api_arc).expect("Failed to create session");
+
+        println!("Setting URL to tn3270://127.0.0.1:3270...");
+        session.set_url("tn3270://127.0.0.1:3270").expect("set_url failed");
+
+        println!("Starting reconnection (non-blocking)...");
+        session.reconnect(0).expect("reconnect failed");
+
+        // Pump events and observe state transitions
+        let mut connected = false;
+        for i in 0..60 {
+            session.main_iterate(false);
+            let iconn = session.is_connected();
+            if iconn {
+                println!("Connected on iteration {}!", i);
+                connected = true;
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        assert!(connected, "Failed to connect to mainframe!");
+
+        // Wait for screen to be ready
+        session.wait_for_ready(5);
+        for _ in 0..10 {
+            session.main_iterate(false);
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+
+        let matrix = session.read_screen_matrix();
+        println!("Initial screen:\n{}", matrix);
+        assert!(matrix.to_uppercase().contains("TUR(N)KEY") || matrix.to_uppercase().contains("LOGON"), "Boot screen not loaded");
+
+        println!("Typing HERC01...");
+        session.send_string("HERC01");
+        session.send_enter();
+
+        // Pump events
+        for _ in 0..20 {
+            session.main_iterate(false);
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+
+        let matrix2 = session.read_screen_matrix();
+        println!("Screen after user ID:\n{}", matrix2);
+
+        // If it asks for password, type it
+        if matrix2.to_uppercase().contains("PASSWORD") {
+            println!("Typing password...");
+            session.send_string("CUL8TR");
+            session.send_enter();
+
+            for _ in 0..30 {
+                session.main_iterate(false);
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+
+            let matrix3 = session.read_screen_matrix();
+            println!("Screen after password:\n{}", matrix3);
+
+            // Sometimes TK4/TK5 prints a screen with "***" at the bottom where you need to hit Enter to clear.
+            if matrix3.contains("***") {
+                println!("Clearing screen with Enter...");
+                session.send_enter();
+                for _ in 0..20 {
+                    session.main_iterate(false);
+                    std::thread::sleep(std::time::Duration::from_millis(50));
+                }
+                let matrix4 = session.read_screen_matrix();
+                println!("Final screen after clear:\n{}", matrix4);
+            }
+        }
+    }
+}
+
