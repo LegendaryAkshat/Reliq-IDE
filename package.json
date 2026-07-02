@@ -18,7 +18,8 @@
     "test": "npm run test --workspaces --if-present",
     "test:e2e": "npm run test:e2e --workspace=@reliq/desktop",
     "typecheck": "npm run typecheck --workspaces --if-present",
-    "tauri": "npm run tauri --workspace=@reliq/desktop"
+    "tauri": "npm run tauri --workspace=@reliq/desktop",
+    "build:lib3270": "powershell -ExecutionPolicy Bypass -File scripts/build-lib3270-release.ps1"
   },
   "devDependencies": {
     "@eslint/js": "^9.28.0",
