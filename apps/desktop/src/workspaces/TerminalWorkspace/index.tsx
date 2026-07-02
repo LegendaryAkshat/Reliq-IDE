@@ -37,9 +37,16 @@ function isIspfOptionMenu(text: string): boolean {
   return upper.includes("ISPF PRIMARY OPTION MENU") || (upper.includes("OPTION") && upper.includes("===>") && upper.includes("ISP@PRIM"));
 }
 
-function isLoopingErrorScreen(text: string): boolean {
+function isTkBootBanner(text: string): boolean {
   const upper = text.toUpperCase();
-  return upper.includes("IF LOOPING") || upper.includes("IKTXLOG") || upper.includes("TGET RC=");
+  return (
+    (upper.includes("TUR(N)KEY") ||
+      upper.includes("MVS 3.8") ||
+      upper.includes("HERCULES VERSION") ||
+      (upper.includes("TK5") && upper.includes("CREDITS"))) &&
+    !upper.includes("LOGON ===>") &&
+    !upper.includes("ENTER LOGON OR LOGOFF")
+  );
 }
 
 type TerminalScreen = {
@@ -190,6 +197,7 @@ export function TerminalWorkspace() {
   const focusedRef = useRef(false);
   const fieldEditRef = useRef<FieldEdit | null>(null);
   const screenCursorRef = useRef({ row: 1, col: 1 });
+  const screenTextRef = useRef("");
   const connectionRef = useRef({
     host: DEFAULT_HOST,
     port: DEFAULT_PORT,
@@ -217,6 +225,7 @@ export function TerminalWorkspace() {
     const screen = normalizeScreen(raw);
     renderScreen(term, screen);
     const text = (screen.text ?? []).join("\n");
+    screenTextRef.current = text;
     setScreenCapture(text);
     screenCursorRef.current = {
       row: screen.cursor_row ?? 1,
@@ -262,11 +271,13 @@ export function TerminalWorkspace() {
     setWaitingForHost(true);
     appendHistory(formatAidHistory(text, label));
     try {
+      const beforeText = screenTextRef.current;
+      const wasBootBanner = isTkBootBanner(beforeText);
       // Send the AID key directly — lib3270 already has the typed chars in its buffer
       let screen = await api.terminalAid(text);
       applyScreen(term, screen);
 
-      // Poll until host unlocks keyboard or timeout
+      // Poll until host unlocks keyboard, screen changes, or timeout
       const deadline = Date.now() + HOST_WAIT_MS;
       while (screen.keyboard_locked && Date.now() < deadline) {
         await sleep(HOST_POLL_MS);
@@ -274,6 +285,12 @@ export function TerminalWorkspace() {
         applyScreen(term, screen);
         const joined = (screen.text ?? []).join("\n");
         if (joined.includes("***")) {
+          break;
+        }
+        if (joined !== beforeText) {
+          break;
+        }
+        if (wasBootBanner && !isTkBootBanner(joined)) {
           break;
         }
       }

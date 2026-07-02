@@ -569,11 +569,19 @@ fn logon_is_logon_panel(text: &str) -> bool {
     text.to_uppercase().contains("LOGON") && text.contains("===>")
 }
 
-fn logon_is_boot_or_command(text: &str) -> bool {
+fn logon_is_boot_banner(text: &str) -> bool {
     let upper = text.to_uppercase();
-    upper.contains("ENTER LOGON")
-        || upper.contains("TUR(N)KEY")
-        || logon_is_logon_panel(text)
+    (upper.contains("TUR(N)KEY")
+        || upper.contains("MVS 3.8")
+        || upper.contains("HERCULES VERSION")
+        || (upper.contains("TK5") && upper.contains("CREDITS")))
+        && !logon_is_logon_panel(text)
+        && !upper.contains("ENTER LOGON OR LOGOFF")
+}
+
+fn logon_is_logon_command_screen(text: &str) -> bool {
+    let upper = text.to_uppercase();
+    upper.contains("ENTER LOGON OR LOGOFF") || logon_is_logon_panel(text)
 }
 
 fn logon_password_rejected(text: &str) -> bool {
@@ -931,7 +939,13 @@ pub fn dispatch_terminal(
                     continue;
                 }
 
-                if logon_is_boot_or_command(&screen) && !logon_user_in_use(&screen) {
+                if logon_is_boot_banner(&screen) {
+                    session.send_enter();
+                    drop(lock);
+                    continue;
+                }
+
+                if logon_is_logon_command_screen(&screen) && !logon_user_in_use(&screen) {
                     session.type_in_command_field(&user);
                     session.send_enter();
                     drop(lock);
@@ -1041,8 +1055,16 @@ pub fn dispatch_terminal(
                 session.send_string(text);
             }
 
-            // Poll briefly to let the host respond
-            for _ in 0..5 {
+            // Poll until host responds (boot banner / logon transitions can take a moment)
+            for _ in 0..80 {
+                session.main_iterate(false);
+                if session.is_unlocked() {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            session.wait_for_ready(5);
+            for _ in 0..10 {
                 session.main_iterate(false);
                 std::thread::sleep(std::time::Duration::from_millis(50));
             }
