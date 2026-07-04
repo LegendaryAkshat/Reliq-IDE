@@ -1,14 +1,13 @@
+use libloading::Library;
+use serde::{Deserialize, Serialize};
 use std::env;
 use std::ffi::CString;
 use std::fs::File;
 use std::io::Write;
 use std::os::raw::{c_char, c_int, c_void};
 use std::sync::{Arc, Mutex};
-use libloading::Library;
-use serde::{Deserialize, Serialize};
 use tauri::State;
 use thiserror::Error;
-
 
 // Include the compiled lib3270.dll bytes directly into our binary at compile-time.
 // This ensures single-binary zero-dependency deployment on Windows.
@@ -29,15 +28,23 @@ pub enum FFIError {
 /// Dynamic function signatures for lib3270 mapping.
 type Lib3270SessionNew = unsafe extern "C" fn(brand: *const c_char) -> *mut c_void;
 type Lib3270SessionFree = unsafe extern "C" fn(session: *mut c_void);
-type Lib3270ConnectUrl = unsafe extern "C" fn(session: *mut c_void, url: *const c_char, seconds: c_int) -> c_int;
+type Lib3270ConnectUrl =
+    unsafe extern "C" fn(session: *mut c_void, url: *const c_char, seconds: c_int) -> c_int;
 type Lib3270Disconnect = unsafe extern "C" fn(session: *mut c_void) -> c_int;
 type Lib3270Enter = unsafe extern "C" fn(session: *mut c_void) -> c_int;
 type Lib3270PfKey = unsafe extern "C" fn(session: *mut c_void, key: c_int) -> c_int;
 type Lib3270PaKey = unsafe extern "C" fn(session: *mut c_void, key: c_int) -> c_int;
-type Lib3270InputString = unsafe extern "C" fn(session: *mut c_void, text: *const c_char, length: c_int) -> c_int;
+type Lib3270InputString =
+    unsafe extern "C" fn(session: *mut c_void, text: *const c_char, length: c_int) -> c_int;
 type Lib3270IsConnected = unsafe extern "C" fn(session: *mut c_void) -> c_int;
-type Lib3270GetScreenSize = unsafe extern "C" fn(session: *mut c_void, rows: *mut c_int, cols: *mut c_int);
-type Lib3270GetStringAtAddress = unsafe extern "C" fn(session: *mut c_void, offset: c_int, len: c_int, lf: c_char) -> *mut c_char;
+type Lib3270GetScreenSize =
+    unsafe extern "C" fn(session: *mut c_void, rows: *mut c_int, cols: *mut c_int);
+type Lib3270GetStringAtAddress = unsafe extern "C" fn(
+    session: *mut c_void,
+    offset: c_int,
+    len: c_int,
+    lf: c_char,
+) -> *mut c_char;
 type Lib3270Free = unsafe extern "C" fn(ptr: *mut c_void);
 type Lib3270CursorLeft = unsafe extern "C" fn(session: *mut c_void) -> c_int;
 type Lib3270CursorRight = unsafe extern "C" fn(session: *mut c_void) -> c_int;
@@ -49,7 +56,8 @@ type Lib3270EraseEof = unsafe extern "C" fn(session: *mut c_void) -> c_int;
 type Lib3270KybdReset = unsafe extern "C" fn(session: *mut c_void) -> c_int;
 type Lib3270IsUnlocked = unsafe extern "C" fn(session: *mut c_void) -> c_int;
 type Lib3270GetCursorAddress = unsafe extern "C" fn(session: *mut c_void) -> c_int;
-type Lib3270SetCursorPosition = unsafe extern "C" fn(session: *mut c_void, row: c_int, col: c_int) -> c_int;
+type Lib3270SetCursorPosition =
+    unsafe extern "C" fn(session: *mut c_void, row: c_int, col: c_int) -> c_int;
 type Lib3270MainIterate = unsafe extern "C" fn(session: *mut c_void, wait: c_int);
 type Lib3270Wait = unsafe extern "C" fn(session: *mut c_void, seconds: c_int) -> c_int;
 type Lib3270WaitForReady = unsafe extern "C" fn(session: *mut c_void, seconds: c_int) -> c_int;
@@ -61,8 +69,7 @@ type Lib3270SetUrl = unsafe extern "C" fn(session: *mut c_void, url: *const c_ch
 type Lib3270Reconnect = unsafe extern "C" fn(session: *mut c_void, seconds: c_int) -> c_int;
 type Lib3270GetFieldAttribute = unsafe extern "C" fn(session: *const c_void, baddr: c_int) -> u8;
 type Lib3270GetIsProtected = unsafe extern "C" fn(session: *const c_void, baddr: c_int) -> c_int;
-type Lib3270GetAttributeAtAddress =
-    unsafe extern "C" fn(session: *mut c_void, baddr: c_int) -> u16;
+type Lib3270GetAttributeAtAddress = unsafe extern "C" fn(session: *mut c_void, baddr: c_int) -> u16;
 
 /// Struct containing dynamically resolved FFI pointers from lib3270.dll
 pub struct Lib3270Api {
@@ -131,7 +138,7 @@ impl Lib3270Api {
         if let Ok(path) = env::var("PATH") {
             let new_path = format!(r"C:\msys64\mingw64\bin;{}", path);
             unsafe {
-                let _ = env::set_var("PATH", new_path);
+                env::set_var("PATH", new_path);
             }
         }
 
@@ -148,7 +155,8 @@ impl Lib3270Api {
             let input_string = *lib.get::<Lib3270InputString>(b"lib3270_input_string\0")?;
             let is_connected = *lib.get::<Lib3270IsConnected>(b"lib3270_is_connected\0")?;
             let get_screen_size = *lib.get::<Lib3270GetScreenSize>(b"lib3270_get_screen_size\0")?;
-            let get_string_at_address = *lib.get::<Lib3270GetStringAtAddress>(b"lib3270_get_string_at_address\0")?;
+            let get_string_at_address =
+                *lib.get::<Lib3270GetStringAtAddress>(b"lib3270_get_string_at_address\0")?;
             let free = *lib.get::<Lib3270Free>(b"lib3270_free\0")?;
             let cursor_left = *lib.get::<Lib3270CursorLeft>(b"lib3270_cursor_left\0")?;
             let cursor_right = *lib.get::<Lib3270CursorRight>(b"lib3270_cursor_right\0")?;
@@ -159,14 +167,18 @@ impl Lib3270Api {
             let erase_eof = *lib.get::<Lib3270EraseEof>(b"lib3270_eraseeof\0")?;
             let kybd_reset = *lib.get::<Lib3270KybdReset>(b"lib3270_kybdreset\0")?;
             let is_unlocked = *lib.get::<Lib3270IsUnlocked>(b"lib3270_is_unlocked\0")?;
-            let get_cursor_address = *lib.get::<Lib3270GetCursorAddress>(b"lib3270_get_cursor_address\0")?;
-            let set_cursor_position = *lib.get::<Lib3270SetCursorPosition>(b"lib3270_set_cursor_position\0")?;
+            let get_cursor_address =
+                *lib.get::<Lib3270GetCursorAddress>(b"lib3270_get_cursor_address\0")?;
+            let set_cursor_position =
+                *lib.get::<Lib3270SetCursorPosition>(b"lib3270_set_cursor_position\0")?;
             let main_iterate = *lib.get::<Lib3270MainIterate>(b"lib3270_main_iterate\0")?;
             let wait = *lib.get::<Lib3270Wait>(b"lib3270_wait\0")?;
             let wait_for_ready = *lib.get::<Lib3270WaitForReady>(b"lib3270_wait_for_ready\0")?;
             let clear = *lib.get::<Lib3270Clear>(b"lib3270_clear\0")?;
-            let wait_for_connected = *lib.get::<Lib3270WaitForConnected>(b"lib3270_wait_for_connected\0")?;
-            let get_connection_state = *lib.get::<Lib3270GetConnectionState>(b"lib3270_get_connection_state\0")?;
+            let wait_for_connected =
+                *lib.get::<Lib3270WaitForConnected>(b"lib3270_wait_for_connected\0")?;
+            let get_connection_state =
+                *lib.get::<Lib3270GetConnectionState>(b"lib3270_get_connection_state\0")?;
             let pconnected = *lib.get::<Lib3270Pconnected>(b"lib3270_pconnected\0")?;
             let set_url = *lib.get::<Lib3270SetUrl>(b"lib3270_set_url\0")?;
             let reconnect = *lib.get::<Lib3270Reconnect>(b"lib3270_reconnect\0")?;
@@ -176,21 +188,27 @@ impl Lib3270Api {
                 .map(|f| *f)
                 .unwrap_or_else(|_| {
                     // Stub: always return 0x20 (unprotected normal) if symbol missing
-                    unsafe extern "C" fn stub(_s: *const c_void, _b: c_int) -> u8 { 0x20 }
+                    unsafe extern "C" fn stub(_s: *const c_void, _b: c_int) -> u8 {
+                        0x20
+                    }
                     stub
                 });
             let get_is_protected = lib
                 .get::<Lib3270GetIsProtected>(b"lib3270_get_is_protected\0")
                 .map(|f| *f)
                 .unwrap_or_else(|_| {
-                    unsafe extern "C" fn stub(_s: *const c_void, _b: c_int) -> c_int { 0 }
+                    unsafe extern "C" fn stub(_s: *const c_void, _b: c_int) -> c_int {
+                        0
+                    }
                     stub
                 });
             let get_attribute_at_address = lib
                 .get::<Lib3270GetAttributeAtAddress>(b"lib3270_get_attribute_at_address\0")
                 .map(|f| *f)
                 .unwrap_or_else(|_| {
-                    unsafe extern "C" fn stub(_s: *mut c_void, _b: c_int) -> u16 { 0 }
+                    unsafe extern "C" fn stub(_s: *mut c_void, _b: c_int) -> u16 {
+                        0
+                    }
                     stub
                 });
 
@@ -305,35 +323,51 @@ impl MainframeSession {
     }
 
     pub fn cursor_left(&self) {
-        unsafe { (self.api.cursor_left)(self.session_ptr); }
+        unsafe {
+            (self.api.cursor_left)(self.session_ptr);
+        }
     }
 
     pub fn cursor_right(&self) {
-        unsafe { (self.api.cursor_right)(self.session_ptr); }
+        unsafe {
+            (self.api.cursor_right)(self.session_ptr);
+        }
     }
 
     pub fn cursor_up(&self) {
-        unsafe { (self.api.cursor_up)(self.session_ptr); }
+        unsafe {
+            (self.api.cursor_up)(self.session_ptr);
+        }
     }
 
     pub fn cursor_down(&self) {
-        unsafe { (self.api.cursor_down)(self.session_ptr); }
+        unsafe {
+            (self.api.cursor_down)(self.session_ptr);
+        }
     }
 
     pub fn next_field(&self) {
-        unsafe { (self.api.next_field)(self.session_ptr); }
+        unsafe {
+            (self.api.next_field)(self.session_ptr);
+        }
     }
 
     pub fn previous_field(&self) {
-        unsafe { (self.api.previous_field)(self.session_ptr); }
+        unsafe {
+            (self.api.previous_field)(self.session_ptr);
+        }
     }
 
     pub fn erase_eof(&self) {
-        unsafe { (self.api.erase_eof)(self.session_ptr); }
+        unsafe {
+            (self.api.erase_eof)(self.session_ptr);
+        }
     }
 
     pub fn kybd_reset(&self) {
-        unsafe { (self.api.kybd_reset)(self.session_ptr); }
+        unsafe {
+            (self.api.kybd_reset)(self.session_ptr);
+        }
     }
 
     pub fn is_unlocked(&self) -> bool {
@@ -345,25 +379,36 @@ impl MainframeSession {
     }
 
     pub fn set_cursor_position(&self, row: i32, col: i32) {
-        unsafe { (self.api.set_cursor_position)(self.session_ptr, row, col); }
+        unsafe {
+            (self.api.set_cursor_position)(self.session_ptr, row, col);
+        }
     }
 
     pub fn main_iterate(&self, wait: bool) {
-        unsafe { (self.api.main_iterate)(self.session_ptr, if wait { 1 } else { 0 }); }
+        unsafe {
+            (self.api.main_iterate)(self.session_ptr, if wait { 1 } else { 0 });
+        }
     }
 
     pub fn wait(&self, seconds: i32) {
-        unsafe { (self.api.wait)(self.session_ptr, seconds); }
+        unsafe {
+            (self.api.wait)(self.session_ptr, seconds);
+        }
     }
 
     pub fn wait_for_ready(&self, seconds: i32) {
-        unsafe { (self.api.wait_for_ready)(self.session_ptr, seconds); }
+        unsafe {
+            (self.api.wait_for_ready)(self.session_ptr, seconds);
+        }
     }
 
     pub fn wait_for_connected(&self, seconds: i32) -> Result<(), String> {
         let res = unsafe { (self.api.wait_for_connected)(self.session_ptr, seconds) };
         if res != 0 {
-            return Err(format!("Wait for connected failed or timed out with code: {}", res));
+            return Err(format!(
+                "Wait for connected failed or timed out with code: {}",
+                res
+            ));
         }
         Ok(())
     }
@@ -394,7 +439,9 @@ impl MainframeSession {
     }
 
     pub fn clear(&self) {
-        unsafe { (self.api.clear)(self.session_ptr); }
+        unsafe {
+            (self.api.clear)(self.session_ptr);
+        }
     }
 
     pub fn read_screen_matrix(&self) -> String {
@@ -540,9 +587,7 @@ fn screen_has_command_field(text: &str) -> bool {
 
 fn logon_needs_password(text: &str) -> bool {
     let upper = text.to_uppercase();
-    upper.contains("PASSWORD")
-        || upper.contains("REENTER")
-        || upper.contains("CURRENT PASSWORD")
+    upper.contains("PASSWORD") || upper.contains("REENTER") || upper.contains("CURRENT PASSWORD")
 }
 
 fn logon_user_in_use(text: &str) -> bool {
@@ -611,21 +656,21 @@ fn cell_style_to_ansi(attr: u16, field_attr: u8, protected: bool) -> String {
                 codes.push("32"); // classic input = green
             }
         }
-        0x0001 => codes.push("34"), // Blue
-        0x0002 => codes.push("31"), // Red
-        0x0003 => codes.push("35"), // Pink
-        0x0004 => codes.push("32"), // Green
-        0x0005 => codes.push("36"), // Turquoise
-        0x0006 => codes.push("33"), // Yellow
-        0x0007 => codes.push("37"), // White
-        0x0008 => codes.push("30"), // Black
-        0x0009 => codes.push("94"), // Dark blue
+        0x0001 => codes.push("34"),       // Blue
+        0x0002 => codes.push("31"),       // Red
+        0x0003 => codes.push("35"),       // Pink
+        0x0004 => codes.push("32"),       // Green
+        0x0005 => codes.push("36"),       // Turquoise
+        0x0006 => codes.push("33"),       // Yellow
+        0x0007 => codes.push("37"),       // White
+        0x0008 => codes.push("30"),       // Black
+        0x0009 => codes.push("94"),       // Dark blue
         0x000A => codes.push("38;5;208"), // Orange
-        0x000B => codes.push("95"), // Purple
-        0x000C => codes.push("92"), // Dark green
-        0x000D => codes.push("96"), // Dark turquoise
-        0x000E => codes.push("93"), // Mustard
-        0x000F => codes.push("90"), // Gray
+        0x000B => codes.push("95"),       // Purple
+        0x000C => codes.push("92"),       // Dark green
+        0x000D => codes.push("96"),       // Dark turquoise
+        0x000E => codes.push("93"),       // Mustard
+        0x000F => codes.push("90"),       // Gray
         _ => {}
     }
 
@@ -757,6 +802,7 @@ pub fn dispatch_terminal(
 
         "connect" => {
             #[derive(serde::Deserialize)]
+            #[allow(dead_code)]
             struct ConnectReq {
                 host: String,
                 port: u16,
@@ -786,10 +832,14 @@ pub fn dispatch_terminal(
             }
 
             // Create session, set URL and trigger non-blocking reconnect
-            let session = MainframeSession::new(app_session.api.clone())
-                .map_err(|e| e.to_string())?;
-            session.set_url(&url).map_err(|e| format!("set_url failed: {e}"))?;
-            session.reconnect(0).map_err(|e| format!("reconnect failed: {e}"))?;
+            let session =
+                MainframeSession::new(app_session.api.clone()).map_err(|e| e.to_string())?;
+            session
+                .set_url(&url)
+                .map_err(|e| format!("set_url failed: {e}"))?;
+            session
+                .reconnect(0)
+                .map_err(|e| format!("reconnect failed: {e}"))?;
 
             // Pump events briefly so the TCP handshake can start
             for _ in 0..20 {
@@ -836,10 +886,15 @@ pub fn dispatch_terminal(
                 user: Option<String>,
                 password: Option<String>,
             }
-            let req: LogonReq = serde_json::from_value(body.unwrap_or(json!({})))
-                .unwrap_or(LogonReq { user: None, password: None });
+            let req: LogonReq =
+                serde_json::from_value(body.unwrap_or(json!({}))).unwrap_or(LogonReq {
+                    user: None,
+                    password: None,
+                });
 
-            let user = req.user.unwrap_or_else(|| app_session.user.lock().unwrap().clone());
+            let user = req
+                .user
+                .unwrap_or_else(|| app_session.user.lock().unwrap().clone());
             let password = req
                 .password
                 .filter(|p| !p.is_empty())
@@ -1011,7 +1066,9 @@ pub fn dispatch_terminal(
 
         "input" => {
             #[derive(serde::Deserialize)]
-            struct InputReq { text: String }
+            struct InputReq {
+                text: String,
+            }
             let req: InputReq = serde_json::from_value(body.ok_or("Invalid input payload")?)
                 .map_err(|_| "Invalid input payload".to_string())?;
 
@@ -1021,22 +1078,37 @@ pub fn dispatch_terminal(
             let text = req.text.as_str();
 
             // Handle special tokens
-            if text.starts_with("[eraseeof]") {
+            if let Some(content) = text.strip_prefix("[eraseeof]") {
                 session.erase_eof();
-                let content = &text["[eraseeof]".len()..];
                 if !content.is_empty() {
                     session.send_string(content);
                 }
             } else {
                 match text {
-                    "\x08" => { session.cursor_left(); } // backspace — move cursor
-                    "\t" => { session.next_field(); }
-                    "[BACKTAB]" => { session.previous_field(); }
-                    "[LEFT]" => { session.cursor_left(); }
-                    "[RIGHT]" => { session.cursor_right(); }
-                    "[UP]" => { session.cursor_up(); }
-                    "[DOWN]" => { session.cursor_down(); }
-                    _ => { session.send_string(text); }
+                    "\x08" => {
+                        session.cursor_left();
+                    } // backspace — move cursor
+                    "\t" => {
+                        session.next_field();
+                    }
+                    "[BACKTAB]" => {
+                        session.previous_field();
+                    }
+                    "[LEFT]" => {
+                        session.cursor_left();
+                    }
+                    "[RIGHT]" => {
+                        session.cursor_right();
+                    }
+                    "[UP]" => {
+                        session.cursor_up();
+                    }
+                    "[DOWN]" => {
+                        session.cursor_down();
+                    }
+                    _ => {
+                        session.send_string(text);
+                    }
                 }
             }
 
@@ -1046,7 +1118,10 @@ pub fn dispatch_terminal(
 
         "cursor" => {
             #[derive(serde::Deserialize)]
-            struct CursorReq { row: i32, col: i32 }
+            struct CursorReq {
+                row: i32,
+                col: i32,
+            }
             let req: CursorReq = serde_json::from_value(body.ok_or("Invalid cursor payload")?)
                 .map_err(|_| "Invalid cursor payload".to_string())?;
 
@@ -1060,7 +1135,9 @@ pub fn dispatch_terminal(
 
         "aid" | "send" => {
             #[derive(serde::Deserialize)]
-            struct AidReq { text: String }
+            struct AidReq {
+                text: String,
+            }
             let req: AidReq = serde_json::from_value(body.ok_or("Invalid AID payload")?)
                 .map_err(|_| "Invalid AID payload".to_string())?;
 
@@ -1076,7 +1153,11 @@ pub fn dispatch_terminal(
                 session.send_pf_key(n);
             } else if upper.starts_with("[PA") {
                 // PA1, PA2, PA3
-                let n: i32 = upper.trim_start_matches("[PA").trim_end_matches(']').parse().unwrap_or(1);
+                let n: i32 = upper
+                    .trim_start_matches("[PA")
+                    .trim_end_matches(']')
+                    .parse()
+                    .unwrap_or(1);
                 session.send_pa_key(n);
             } else if upper == "[CLEAR]" {
                 session.clear();
@@ -1103,7 +1184,11 @@ pub fn dispatch_terminal(
 
         "send-fields" => {
             #[derive(serde::Deserialize)]
-            struct FieldReq { row: usize, col: usize, value: String }
+            struct FieldReq {
+                row: usize,
+                col: usize,
+                value: String,
+            }
             #[derive(serde::Deserialize)]
             struct SendFieldsReq {
                 fields: Vec<FieldReq>,
@@ -1111,8 +1196,9 @@ pub fn dispatch_terminal(
                 cursor_row: Option<i32>,
                 cursor_col: Option<i32>,
             }
-            let req: SendFieldsReq = serde_json::from_value(body.ok_or("Invalid send-fields payload")?)
-                .map_err(|_| "Invalid send-fields payload".to_string())?;
+            let req: SendFieldsReq =
+                serde_json::from_value(body.ok_or("Invalid send-fields payload")?)
+                    .map_err(|_| "Invalid send-fields payload".to_string())?;
 
             let lock = app_session.session.lock().unwrap();
             let session = require_connected_session(&lock)?;
@@ -1148,13 +1234,11 @@ pub fn dispatch_terminal(
             ffi_screen_payload(session)
         }
 
-        action if action.starts_with("debug") => {
-            Ok(json!({
-                "status": "ok",
-                "backend": "lib3270-ffi",
-                "message": "Debug overlay uses lib3270 FFI — use the Ctrl+Shift+D overlay in the terminal."
-            }))
-        }
+        action if action.starts_with("debug") => Ok(json!({
+            "status": "ok",
+            "backend": "lib3270-ffi",
+            "message": "Debug overlay uses lib3270 FFI — use the Ctrl+Shift+D overlay in the terminal."
+        })),
 
         _ => Err(format!("Unknown terminal action: {action}")),
     }
@@ -1200,15 +1284,15 @@ pub mod commands {
             "\r" | "\n" => {
                 session.send_enter();
             }
-            "\u{001b}OP" => session.send_pf_key(1),  // PF1
-            "\u{001b}OQ" => session.send_pf_key(2),  // PF2
-            "\u{001b}OR" => session.send_pf_key(3),  // PF3
-            "\u{001b}OS" => session.send_pf_key(4),  // PF4
-            "\u{001b}[15~" => session.send_pf_key(5), // PF5
-            "\u{001b}[17~" => session.send_pf_key(6), // PF6
-            "\u{001b}[18~" => session.send_pf_key(7), // PF7
-            "\u{001b}[19~" => session.send_pf_key(8), // PF8
-            "\u{001b}[20~" => session.send_pf_key(9), // PF9
+            "\u{001b}OP" => session.send_pf_key(1),    // PF1
+            "\u{001b}OQ" => session.send_pf_key(2),    // PF2
+            "\u{001b}OR" => session.send_pf_key(3),    // PF3
+            "\u{001b}OS" => session.send_pf_key(4),    // PF4
+            "\u{001b}[15~" => session.send_pf_key(5),  // PF5
+            "\u{001b}[17~" => session.send_pf_key(6),  // PF6
+            "\u{001b}[18~" => session.send_pf_key(7),  // PF7
+            "\u{001b}[19~" => session.send_pf_key(8),  // PF8
+            "\u{001b}[20~" => session.send_pf_key(9),  // PF9
             "\u{001b}[21~" => session.send_pf_key(10), // PF10
             "\u{001b}[23~" => session.send_pf_key(11), // PF11
             "\u{001b}[24~" => session.send_pf_key(12), // PF12
@@ -1251,9 +1335,13 @@ mod tests {
         assert!(!session.is_connected());
     }
 
+    fn require_live() -> bool {
+        std::env::var("RELIQ_LIVE_3270").ok().as_deref() == Some("1")
+    }
+
     #[test]
-    #[ignore]
     fn test_connect_live() {
+        if !require_live() { return; }
         // Force Winsock initialization in this test process.
         let _ = std::net::TcpStream::connect("127.0.0.1:3270");
 
@@ -1262,7 +1350,9 @@ mod tests {
         let session = MainframeSession::new(api_arc).expect("Failed to create session");
 
         println!("Setting URL to tn3270://127.0.0.1:3270...");
-        session.set_url("tn3270://127.0.0.1:3270").expect("set_url failed");
+        session
+            .set_url("tn3270://127.0.0.1:3270")
+            .expect("set_url failed");
 
         println!("Starting reconnection (non-blocking)...");
         session.reconnect(0).expect("reconnect failed");
@@ -1290,7 +1380,10 @@ mod tests {
 
         let matrix = session.read_screen_matrix();
         println!("Initial screen:\n{}", matrix);
-        assert!(matrix.to_uppercase().contains("TUR(N)KEY") || matrix.to_uppercase().contains("LOGON"), "Boot screen not loaded");
+        assert!(
+            matrix.to_uppercase().contains("TUR(N)KEY") || matrix.to_uppercase().contains("LOGON"),
+            "Boot screen not loaded"
+        );
 
         println!("Typing HERC01...");
         session.send_string("HERC01");
@@ -1333,4 +1426,3 @@ mod tests {
         }
     }
 }
-

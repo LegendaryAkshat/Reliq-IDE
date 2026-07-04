@@ -38,10 +38,11 @@ fn classify_condition(cond: &str) -> String {
 }
 
 fn describe_if(cond: &str, paragraph: Option<&str>) -> String {
-    let ctx = paragraph
-        .map(|p| format!(" in {p}"))
-        .unwrap_or_default();
-    format!("Business condition{ctx}: {}", &cond.chars().take(80).collect::<String>())
+    let ctx = paragraph.map(|p| format!(" in {p}")).unwrap_or_default();
+    format!(
+        "Business condition{ctx}: {}",
+        &cond.chars().take(80).collect::<String>()
+    )
 }
 
 fn describe_evaluate(subject: &str, when: &str) -> String {
@@ -117,13 +118,22 @@ pub fn extract_business_rules(program: &ProgramNode) -> Vec<BusinessRule> {
             });
 
             for cap in THRESHOLD.captures_iter(cond) {
-                let lhs = cap.get(1).map(|m| m.as_str().to_uppercase()).unwrap_or_default();
-                let rhs = cap.get(2).map(|m| m.as_str().to_string()).unwrap_or_default();
+                let lhs = cap
+                    .get(1)
+                    .map(|m| m.as_str().to_uppercase())
+                    .unwrap_or_default();
+                let rhs = cap
+                    .get(2)
+                    .map(|m| m.as_str().to_string())
+                    .unwrap_or_default();
                 rules.push(BusinessRule {
                     rule_id: rid(),
                     rule_type: "THRESHOLD".to_string(),
                     description: format!("Threshold check: {lhs} vs {rhs}"),
-                    expression: cap.get(0).map(|m| m.as_str().to_string()).unwrap_or_default(),
+                    expression: cap
+                        .get(0)
+                        .map(|m| m.as_str().to_string())
+                        .unwrap_or_default(),
                     variables: vec![lhs],
                     paragraph: Some(para.name.clone()),
                 });

@@ -1,5 +1,5 @@
-use crate::query::EvidenceQuery;
 use crate::provider::{CandidateEvidence, EvidenceProviderRegistry};
+use crate::query::EvidenceQuery;
 
 pub struct EvidenceCollector {
     registry: EvidenceProviderRegistry,
@@ -13,7 +13,7 @@ impl EvidenceCollector {
     pub async fn collect(&self, query: &EvidenceQuery) -> anyhow::Result<Vec<CandidateEvidence>> {
         let providers = self.registry.get_providers_for_query(query);
         let mut all_evidence = Vec::new();
-        
+
         for provider in providers {
             match provider.fetch_evidence(query).await {
                 Ok(evs) => {
@@ -24,7 +24,7 @@ impl EvidenceCollector {
                 }
             }
         }
-        
+
         Ok(all_evidence)
     }
 }

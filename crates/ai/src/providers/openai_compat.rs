@@ -1,7 +1,7 @@
 use std::io::{BufRead, BufReader};
 
 use reqwest::blocking::Client;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use crate::settings::{AiProvider, AiSettings};
 
@@ -54,15 +54,11 @@ pub fn complete(
         "temperature": 0.2,
         "max_tokens": 1500,
     });
-    let resp: Value = apply_auth(
-        client.post(chat_url(settings)).json(&body),
-        settings,
-        key,
-    )
-    .send()
-    .map_err(|e| e.to_string())?
-    .json()
-    .map_err(|e| e.to_string())?;
+    let resp: Value = apply_auth(client.post(chat_url(settings)).json(&body), settings, key)
+        .send()
+        .map_err(|e| e.to_string())?
+        .json()
+        .map_err(|e| e.to_string())?;
 
     if let Some(err) = resp["error"]["message"].as_str() {
         return Err(err.to_string());
@@ -87,21 +83,18 @@ pub fn stream(
         "max_tokens": 1500,
         "stream": true,
     });
-    let response = apply_auth(
-        client.post(chat_url(settings)).json(&body),
-        settings,
-        key,
-    )
-    .send()
-    .map_err(|e| e.to_string())?;
+    let response = apply_auth(client.post(chat_url(settings)).json(&body), settings, key)
+        .send()
+        .map_err(|e| e.to_string())?;
 
     if !response.status().is_success() {
         let status = response.status();
         let err_body = response.text().unwrap_or_default();
         if let Ok(v) = serde_json::from_str::<Value>(&err_body)
-            && let Some(msg) = v["error"]["message"].as_str() {
-                return Err(msg.to_string());
-            }
+            && let Some(msg) = v["error"]["message"].as_str()
+        {
+            return Err(msg.to_string());
+        }
         return Err(format!("Chat API error {status}: {err_body}"));
     }
 
@@ -122,10 +115,11 @@ pub fn stream(
         }
         let chunk: Value = serde_json::from_str(payload).map_err(|e| e.to_string())?;
         if let Some(token) = chunk["choices"][0]["delta"]["content"].as_str()
-            && !token.is_empty() {
-                tokens.push(token.to_string());
-                answer.push_str(token);
-            }
+            && !token.is_empty()
+        {
+            tokens.push(token.to_string());
+            answer.push_str(token);
+        }
     }
     Ok((tokens, answer))
 }
@@ -191,10 +185,7 @@ mod tests {
     fn chat_url_openai() {
         let mut s = AiSettings::default();
         s.apply_provider_defaults();
-        assert_eq!(
-            chat_url(&s),
-            "https://api.openai.com/v1/chat/completions"
-        );
+        assert_eq!(chat_url(&s), "https://api.openai.com/v1/chat/completions");
     }
 
     #[test]

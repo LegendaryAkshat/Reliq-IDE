@@ -1,10 +1,12 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
-use reliq_knowledge::{DocumentId, ChunkId, RequirementId, BusinessRuleId, TicketId, IncidentId, AnnotationId};
-use reliq_knowledge_graph::schema::NodeId;
 use crate::ids::RetrieverId;
 use crate::retriever::RetrievalResult;
+use reliq_knowledge::{
+    AnnotationId, BusinessRuleId, ChunkId, DocumentId, IncidentId, RequirementId, TicketId,
+};
+use reliq_knowledge_graph::schema::NodeId;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum RetrievalArtifact {
@@ -80,7 +82,8 @@ impl FusionStrategy for RrfStrategy {
     }
 
     fn fuse(&self, results: &[RetrievalResult]) -> Vec<FusedResult> {
-        let mut scores: HashMap<String, (RetrievalArtifact, f32, Vec<RetrieverId>)> = HashMap::new();
+        let mut scores: HashMap<String, (RetrievalArtifact, f32, Vec<RetrieverId>)> =
+            HashMap::new();
 
         for result in results {
             let mut artifacts = Vec::new();
@@ -95,7 +98,9 @@ impl FusionStrategy for RrfStrategy {
                 let key = artifact.to_key();
                 let rrf_inc = 1.0 / (self.k + (rank as f32 + 1.0));
 
-                let entry = scores.entry(key).or_insert_with(|| (artifact, 0.0, Vec::new()));
+                let entry = scores
+                    .entry(key)
+                    .or_insert_with(|| (artifact, 0.0, Vec::new()));
                 entry.1 += rrf_inc;
                 if !entry.2.contains(&result.retriever) {
                     entry.2.push(result.retriever.clone());
@@ -122,7 +127,8 @@ impl FusionStrategy for WeightedFusionStrategy {
     }
 
     fn fuse(&self, results: &[RetrievalResult]) -> Vec<FusedResult> {
-        let mut scores: HashMap<String, (RetrievalArtifact, f32, Vec<RetrieverId>)> = HashMap::new();
+        let mut scores: HashMap<String, (RetrievalArtifact, f32, Vec<RetrieverId>)> =
+            HashMap::new();
 
         for result in results {
             let mut artifacts = Vec::new();
@@ -135,7 +141,9 @@ impl FusionStrategy for WeightedFusionStrategy {
 
             for artifact in artifacts {
                 let key = artifact.to_key();
-                let entry = scores.entry(key).or_insert_with(|| (artifact, 0.0, Vec::new()));
+                let entry = scores
+                    .entry(key)
+                    .or_insert_with(|| (artifact, 0.0, Vec::new()));
                 entry.1 += result.score;
                 if !entry.2.contains(&result.retriever) {
                     entry.2.push(result.retriever.clone());

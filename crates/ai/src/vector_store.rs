@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use reliq_cache_db::{index_fingerprint, CacheDb};
+use reliq_cache_db::{CacheDb, index_fingerprint};
 use reliq_graph::expand_query_terms;
 use reliq_workspace::IndexResult;
 use serde::{Deserialize, Serialize};
@@ -40,7 +40,11 @@ fn cosine_similarity(a: &[f32], b: &[f32]) -> f32 {
     let na: f32 = a.iter().map(|x| x * x).sum::<f32>().sqrt();
     let nb: f32 = b.iter().map(|x| x * x).sum::<f32>().sqrt();
     let denom = na * nb;
-    if denom < 1e-9 { dot / 1e-9 } else { dot / denom }
+    if denom < 1e-9 {
+        dot / 1e-9
+    } else {
+        dot / denom
+    }
 }
 
 impl VectorStore {
@@ -106,7 +110,11 @@ impl VectorStore {
             .collect()
     }
 
-    pub fn search_semantic(&self, query: &str, top_k: usize) -> Result<Vec<VectorSearchHit>, String> {
+    pub fn search_semantic(
+        &self,
+        query: &str,
+        top_k: usize,
+    ) -> Result<Vec<VectorSearchHit>, String> {
         if self.chunks.is_empty() || self.embeddings.len() != self.chunks.len() {
             return Ok(vec![]);
         }
@@ -182,13 +190,17 @@ impl VectorStore {
             "chunks": self.chunks,
             "embeddings": self.embeddings,
         });
-        std::fs::write(path, serde_json::to_string(&payload).unwrap()).map_err(|e| e.to_string())?;
+        std::fs::write(path, serde_json::to_string(&payload).unwrap())
+            .map_err(|e| e.to_string())?;
         self.index_path = Some(path.to_path_buf());
         if let (Some(root), Some(index)) = (root, index) {
             let db = CacheDb::new(root);
             let fp = index_fingerprint(index, None);
-            let chunks_json: Vec<serde_json::Value> =
-                self.chunks.iter().map(|c| serde_json::to_value(c).unwrap()).collect();
+            let chunks_json: Vec<serde_json::Value> = self
+                .chunks
+                .iter()
+                .map(|c| serde_json::to_value(c).unwrap())
+                .collect();
             db.save_vector_index(&chunks_json, &self.embeddings, model, &fp);
         }
         Ok(())
@@ -216,7 +228,12 @@ impl VectorStore {
         self.persist(path, root, index, &model)
     }
 
-    pub fn save(&mut self, path: &Path, root: Option<&Path>, index: Option<&IndexResult>) -> Result<(), String> {
+    pub fn save(
+        &mut self,
+        path: &Path,
+        root: Option<&Path>,
+        index: Option<&IndexResult>,
+    ) -> Result<(), String> {
         if self.has_semantic_embeddings() {
             self.save_semantic(path, root, index)
         } else {
@@ -283,9 +300,10 @@ impl VectorStore {
         if json_path.is_file() {
             let mut store = Self::load(&json_path);
             if !store.chunks.is_empty()
-                && let Some(idx) = index {
-                    let _ = store.save(&json_path, Some(root), Some(idx));
-                }
+                && let Some(idx) = index
+            {
+                let _ = store.save(&json_path, Some(root), Some(idx));
+            }
             return store;
         }
         Self::default()

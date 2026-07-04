@@ -1,11 +1,11 @@
 use std::collections::HashMap;
 use std::sync::RwLock;
 
-use crate::query::RetrievalQuery;
-use crate::plan::RetrievalPlan;
-use crate::retriever::RetrievalResult;
-use crate::fusion::FusedResult;
 use crate::context::RetrievalContext;
+use crate::fusion::FusedResult;
+use crate::plan::RetrievalPlan;
+use crate::query::RetrievalQuery;
+use crate::retriever::RetrievalResult;
 
 pub struct QueryCache {
     cache: RwLock<HashMap<String, String>>,

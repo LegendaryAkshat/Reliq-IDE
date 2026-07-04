@@ -1,19 +1,28 @@
 mod commands;
 
 use reliq_api::dispatch;
-use reliq_config::{load_config, Environment};
+use reliq_config::{Environment, load_config};
+use reliq_lib3270_ffi::{AppSession, Lib3270Api, dispatch_terminal, start_screen_polling_loop};
 use reliq_logging::init_logging;
+use reliq_terminal::{MainframeConfig, set_mainframe_config};
 use reliq_workspace::resolve_repo_root;
+use std::sync::{Arc, Mutex};
 use tauri::Manager;
 use tracing::info;
-use std::sync::{Arc, Mutex};
-use reliq_lib3270_ffi::{AppSession, Lib3270Api, dispatch_terminal, start_screen_polling_loop};
-use reliq_terminal::{set_mainframe_config, MainframeConfig};
 
 fn is_lib3270_terminal_action(action: &str) -> bool {
     matches!(
         action,
-        "connect" | "disconnect" | "status" | "logon" | "screen" | "input" | "cursor" | "aid" | "send" | "send-fields"
+        "connect"
+            | "disconnect"
+            | "status"
+            | "logon"
+            | "screen"
+            | "input"
+            | "cursor"
+            | "aid"
+            | "send"
+            | "send-fields"
     ) || action.starts_with("debug")
 }
 
@@ -165,7 +174,10 @@ fn close_splashscreen(window: tauri::WebviewWindow) {
 }
 
 fn resolve_environment() -> Environment {
-    match std::env::var("RELIQ_ENV").ok().and_then(|value| Environment::parse(&value)) {
+    match std::env::var("RELIQ_ENV")
+        .ok()
+        .and_then(|value| Environment::parse(&value))
+    {
         Some(environment) => environment,
         None => Environment::Development,
     }

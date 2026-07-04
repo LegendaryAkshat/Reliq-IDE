@@ -1,15 +1,17 @@
-use std::sync::Arc;
 use chrono::Utc;
+use std::sync::Arc;
 
+use reliq_evidence_engine::{
+    BundleId, EvidenceBundle, EvidenceCollector, EvidenceProviderRegistry, EvidenceQuery,
+};
 use reliq_knowledge::{Confidence, Provenance};
 use reliq_knowledge_graph::store::GraphStore;
-use reliq_evidence_engine::{EvidenceBundle, EvidenceCollector, EvidenceQuery, EvidenceProviderRegistry, BundleId};
 
-use crate::query::RetrievalQuery;
-use crate::manifest::RetrievalManifest;
-use crate::fusion::{FusedResult, RetrievalArtifact};
 use crate::context::RetrievalContext;
+use crate::fusion::{FusedResult, RetrievalArtifact};
+use crate::manifest::RetrievalManifest;
 use crate::metrics::RetrievalMetrics;
+use crate::query::RetrievalQuery;
 
 pub struct ContextBuilder {
     store: Arc<dyn GraphStore>,
@@ -52,13 +54,23 @@ impl ContextBuilder {
             match fused.artifact {
                 RetrievalArtifact::Node(node_id) => {
                     if let Ok(Some(node)) = self.store.get_node(&node_id) {
-                        if node.labels.iter().any(|l| l.to_lowercase() == "requirement") {
+                        if node
+                            .labels
+                            .iter()
+                            .any(|l| l.to_lowercase() == "requirement")
+                        {
                             let uuid_str = node_id.0.split(':').next_back().unwrap_or(&node_id.0);
                             if let Ok(u) = uuid::Uuid::parse_str(uuid_str)
-                                && let Ok(Some(doc)) = self.store.get_document(&reliq_knowledge::DocumentId(u)) {
-                                    retrieved_requirements.push(doc);
-                                }
-                        } else if node.labels.iter().any(|l| l.to_lowercase() == "businessrule") {
+                                && let Ok(Some(doc)) =
+                                    self.store.get_document(&reliq_knowledge::DocumentId(u))
+                            {
+                                retrieved_requirements.push(doc);
+                            }
+                        } else if node
+                            .labels
+                            .iter()
+                            .any(|l| l.to_lowercase() == "businessrule")
+                        {
                             retrieved_business_rules.push(node.clone());
                         }
                         retrieved_nodes.push(node);
@@ -100,7 +112,13 @@ impl ContextBuilder {
             conflicts: Vec::new(),
             assumptions: Vec::new(),
             unanswered_questions: Vec::new(),
-            provenance: Provenance::new_system("context_builder", "retrieval", "Evidence Bundle", "1.0", "generation"),
+            provenance: Provenance::new_system(
+                "context_builder",
+                "retrieval",
+                "Evidence Bundle",
+                "1.0",
+                "generation",
+            ),
             confidence: Confidence::deterministic(),
         };
 

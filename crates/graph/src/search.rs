@@ -5,10 +5,12 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use regex::Regex;
-use reliq_workspace::{dependencies_of, dependents_of, EstateSnapshot, IndexResult};
-use serde_json::{json, Value};
+use reliq_workspace::{EstateSnapshot, IndexResult, dependencies_of, dependents_of};
+use serde_json::{Value, json};
 
-use crate::scoring::{business_score, compute_confidence, confidence_label, simple_semantic_similarity};
+use crate::scoring::{
+    business_score, compute_confidence, confidence_label, simple_semantic_similarity,
+};
 use crate::semantic_ir::ir_for_query;
 
 fn regex_limits() -> (usize, u64) {
@@ -17,7 +19,10 @@ fn regex_limits() -> (usize, u64) {
 }
 
 static SYNONYMS: &[(&str, &[&str])] = &[
-    ("interest", &["accrual", "rate", "apr", "finance charge", "mortgage"]),
+    (
+        "interest",
+        &["accrual", "rate", "apr", "finance charge", "mortgage"],
+    ),
     ("fee", &["charge", "premium", "commission"]),
     ("eligibility", &["qualify", "eligible", "validation"]),
     ("balance", &["amount", "outstanding"]),
@@ -65,7 +70,11 @@ fn lexical_hits(store: &EstateSnapshot, terms: &[String]) -> Vec<(String, Vec<St
             continue;
         }
         let hay = format!("{} {:?}", ent.name, ent.properties).to_lowercase();
-        let matched: Vec<String> = terms.iter().filter(|t| hay.contains(t.as_str())).cloned().collect();
+        let matched: Vec<String> = terms
+            .iter()
+            .filter(|t| hay.contains(t.as_str()))
+            .cloned()
+            .collect();
         if !matched.is_empty() {
             hits.push((ent.id.clone(), matched));
         }
@@ -141,13 +150,21 @@ fn candidate_from_entity(
         })
         .unwrap_or_default();
     let hay = format!("{} {:?}", ent.name, ent.properties).to_lowercase();
-    let matched: Vec<&str> = terms.iter().filter(|t| hay.contains(t.as_str())).map(|s| s.as_str()).collect();
+    let matched: Vec<&str> = terms
+        .iter()
+        .filter(|t| hay.contains(t.as_str()))
+        .map(|s| s.as_str())
+        .collect();
     let lexical_evidence = if matched.is_empty() {
         0.2
     } else {
         (matched.len() as f64 / terms.len().max(1) as f64).min(1.0)
     };
-    let rule_conf = ent.properties.get("confidence").and_then(|v| v.as_f64()).unwrap_or(0.85);
+    let rule_conf = ent
+        .properties
+        .get("confidence")
+        .and_then(|v| v.as_f64())
+        .unwrap_or(0.85);
     let score = business_score(
         query,
         &prog,
@@ -175,7 +192,11 @@ fn candidate_from_entity(
     }]);
     let conf = compute_confidence(
         if expr.is_empty() { 0.4 } else { 0.9 },
-        if expanded_ids.contains(&ent.id) { 0.7 } else { 0.3 },
+        if expanded_ids.contains(&ent.id) {
+            0.7
+        } else {
+            0.3
+        },
         lexical_evidence,
         semantic_evidence,
     );
@@ -216,9 +237,10 @@ fn semantic_hits(
             .unwrap_or(name)
             .replace(".CBL", "")
             .replace(".cbl", "");
-        let prog_ent = store.entities.values().find(|e| {
-            e.kind == "program" && e.name.to_uppercase() == program.to_uppercase()
-        });
+        let prog_ent = store
+            .entities
+            .values()
+            .find(|e| e.kind == "program" && e.name.to_uppercase() == program.to_uppercase());
         if let Some(ent) = prog_ent {
             if existing.contains(&ent.id) {
                 continue;
@@ -226,7 +248,9 @@ fn semantic_hits(
             let text = format!(
                 "{} {} {}",
                 name,
-                ir.get("business_function").and_then(|v| v.as_str()).unwrap_or(""),
+                ir.get("business_function")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or(""),
                 ir.get("logic_steps")
                     .and_then(|v| v.as_array())
                     .map(|a| {
@@ -367,40 +391,42 @@ pub fn search_business_logic(
     }
 
     if let Some(root_path) = root
-        && candidates.len() < max_results {
-            let existing: HashSet<String> = candidates.keys().cloned().collect();
-            for (eid, sim) in semantic_hits(store, root_path, query, &existing, max_results) {
-                if let Some(ent) = store.entities.get(&eid) {
-                    candidates.insert(
-                        eid,
-                        candidate_from_entity(
-                            store,
-                            ent,
-                            query,
-                            &terms,
-                            &expanded_ids,
-                            sim.min(1.0),
-                            "semantic",
-                        ),
-                    );
-                }
+        && candidates.len() < max_results
+    {
+        let existing: HashSet<String> = candidates.keys().cloned().collect();
+        for (eid, sim) in semantic_hits(store, root_path, query, &existing, max_results) {
+            if let Some(ent) = store.entities.get(&eid) {
+                candidates.insert(
+                    eid,
+                    candidate_from_entity(
+                        store,
+                        ent,
+                        query,
+                        &terms,
+                        &expanded_ids,
+                        sim.min(1.0),
+                        "semantic",
+                    ),
+                );
             }
         }
+    }
 
     if let (Some(root_path), Some(idx)) = (root, index)
-        && candidates.len() < max_results {
-            regex_hits(
-                store,
-                idx,
-                root_path,
-                &terms,
-                &mut candidates,
-                &expanded_ids,
-                query,
-                max_results,
-                &mut warnings,
-            );
-        }
+        && candidates.len() < max_results
+    {
+        regex_hits(
+            store,
+            idx,
+            root_path,
+            &terms,
+            &mut candidates,
+            &expanded_ids,
+            query,
+            max_results,
+            &mut warnings,
+        );
+    }
 
     if candidates.is_empty() {
         warnings.push("No business-rule candidates in KB — build/refresh knowledge base".into());
@@ -419,7 +445,11 @@ pub fn search_business_logic(
     let avg_conf = if ranked.is_empty() {
         0.0
     } else {
-        ranked.iter().map(|r| r["confidence"].as_f64().unwrap_or(0.0)).sum::<f64>() / ranked.len() as f64
+        ranked
+            .iter()
+            .map(|r| r["confidence"].as_f64().unwrap_or(0.0))
+            .sum::<f64>()
+            / ranked.len() as f64
     };
 
     json!({

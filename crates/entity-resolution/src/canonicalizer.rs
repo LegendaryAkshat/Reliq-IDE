@@ -16,7 +16,15 @@ pub fn canonicalize(input: &str) -> String {
             continue;
         }
         // Skip mainframe engine/filler words that don't add domain semantic value
-        if cleaned == "CBL" || cleaned == "COBOL" || cleaned == "PGM" || cleaned == "PROGRAM" || cleaned == "COPY" || cleaned == "COPYBOOK" || cleaned == "T" || cleaned == "CPY" {
+        if cleaned == "CBL"
+            || cleaned == "COBOL"
+            || cleaned == "PGM"
+            || cleaned == "PROGRAM"
+            || cleaned == "COPY"
+            || cleaned == "COPYBOOK"
+            || cleaned == "T"
+            || cleaned == "CPY"
+        {
             continue;
         }
         if let Some(synonym) = synonyms::get_synonym(&cleaned) {

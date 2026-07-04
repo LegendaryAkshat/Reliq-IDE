@@ -5,8 +5,8 @@ use std::collections::HashMap;
 use crate::models::ast::{DDNode, ExecNode, JobNode, ProcNode, StepNode};
 use crate::proc_catalog::ProcCatalog;
 use crate::symbolic::{
-    build_resolution_context, resolve_context_values, resolve_job_symbolics, resolve_step_symbolics,
-    resolve_text_value,
+    build_resolution_context, resolve_context_values, resolve_job_symbolics,
+    resolve_step_symbolics, resolve_text_value,
 };
 
 fn clone_dd(dd: &DDNode) -> DDNode {
@@ -75,20 +75,14 @@ pub fn expand_job_procs(job: &mut JobNode, catalog: &ProcCatalog) {
     let steps = std::mem::take(&mut job.steps);
     let mut new_steps = Vec::new();
     for step in steps {
-        let proc_name = step
-            .exec_node
-            .proc
-            .clone()
-            .or(step.original_proc.clone());
-        if let Some(ref pname) = proc_name {
-            if step.exec_node.is_proc_invocation {
-                if let Some(proc) = catalog.get(pname) {
+        let proc_name = step.exec_node.proc.clone().or(step.original_proc.clone());
+        if let Some(ref pname) = proc_name
+            && step.exec_node.is_proc_invocation
+                && let Some(proc) = catalog.get(pname) {
                     let expanded = expand_proc_step(&step, proc, Some(job));
                     new_steps.extend(expanded);
                     continue;
                 }
-            }
-        }
         let mut s = step;
         resolve_step_symbolics(&mut s, &build_resolution_context(Some(job), None, None));
         new_steps.push(s);

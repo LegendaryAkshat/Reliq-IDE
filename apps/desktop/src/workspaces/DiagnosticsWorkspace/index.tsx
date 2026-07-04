@@ -68,6 +68,12 @@ export function DiagnosticsWorkspace() {
 
   });
 
+  const { data: memoryStatus } = useQuery({
+    queryKey: ["memory-status", projectId],
+    queryFn: () => api.memoryStatus(projectId),
+    enabled: !!projectId,
+  });
+
 
 
   const cache = (dash?.cache ?? {}) as Record<string, unknown>;
@@ -144,6 +150,54 @@ export function DiagnosticsWorkspace() {
 
       {isLoading && <Loader2 className="animate-spin mt-4 text-cx-muted" />}
 
+      <div className="mt-8 rounded-xl border border-overlay bg-surface-card shadow-elevation-2 overflow-hidden">
+        <div className="border-b border-overlay px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-cx-muted">
+          Execution Memory
+        </div>
+        <div className="grid gap-4 p-4 text-sm md:grid-cols-2">
+          <div className="flex items-center justify-between gap-4">
+            <span className="text-cx-muted">Database</span>
+            <StatusChip
+              status={memoryStatus?.ready ? "healthy" : "unknown"}
+              label={memoryStatus?.ready ? "Ready" : "Pending"}
+            />
+          </div>
+          <div className="flex items-center justify-between gap-4">
+            <span className="text-cx-muted">Migration</span>
+            <span className="font-mono text-xs">{memoryStatus?.migration_version ?? "—"}</span>
+          </div>
+          <div className="flex items-center justify-between gap-4">
+            <span className="text-cx-muted">Runs</span>
+            <span>{memoryStatus?.run_count ?? 0}</span>
+          </div>
+          <div className="flex items-center justify-between gap-4">
+            <span className="text-cx-muted">Execution Artifacts</span>
+            <span>{memoryStatus?.artifact_count ?? 0}</span>
+          </div>
+          <div className="col-span-full">
+            <span className="text-cx-muted">Path</span>
+            <p className="mt-1 break-all font-mono text-xs">{memoryStatus?.db_path ?? "—"}</p>
+          </div>
+        </div>
+      </div>
+
+      <div className="mt-8 rounded-xl border border-overlay bg-surface-card shadow-elevation-2 overflow-hidden">
+        <div className="border-b border-overlay px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-cx-muted">
+          Deferred live-mainframe integrations
+        </div>
+        <div className="space-y-2 p-4 text-sm text-cx-muted">
+          <p>
+            The following backend routes require an active TN3270/FTP session and are intentionally not wired in the
+            IDE yet:
+          </p>
+          <ul className="list-inside list-disc space-y-1 font-mono text-xs">
+            <li>/datasets (live browse), /datasets/&#123;name&#125;/members, /datasets/&#123;name&#125;/canonical</li>
+            <li>/jobs (JES list), /jobs/submit-and-wait, /jobs/&#123;id&#125;/dds</li>
+            <li>/terminal/cics, /terminal/wait-for</li>
+          </ul>
+          <p className="text-xs">Estate-indexed analysis features (programs, graphs, AI, memory) are fully integrated.</p>
+        </div>
+      </div>
     </div>
 
   );

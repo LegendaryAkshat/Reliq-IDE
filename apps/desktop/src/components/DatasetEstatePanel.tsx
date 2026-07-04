@@ -5,7 +5,7 @@ import { Button } from "@/design-system/Button";
 import { Card } from "@/design-system/Card";
 import { MetricCard } from "@/design-system/MetricCard";
 import { PanelScrollArea } from "@/design-system/PanelScrollArea";
-import { StatusBadge } from "@/design-system/StatusBadge";
+import { StatusChip } from "@/design-system/StatusChip";
 import { groupKindLabel } from "@/design-system/graph/constants/guideViewKinds";
 
 type DatasetDetail = Awaited<ReturnType<typeof api.datasetDetail>>;
@@ -58,8 +58,8 @@ export function DatasetEstatePanel({
         <h2 className="font-mono text-xl font-semibold tracking-tight">{name}</h2>
         <p className="mt-1 text-sm text-cx-muted">Mainframe dataset · indexed from JCL / estate analysis</p>
         <div className="mt-3 flex flex-wrap gap-2">
-          <StatusBadge status="healthy" label="Estate entity" animated={false} />
-          <StatusBadge
+          <StatusChip status="healthy" label="Estate entity" />
+          <StatusChip
             status={(detail?.usage_count ?? 0) > 5 ? "warning" : "healthy"}
             label={`${detail?.usage_count ?? 0} JCL reference${(detail?.usage_count ?? 0) === 1 ? "" : "s"}`}
             animated={false}

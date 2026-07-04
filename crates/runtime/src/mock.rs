@@ -3,9 +3,17 @@ use std::hash::{Hash, Hasher};
 use std::path::Path;
 
 use chrono::{Duration, Utc};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
-const STATUSES: &[&str] = &["queued", "running", "output", "completed", "failed", "scheduled"];
+#[allow(dead_code)]
+const STATUSES: &[&str] = &[
+    "queued",
+    "running",
+    "output",
+    "completed",
+    "failed",
+    "scheduled",
+];
 
 fn seeded_rng(name: &str) -> u64 {
     let mut hasher = DefaultHasher::new();
@@ -55,9 +63,9 @@ fn job_ai_insight(name: &str, status: &str, rc: u64) -> String {
     };
 
     match status {
-        "failed" => format!(
-            "RC {rc}: review {topic} JCL — check SYSOUT for abend in downstream step."
-        ),
+        "failed" => {
+            format!("RC {rc}: review {topic} JCL — check SYSOUT for abend in downstream step.")
+        }
         "running" => format!("{topic} in flight — monitor elapsed time and spool DDs."),
         "queued" | "scheduled" => {
             format!("{topic} queued — confirm CLASS and MSGCLASS before peak window.")
@@ -129,36 +137,50 @@ impl MockRuntime {
             "queued": 0, "running": 0, "output": 0, "completed": 0, "archived": 0
         });
         for j in jobs {
-            let st = j.get("status").and_then(|v| v.as_str()).unwrap_or("completed");
+            let st = j
+                .get("status")
+                .and_then(|v| v.as_str())
+                .unwrap_or("completed");
             let key = if st == "scheduled" { "queued" } else { st };
             if let Some(obj) = counts.as_object_mut() {
                 if let Some(v) = obj.get_mut(key) {
                     *v = json!(v.as_i64().unwrap_or(0) + 1);
                 } else {
-                    obj.insert("completed".to_string(), json!(obj["completed"].as_i64().unwrap_or(0) + 1));
+                    obj.insert(
+                        "completed".to_string(),
+                        json!(obj["completed"].as_i64().unwrap_or(0) + 1),
+                    );
                 }
             }
         }
         if let Some(obj) = counts.as_object_mut() {
-            obj.insert("archived".to_string(), json!((jobs.len() * 12 + 100).max(0)));
+            obj.insert(
+                "archived".to_string(),
+                json!((jobs.len() * 12 + 100)),
+            );
         }
         counts
     }
 
-    pub fn generate_spool(&self, job_name: &str, source_file: Option<&str>, root: Option<&Path>) -> Value {
+    pub fn generate_spool(
+        &self,
+        job_name: &str,
+        source_file: Option<&str>,
+        root: Option<&Path>,
+    ) -> Value {
         let mut jcl_content = String::new();
         if let (Some(sf), Some(r)) = (source_file, root) {
             let p = r.join(sf);
-            if p.is_file() {
-                if let Ok(c) = std::fs::read_to_string(&p) {
+            if p.is_file()
+                && let Ok(c) = std::fs::read_to_string(&p) {
                     jcl_content = c;
                 }
-            }
         }
         if jcl_content.is_empty() {
             jcl_content = format!("//{job_name} JOB ...\n//STEP1 EXEC PGM=IEFBR14\n");
         }
-        let full_text = format!("{jcl_content}\n*** JOB COMPLETED SUCCESSFUL ***\nRETURN CODE = 0\n");
+        let full_text =
+            format!("{jcl_content}\n*** JOB COMPLETED SUCCESSFUL ***\nRETURN CODE = 0\n");
         let lines: Vec<String> = full_text.lines().map(|l| l.to_string()).collect();
         json!({
             "job_id": job_name,

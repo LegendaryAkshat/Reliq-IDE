@@ -2,9 +2,9 @@
 
 use std::collections::HashMap;
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
-use super::layout::{compact_graph_sections, SECTION_GAP};
+use super::layout::{SECTION_GAP, compact_graph_sections};
 
 pub const TYPE_COLORS: &[(&str, &str, &str)] = &[
     ("Job", "#1f3a5f", "#539bf5"),
@@ -99,18 +99,22 @@ fn build_jcl_ext_map(related: &HashMap<String, Value>) -> Value {
     let mut ext_map = serde_json::Map::new();
     for (rel_path, info) in related {
         let normalized = rel_path.replace('\\', "/");
-        if let Some(name) = info.get("name").and_then(|n| n.as_str()) {
-            if let Some(stem) = std::path::Path::new(name).file_stem().and_then(|s| s.to_str()) {
+        if let Some(name) = info.get("name").and_then(|n| n.as_str())
+            && let Some(stem) = std::path::Path::new(name)
+                .file_stem()
+                .and_then(|s| s.to_str())
+            {
                 ext_map.insert(stem.to_lowercase(), json!(normalized));
             }
-        }
         if let Some(node_ids) = info.get("node_ids").and_then(|n| n.as_array()) {
             for nid in node_ids {
-                if let Some(name) = info.get("name").and_then(|n| n.as_str()) {
-                    if let Some(stem) = std::path::Path::new(name).file_stem().and_then(|s| s.to_str()) {
+                if let Some(name) = info.get("name").and_then(|n| n.as_str())
+                    && let Some(stem) = std::path::Path::new(name)
+                        .file_stem()
+                        .and_then(|s| s.to_str())
+                    {
                         ext_map.insert(stem.to_lowercase(), json!(normalized));
                     }
-                }
                 let _ = nid;
             }
         }
@@ -131,9 +135,7 @@ pub fn build_jcl_graph_payload(
 
     let graph_h = nodes_copy
         .iter()
-        .map(|n| {
-            n["y"].as_i64().unwrap_or(0) + n["h"].as_i64().unwrap_or(0) + 80
-        })
+        .map(|n| n["y"].as_i64().unwrap_or(0) + n["h"].as_i64().unwrap_or(0) + 80)
         .max()
         .unwrap_or(400)
         .max(400);

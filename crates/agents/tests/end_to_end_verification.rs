@@ -290,30 +290,33 @@ async fn run_full_pipeline() -> reliq_agents::runtime::ExecutionResult {
             },
             capability: AgentCapability::Explain,
             mode: ExecutionTaskMode::Execute,
+            fingerprint: None,
         },
     );
     tasks.insert(
         rules_node.clone(),
         PlannedTask {
-            task_id: rules_node.clone(),
+            task_id: NodeId::from("1"),
             task: ExecutionTask {
-                name: "Extract Rules".to_string(),
+                name: "Extract COBOL Rules".into(),
                 description: None,
             },
             capability: AgentCapability::BusinessRuleExtraction,
             mode: ExecutionTaskMode::Execute,
+            fingerprint: None,
         },
     );
     tasks.insert(
         trace_node.clone(),
         PlannedTask {
-            task_id: trace_node.clone(),
+            task_id: NodeId::from("2"),
             task: ExecutionTask {
-                name: "Trace Req".to_string(),
+                name: "Trace Requirements".into(),
                 description: None,
             },
             capability: AgentCapability::Trace,
             mode: ExecutionTaskMode::Execute,
+            fingerprint: None,
         },
     );
     tasks.insert(
@@ -326,6 +329,7 @@ async fn run_full_pipeline() -> reliq_agents::runtime::ExecutionResult {
             },
             capability: AgentCapability::DependencyAnalysis,
             mode: ExecutionTaskMode::Execute,
+            fingerprint: None,
         },
     );
     tasks.insert(
@@ -338,6 +342,7 @@ async fn run_full_pipeline() -> reliq_agents::runtime::ExecutionResult {
             },
             capability: AgentCapability::RootCause,
             mode: ExecutionTaskMode::Execute,
+            fingerprint: None,
         },
     );
     tasks.insert(
@@ -350,6 +355,7 @@ async fn run_full_pipeline() -> reliq_agents::runtime::ExecutionResult {
             },
             capability: AgentCapability::Impact,
             mode: ExecutionTaskMode::Execute,
+            fingerprint: None,
         },
     );
 
@@ -653,6 +659,7 @@ async fn test_invalid_dag_ordering_fails_execution() {
             },
             capability: AgentCapability::RootCause,
             mode: ExecutionTaskMode::Execute,
+            fingerprint: None,
         },
     );
     tasks.insert(
@@ -665,6 +672,7 @@ async fn test_invalid_dag_ordering_fails_execution() {
             },
             capability: AgentCapability::Trace,
             mode: ExecutionTaskMode::Execute,
+            fingerprint: None,
         },
     );
 

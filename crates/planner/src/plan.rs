@@ -33,3 +33,56 @@ impl ExecutionPlan {
         }
     }
 }
+
+/// A canonical serializer for `ExecutionPlan`, separating serialization
+/// from the domain model itself.
+pub struct PlanCanonicalSerializer;
+
+impl reliq_core::artifacts::CanonicalSerializer<ExecutionPlan> for PlanCanonicalSerializer {
+    fn canonical_bytes(&self, value: &ExecutionPlan) -> Vec<u8> {
+        let mut s = String::new();
+        let mut push = |field: &str| {
+            s.push_str(field);
+            s.push('\n');
+        };
+
+        push("ExecutionPlanV1");
+
+        push("GraphNodes:");
+        for node in &value.graph.nodes {
+            push(&node.0);
+        }
+
+        push("GraphEdges:");
+        for edge in &value.graph.edges {
+            push(&format!("{}->{}", edge.0.0, edge.1.0));
+        }
+
+        push("Schedule:");
+        for node in &value.schedule {
+            push(&node.0);
+        }
+
+        push("Tasks:");
+        for (node_id, task) in &value.tasks {
+            push(&node_id.0);
+            push(&task.task.name);
+            push(&task.capability.to_string());
+            let mode_str = match &task.mode {
+                crate::task::ExecutionTaskMode::Execute => "Execute".to_string(),
+                crate::task::ExecutionTaskMode::Skip => "Skip".to_string(),
+                crate::task::ExecutionTaskMode::Reuse { artifact_id } => {
+                    format!("Reuse({artifact_id})")
+                }
+            };
+            push(&mode_str);
+            if let Some(fp) = &task.fingerprint {
+                push(&fp.to_id().to_string());
+            } else {
+                push("NoFingerprint");
+            }
+        }
+
+        s.into_bytes()
+    }
+}

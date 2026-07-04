@@ -1,22 +1,20 @@
-use std::path::{Path, PathBuf};
-use std::process::Stdio;
-use tokio::process::Command;
-use chrono::{DateTime, Utc, TimeZone};
+use chrono::{TimeZone, Utc};
 use regex::Regex;
+use reliq_document_processing::normalize;
+use reliq_knowledge::{Document, Provenance, SourceType};
 use serde_json::json;
 use sha2::{Digest, Sha256};
+use std::path::PathBuf;
+use std::process::Stdio;
 use std::sync::LazyLock;
-use reliq_knowledge::{Document, SourceType, Provenance};
-use reliq_document_processing::normalize;
+use tokio::process::Command;
 
 use crate::adapter::{DocumentAdapter, SyncResult};
 
-static ISSUE_RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)\b([A-Z]{2,10}-\d+)\b").unwrap()
-});
-static PR_RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)pull request #(\d+)|\(#(\d+)\)").unwrap()
-});
+static ISSUE_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)\b([A-Z]{2,10}-\d+)\b").unwrap());
+static PR_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)pull request #(\d+)|\(#(\d+)\)").unwrap());
 
 pub struct GitHistoryAdapter {
     pub repo_path: PathBuf,
@@ -38,7 +36,11 @@ impl GitHistoryAdapter {
 
         if !output.status.success() {
             let err = String::from_utf8_lossy(&output.stderr).to_string();
-            return Err(anyhow::anyhow!("Git command failed: git {:?} - {}", args, err));
+            return Err(anyhow::anyhow!(
+                "Git command failed: git {:?} - {}",
+                args,
+                err
+            ));
         }
 
         Ok(String::from_utf8_lossy(&output.stdout).to_string())
@@ -53,11 +55,10 @@ impl GitHistoryAdapter {
     }
 
     fn extract_pr(&self, text: &str) -> Option<u32> {
-        if let Some(cap) = PR_RE.captures(text) {
-            if let Some(m) = cap.get(1).or_else(|| cap.get(2)) {
+        if let Some(cap) = PR_RE.captures(text)
+            && let Some(m) = cap.get(1).or_else(|| cap.get(2)) {
                 return m.as_str().parse().ok();
             }
-        }
         None
     }
 }
@@ -69,18 +70,20 @@ impl DocumentAdapter for GitHistoryAdapter {
 
     async fn authenticate(&self) -> anyhow::Result<()> {
         // Check if git is available
-        let version = Command::new("git")
-            .arg("--version")
-            .output()
-            .await?;
+        let version = Command::new("git").arg("--version").output().await?;
         if !version.status.success() {
             return Err(anyhow::anyhow!("git executable not found in PATH"));
         }
 
         // Check if path is inside a Git repository
-        let is_repo = self.run_git_cmd(&["rev-parse", "--is-inside-work-tree"]).await?;
+        let is_repo = self
+            .run_git_cmd(&["rev-parse", "--is-inside-work-tree"])
+            .await?;
         if is_repo.trim() != "true" {
-            return Err(anyhow::anyhow!("Path is not a git repository: {:?}", self.repo_path));
+            return Err(anyhow::anyhow!(
+                "Path is not a git repository: {:?}",
+                self.repo_path
+            ));
         }
 
         Ok(())
@@ -91,7 +94,7 @@ impl DocumentAdapter for GitHistoryAdapter {
             Ok(out) => out,
             Err(_) => return Ok(Vec::new()), // Fallback: return empty list if not inside a valid repository during test
         };
-        
+
         let commits = commits_raw
             .lines()
             .map(|l| l.trim().to_string())
@@ -102,17 +105,23 @@ impl DocumentAdapter for GitHistoryAdapter {
 
     async fn fetch_document(&self, commit_hash: &str) -> anyhow::Result<Document> {
         // Fetch commit details: hash, author name, author email, timestamp, commit message subject + body
-        let info = self.run_git_cmd(&[
-            "show",
-            "--quiet",
-            "--format=%H|%an|%ae|%at|%s%n%b",
-            commit_hash,
-        ]).await?;
+        let info = self
+            .run_git_cmd(&[
+                "show",
+                "--quiet",
+                "--format=%H|%an|%ae|%at|%s%n%b",
+                commit_hash,
+            ])
+            .await?;
 
         let mut parts = info.splitn(5, '|');
         let hash = parts.next().unwrap_or(commit_hash).trim().to_string();
         let author_name = parts.next().unwrap_or("Unknown").trim().to_string();
-        let author_email = parts.next().unwrap_or("unknown@example.com").trim().to_string();
+        let author_email = parts
+            .next()
+            .unwrap_or("unknown@example.com")
+            .trim()
+            .to_string();
         let timestamp_str = parts.next().unwrap_or("0").trim().to_string();
         let message = parts.next().unwrap_or("").to_string();
 
@@ -120,13 +129,16 @@ impl DocumentAdapter for GitHistoryAdapter {
         let commit_date = Utc.timestamp_opt(timestamp_sec, 0).unwrap();
 
         // Fetch list of changed files
-        let files_raw = self.run_git_cmd(&[
-            "diff-tree",
-            "--no-commit-id",
-            "--name-only",
-            "-r",
-            commit_hash,
-        ]).await.unwrap_or_default();
+        let files_raw = self
+            .run_git_cmd(&[
+                "diff-tree",
+                "--no-commit-id",
+                "--name-only",
+                "-r",
+                commit_hash,
+            ])
+            .await
+            .unwrap_or_default();
 
         let changed_files: Vec<String> = files_raw
             .lines()
@@ -149,7 +161,11 @@ impl DocumentAdapter for GitHistoryAdapter {
         // Compute checksum of the show output
         let mut hasher = Sha256::new();
         hasher.update(info.as_bytes());
-        let checksum = hasher.finalize().iter().map(|b| format!("{:02x}", b)).collect::<String>();
+        let checksum = hasher
+            .finalize()
+            .iter()
+            .map(|b| format!("{:02x}", b))
+            .collect::<String>();
 
         let title = format!("Commit {}", &hash[..8]);
         let provenance = Provenance {
@@ -198,7 +214,9 @@ impl DocumentAdapter for GitHistoryAdapter {
                     result.created_count += 1;
                 }
                 Err(err) => {
-                    result.errors.push(format!("Failed to sync commit {commit}: {err}"));
+                    result
+                        .errors
+                        .push(format!("Failed to sync commit {commit}: {err}"));
                 }
             }
         }

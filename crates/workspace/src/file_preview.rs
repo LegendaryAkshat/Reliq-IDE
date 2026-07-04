@@ -1,4 +1,4 @@
-use base64::{engine::general_purpose::STANDARD as B64, Engine};
+use base64::{Engine, engine::general_purpose::STANDARD as B64};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FilePreviewKind {
@@ -37,11 +37,27 @@ fn is_image_extension(ext: &str) -> bool {
 fn is_binary_extension(ext: &str) -> bool {
     matches!(
         ext,
-        "zip" | "gz" | "tar" | "7z" | "rar"
-            | "exe" | "dll" | "so" | "dylib"
-            | "pdf" | "doc" | "docx" | "xls" | "xlsx"
-            | "woff" | "woff2" | "ttf" | "otf"
-            | "class" | "jar" | "wasm"
+        "zip"
+            | "gz"
+            | "tar"
+            | "7z"
+            | "rar"
+            | "exe"
+            | "dll"
+            | "so"
+            | "dylib"
+            | "pdf"
+            | "doc"
+            | "docx"
+            | "xls"
+            | "xlsx"
+            | "woff"
+            | "woff2"
+            | "ttf"
+            | "otf"
+            | "class"
+            | "jar"
+            | "wasm"
     )
 }
 

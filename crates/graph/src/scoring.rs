@@ -3,13 +3,14 @@
 use std::collections::HashSet;
 
 use regex::Regex;
-use reliq_workspace::{dependencies_of, dependents_of, EstateEntity, EstateSnapshot};
+use reliq_workspace::{EstateEntity, EstateSnapshot, dependencies_of, dependents_of};
 use std::sync::LazyLock;
 
 pub static ARITHMETIC_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)\b(COMPUTE|ADD|SUBTRACT|MULTIPLY|DIVIDE)\b").unwrap());
 pub static INTEREST_RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)\b(interest|accrual|rate|apr|mortgage|premium|fee|balance|tax|eligib)\w*\b").unwrap()
+    Regex::new(r"(?i)\b(interest|accrual|rate|apr|mortgage|premium|fee|balance|tax|eligib)\w*\b")
+        .unwrap()
 });
 
 pub fn compute_confidence(
@@ -97,7 +98,8 @@ pub fn entry_score(
         reasons.push("Transaction / CICS entry signal".into());
     }
 
-    let centrality = (dependents_of(store, program_id).len() + outbound.len()).min(20) as f64 / 20.0;
+    let centrality =
+        (dependents_of(store, program_id).len() + outbound.len()).min(20) as f64 / 20.0;
     score += 1.0 * centrality;
     if centrality > 0.3 {
         reasons.push("High graph centrality".into());
@@ -145,7 +147,11 @@ pub fn business_logic_score(
         hits as f64 / fields.len() as f64
     };
 
-    let arithmetic = if ARITHMETIC_RE.is_match(text) { 1.0 } else { 0.0 };
+    let arithmetic = if ARITHMETIC_RE.is_match(text) {
+        1.0
+    } else {
+        0.0
+    };
     let domain_boost = if INTEREST_RE.is_match(query) && INTEREST_RE.is_match(text) {
         1.0
     } else {
@@ -220,8 +226,14 @@ pub fn business_score(
 
 pub fn simple_semantic_similarity(query: &str, text: &str) -> f64 {
     let synonyms: [(&str, &[&str]); 5] = [
-        ("interest", &["interest", "accrual", "apr", "rate", "finance"]),
-        ("calculate", &["calculate", "compute", "calc", "derive", "determine"]),
+        (
+            "interest",
+            &["interest", "accrual", "apr", "rate", "finance"],
+        ),
+        (
+            "calculate",
+            &["calculate", "compute", "calc", "derive", "determine"],
+        ),
         ("fee", &["fee", "charge", "premium", "cost"]),
         ("validate", &["validate", "check", "verify", "eligibility"]),
         ("mortgage", &["mortgage", "loan", "principal"]),
@@ -252,7 +264,11 @@ pub fn simple_semantic_similarity(query: &str, text: &str) -> f64 {
 }
 
 pub fn entity_ai_confidence(ent: &EstateEntity, fan_in: usize, fan_out: usize) -> i64 {
-    let source_evidence = if ent.source_files.is_empty() { 0.3 } else { 1.0 };
+    let source_evidence = if ent.source_files.is_empty() {
+        0.3
+    } else {
+        1.0
+    };
     let graph_evidence = ((fan_in + fan_out) as f64 / 20.0).min(1.0);
     let lexical_evidence = if ent.properties.contains_key("business_purpose") {
         1.0
@@ -286,7 +302,8 @@ pub fn technical_summary(
 ) -> String {
     let source_count = ent.source_files.len();
     let deps = dependencies_of(store, eid);
-    let mut kind_counts: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    let mut kind_counts: std::collections::HashMap<String, usize> =
+        std::collections::HashMap::new();
     for edge in deps {
         let dep_kind = store
             .entities

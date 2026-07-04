@@ -37,7 +37,10 @@ impl CopyCatalog {
         let content = std::fs::read_to_string(path).unwrap_or_default();
         let (root, _) = parse_cobol_source(
             &content,
-            &path.canonicalize().unwrap_or_else(|_| path.to_path_buf()).to_string_lossy(),
+            &path
+                .canonicalize()
+                .unwrap_or_else(|_| path.to_path_buf())
+                .to_string_lossy(),
             &path
                 .file_stem()
                 .map(|s| s.to_string_lossy().into_owned())
@@ -48,7 +51,8 @@ impl CopyCatalog {
         if let crate::models::AstRoot::Copybook(cb) = root {
             let key = cb.name.to_uppercase();
             let resolved = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
-            self.paths.insert(key, resolved.to_string_lossy().into_owned());
+            self.paths
+                .insert(key, resolved.to_string_lossy().into_owned());
             true
         } else {
             false
@@ -67,11 +71,10 @@ impl CopyCatalog {
                     .and_then(|e| e.to_str())
                     .unwrap_or("")
                     .to_lowercase();
-                if ext == "cpy" {
-                    if self.load_file(&fp) {
+                if ext == "cpy"
+                    && self.load_file(&fp) {
                         count += 1;
                     }
-                }
             }
         }
         count
@@ -123,9 +126,9 @@ pub fn collect_copybook_dependencies(
             line,
             kind: kind.to_string(),
         });
-        if transitive {
-            if let Some(cat) = catalog {
-                if let Some(path) = cat.resolve(&key) {
+        if transitive
+            && let Some(cat) = catalog
+                && let Some(path) = cat.resolve(&key) {
                     let content = std::fs::read_to_string(path).unwrap_or_default();
                     let (root, _) = parse_cobol_source(
                         &content,
@@ -151,12 +154,18 @@ pub fn collect_copybook_dependencies(
                         }
                     }
                 }
-            }
-        }
     }
 
     for copy in &program.copies {
-        add(&copy.name, copy.span.line, "copy", &mut seen, &mut items, catalog, transitive);
+        add(
+            &copy.name,
+            copy.span.line,
+            "copy",
+            &mut seen,
+            &mut items,
+            catalog,
+            transitive,
+        );
     }
 
     fn scan_exec(
@@ -169,15 +178,35 @@ pub fn collect_copybook_dependencies(
         for block in blocks {
             if block.kind == "SQL" {
                 for inc in &block.includes {
-                    add(inc, block.span.line, "sql_include", seen, items, catalog, transitive);
+                    add(
+                        inc,
+                        block.span.line,
+                        "sql_include",
+                        seen,
+                        items,
+                        catalog,
+                        transitive,
+                    );
                 }
             }
         }
     }
 
-    scan_exec(&program.exec_blocks, &mut seen, &mut items, catalog, transitive);
+    scan_exec(
+        &program.exec_blocks,
+        &mut seen,
+        &mut items,
+        catalog,
+        transitive,
+    );
     for para in &program.paragraphs {
-        scan_exec(&para.exec_blocks, &mut seen, &mut items, catalog, transitive);
+        scan_exec(
+            &para.exec_blocks,
+            &mut seen,
+            &mut items,
+            catalog,
+            transitive,
+        );
     }
 
     items.sort_by(|a, b| a.line.cmp(&b.line).then_with(|| a.name.cmp(&b.name)));
@@ -223,29 +252,29 @@ pub fn collect_copybook_procedure_links(
 ) -> Vec<CopyProcedureLink> {
     let mut best: HashMap<(String, String), CopyProcedureLink> = HashMap::new();
 
-    let mut set_link = |from_para: Option<String>, copy_name: &str, line: usize, link_kind: &str| {
-        let from_para = match from_para {
-            Some(p) if !hidden_paras.contains(&p) => p,
-            _ => return,
-        };
-        let key_name = copy_name.to_uppercase().trim().to_string();
-        if key_name.is_empty() {
-            return;
-        }
-        let key = (from_para.clone(), key_name.clone());
-        let row = CopyProcedureLink {
-            from_para,
-            copy_name: key_name,
-            line,
-            link_kind: link_kind.to_string(),
-        };
-        if let Some(existing) = best.get(&key) {
-            if link_rank(link_kind) <= link_rank(&existing.link_kind) {
+    let mut set_link =
+        |from_para: Option<String>, copy_name: &str, line: usize, link_kind: &str| {
+            let from_para = match from_para {
+                Some(p) if !hidden_paras.contains(&p) => p,
+                _ => return,
+            };
+            let key_name = copy_name.to_uppercase().trim().to_string();
+            if key_name.is_empty() {
                 return;
             }
-        }
-        best.insert(key, row);
-    };
+            let key = (from_para.clone(), key_name.clone());
+            let row = CopyProcedureLink {
+                from_para,
+                copy_name: key_name,
+                line,
+                link_kind: link_kind.to_string(),
+            };
+            if let Some(existing) = best.get(&key)
+                && link_rank(link_kind) <= link_rank(&existing.link_kind) {
+                    return;
+                }
+            best.insert(key, row);
+        };
 
     for para in &program.paragraphs {
         if hidden_paras.contains(&para.name) {
@@ -277,7 +306,11 @@ pub fn collect_copybook_procedure_links(
     }
 
     let mut out: Vec<_> = best.into_values().collect();
-    out.sort_by(|a, b| a.line.cmp(&b.line).then_with(|| a.copy_name.cmp(&b.copy_name)));
+    out.sort_by(|a, b| {
+        a.line
+            .cmp(&b.line)
+            .then_with(|| a.copy_name.cmp(&b.copy_name))
+    });
     out
 }
 

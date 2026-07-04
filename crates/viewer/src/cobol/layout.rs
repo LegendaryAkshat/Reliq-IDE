@@ -8,12 +8,11 @@ use reliq_cobol_engine::analyzers::{
     paragraph_index, perform_lane, resolve_visible_paragraph,
 };
 use reliq_cobol_engine::copy_catalog::{
-    collect_copybook_dependencies, collect_copybook_procedure_links, flatten_variables,
-    CopyCatalog,
+    CopyCatalog, collect_copybook_dependencies, collect_copybook_procedure_links, flatten_variables,
 };
 use reliq_cobol_engine::models::ast::ProgramNode;
 use reliq_cobol_engine::output::AnalysisResult;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 // ─── Layout constants (match Python cobol_flow_viewer) ───────────────────────
 
@@ -153,7 +152,8 @@ fn assign_edge_corridors(layout: &mut Value) {
             let (Some(p), Some(t)) = (para_rect.get(from), para_rect.get(to)) else {
                 continue;
             };
-            let y0 = p["y"].as_i64().unwrap_or(0) as f64 + p["h"].as_i64().unwrap_or(PARA_H as i64) as f64;
+            let y0 = p["y"].as_i64().unwrap_or(0) as f64
+                + p["h"].as_i64().unwrap_or(PARA_H as i64) as f64;
             let y1 = t["y"].as_i64().unwrap_or(0) as f64;
             all_routed.push(RoutedEdge {
                 kind: "perform",
@@ -174,7 +174,8 @@ fn assign_edge_corridors(layout: &mut Value) {
             if from == to {
                 continue;
             }
-            let y0 = p["y"].as_i64().unwrap_or(0) as f64 + p["h"].as_i64().unwrap_or(PARA_H as i64) as f64;
+            let y0 = p["y"].as_i64().unwrap_or(0) as f64
+                + p["h"].as_i64().unwrap_or(PARA_H as i64) as f64;
             let y1 = t["y"].as_i64().unwrap_or(0) as f64;
             all_routed.push(RoutedEdge {
                 kind: "goto",
@@ -192,7 +193,8 @@ fn assign_edge_corridors(layout: &mut Value) {
             let (Some(p), Some(r)) = (para_rect.get(from_para), res_rect.get(rid)) else {
                 continue;
             };
-            let y0 = p["y"].as_i64().unwrap_or(0) as f64 + p["h"].as_i64().unwrap_or(PARA_H as i64) as f64 / 2.0;
+            let y0 = p["y"].as_i64().unwrap_or(0) as f64
+                + p["h"].as_i64().unwrap_or(PARA_H as i64) as f64 / 2.0;
             let y1 = r
                 .get("cy")
                 .and_then(|v| v.as_i64())
@@ -217,7 +219,8 @@ fn assign_edge_corridors(layout: &mut Value) {
             let (Some(p), Some(r)) = (para_rect.get(from_para), res_rect.get(rid)) else {
                 continue;
             };
-            let y0 = p["y"].as_i64().unwrap_or(0) as f64 + p["h"].as_i64().unwrap_or(PARA_H as i64) as f64 / 2.0;
+            let y0 = p["y"].as_i64().unwrap_or(0) as f64
+                + p["h"].as_i64().unwrap_or(PARA_H as i64) as f64 / 2.0;
             let y1 = r
                 .get("cy")
                 .and_then(|v| v.as_i64())
@@ -236,13 +239,15 @@ fn assign_edge_corridors(layout: &mut Value) {
         }
     }
 
-    let mut left_sorted: Vec<&RoutedEdge> = all_routed.iter().filter(|e| e.side == "left").collect();
+    let mut left_sorted: Vec<&RoutedEdge> =
+        all_routed.iter().filter(|e| e.side == "left").collect();
     left_sorted.sort_by(|a, b| {
         a.ya.partial_cmp(&b.ya)
             .unwrap_or(std::cmp::Ordering::Equal)
             .then(a.yb.partial_cmp(&b.yb).unwrap_or(std::cmp::Ordering::Equal))
     });
-    let mut right_sorted: Vec<&RoutedEdge> = all_routed.iter().filter(|e| e.side == "right").collect();
+    let mut right_sorted: Vec<&RoutedEdge> =
+        all_routed.iter().filter(|e| e.side == "right").collect();
     right_sorted.sort_by(|a, b| {
         a.ya.partial_cmp(&b.ya)
             .unwrap_or(std::cmp::Ordering::Equal)
@@ -259,7 +264,10 @@ fn assign_edge_corridors(layout: &mut Value) {
         corridor_map.insert((e.kind.to_string(), e.idx), c);
     }
 
-    if let Some(arr) = layout.get_mut("perform_edges").and_then(|v| v.as_array_mut()) {
+    if let Some(arr) = layout
+        .get_mut("perform_edges")
+        .and_then(|v| v.as_array_mut())
+    {
         for (idx, e) in arr.iter_mut().enumerate() {
             if e.get("route").and_then(|v| v.as_str()) == Some("bus") {
                 continue;
@@ -322,7 +330,10 @@ fn shift_layout_x(layout: &mut Value, dx: i32) {
             col["x"] = json!(col["x"].as_i64().unwrap_or(0) + dx as i64);
         }
     }
-    if let Some(arr) = layout.get_mut("section_labels").and_then(|v| v.as_array_mut()) {
+    if let Some(arr) = layout
+        .get_mut("section_labels")
+        .and_then(|v| v.as_array_mut())
+    {
         for s in arr {
             s["x"] = json!(s.get("x").and_then(|v| v.as_i64()).unwrap_or(5) + dx as i64);
         }
@@ -355,7 +366,8 @@ fn build_section_labels(layout: &Value, para_to_section: &HashMap<String, String
 
     let para_x = layout["para_x"].as_i64().unwrap_or(PARA_X as i64) as i32;
     let (sx, sw) = if let Some(cp) = layout.get("copy_panel") {
-        let corridor_left = cp["x"].as_i64().unwrap_or(0) as i32 + cp["w"].as_i64().unwrap_or(0) as i32;
+        let corridor_left =
+            cp["x"].as_i64().unwrap_or(0) as i32 + cp["w"].as_i64().unwrap_or(0) as i32;
         let sx = corridor_left + SECTION_LABEL_MARGIN;
         let sw = SECTION_LABEL_W.min((20).max(para_x - SECTION_LABEL_PROC_GAP - sx));
         (sx, sw)
@@ -425,7 +437,11 @@ fn place_copybook_panel(layout: &mut Value, program: &ProgramNode, catalog: Opti
         let rx = content_x + gc as i32 * (COPY_W + COPY_COL_GAP);
         let ry = content_y + gr as i32 * (COPY_H + COPY_ROW_GAP);
         let rid = format!("copy:{}", dep.name);
-        let tag = if dep.kind == "sql_include" { "SQL INC" } else { "" };
+        let tag = if dep.kind == "sql_include" {
+            "SQL INC"
+        } else {
+            ""
+        };
         res_nodes.push(json!({
             "id": rid,
             "rid": rid,
@@ -494,7 +510,11 @@ fn layout_copy_edges(
         if !para_cy.contains_key(&link.from_para) {
             continue;
         }
-        let label = if link.link_kind == "include" { "INCLUDE" } else { "COPY" };
+        let label = if link.link_kind == "include" {
+            "INCLUDE"
+        } else {
+            "COPY"
+        };
         copy_edges.push(json!({
             "from_para": link.from_para,
             "rid": rid,
@@ -518,10 +538,7 @@ fn copies_to_json(deps: &[reliq_cobol_engine::copy_catalog::CopyDependency]) -> 
         .collect()
 }
 
-fn build_division_info(
-    program: &ProgramNode,
-    catalog: Option<&CopyCatalog>,
-) -> Value {
+fn build_division_info(program: &ProgramNode, catalog: Option<&CopyCatalog>) -> Value {
     let ws_vars = vars_to_json(&flatten_variables(&program.working_storage));
     let link_vars = vars_to_json(&flatten_variables(&program.linkage_section));
     let copies = copies_to_json(&collect_copybook_dependencies(program, catalog, true));
@@ -551,10 +568,7 @@ fn build_division_info(
 // ─── Main layout entry point ──────────────────────────────────────────────────
 
 /// Build layout dict consumed by `build_cobol_graph_payload`.
-pub fn layout_cobol_flowchart(
-    result: &AnalysisResult,
-    catalog: Option<&CopyCatalog>,
-) -> Value {
+pub fn layout_cobol_flowchart(result: &AnalysisResult, catalog: Option<&CopyCatalog>) -> Value {
     let res_col_x = initial_res_col_x();
     let mut layout = json!({
         "canvas_w": CANVAS_W,
@@ -586,10 +600,7 @@ pub fn layout_cobol_flowchart(
     });
 
     let program = result.programs.first();
-    let copybook = result
-        .copybooks
-        .first()
-        .filter(|_| program.is_none());
+    let copybook = result.copybooks.first().filter(|_| program.is_none());
 
     if program.is_none() && copybook.is_none() {
         return layout;
@@ -754,7 +765,11 @@ pub fn layout_cobol_flowchart(
 
     for fdef in &program.files {
         let rid = format!("file:{}", fdef.name.to_uppercase());
-        let line = fdef.span.as_ref().map(|s| s.line).unwrap_or(program.span.line);
+        let line = fdef
+            .span
+            .as_ref()
+            .map(|s| s.line)
+            .unwrap_or(program.span.line);
         all_res.entry(rid.clone()).or_insert_with(|| ResMeta {
             id: rid,
             name: fdef.name.clone(),
@@ -783,11 +798,10 @@ pub fn layout_cobol_flowchart(
                         line: block.span.line,
                         used_by: Vec::new(),
                     });
-                    if let Some(res) = all_res.get_mut(&rid) {
-                        if !res.used_by.contains(&para.name) {
+                    if let Some(res) = all_res.get_mut(&rid)
+                        && !res.used_by.contains(&para.name) {
                             res.used_by.push(para.name.clone());
                         }
-                    }
                 }
             } else if block.kind == "CICS" {
                 for res_name in &block.resources {
@@ -800,11 +814,10 @@ pub fn layout_cobol_flowchart(
                         line: block.span.line,
                         used_by: Vec::new(),
                     });
-                    if let Some(res) = all_res.get_mut(&rid) {
-                        if !res.used_by.contains(&para.name) {
+                    if let Some(res) = all_res.get_mut(&rid)
+                        && !res.used_by.contains(&para.name) {
                             res.used_by.push(para.name.clone());
                         }
-                    }
                 }
             }
         }
@@ -822,11 +835,10 @@ pub fn layout_cobol_flowchart(
                 line: io.span.line,
                 used_by: Vec::new(),
             });
-            if let Some(res) = all_res.get_mut(&rid) {
-                if !res.used_by.contains(&para.name) {
+            if let Some(res) = all_res.get_mut(&rid)
+                && !res.used_by.contains(&para.name) {
                     res.used_by.push(para.name.clone());
                 }
-            }
         }
         for call in &para.calls {
             let rid = format!("call:{}", call.program.to_uppercase());
@@ -838,11 +850,10 @@ pub fn layout_cobol_flowchart(
                 line: call.span.line,
                 used_by: Vec::new(),
             });
-            if let Some(res) = all_res.get_mut(&rid) {
-                if !res.used_by.contains(&para.name) {
+            if let Some(res) = all_res.get_mut(&rid)
+                && !res.used_by.contains(&para.name) {
                     res.used_by.push(para.name.clone());
                 }
-            }
         }
     }
 
@@ -852,11 +863,17 @@ pub fn layout_cobol_flowchart(
             .and_then(|r| r.used_by.first())
             .and_then(|n| para_order.get(n).copied())
             .map(|i| i as i32)
-            .unwrap_or(if all_res.get(rid).map(|r| r.used_by.is_empty()).unwrap_or(true) {
-                -1
-            } else {
-                9999
-            })
+            .unwrap_or(
+                if all_res
+                    .get(rid)
+                    .map(|r| r.used_by.is_empty())
+                    .unwrap_or(true)
+                {
+                    -1
+                } else {
+                    9999
+                },
+            )
     };
 
     // Edge specs
@@ -881,7 +898,11 @@ pub fn layout_cobol_flowchart(
                 }
             } else if block.kind == "CICS" {
                 for res_name in &block.resources {
-                    push_edge(&para.name, &format!("cics:{}", res_name.to_uppercase()), "cics");
+                    push_edge(
+                        &para.name,
+                        &format!("cics:{}", res_name.to_uppercase()),
+                        "cics",
+                    );
                 }
             }
         }
@@ -892,7 +913,11 @@ pub fn layout_cobol_flowchart(
             }
         }
         for call in &para.calls {
-            push_edge(&para.name, &format!("call:{}", call.program.to_uppercase()), "called");
+            push_edge(
+                &para.name,
+                &format!("call:{}", call.program.to_uppercase()),
+                "called",
+            );
         }
     }
 
@@ -924,9 +949,8 @@ pub fn layout_cobol_flowchart(
     layout["corridor_gap"] = json!(corridor_gap);
 
     let para_x = layout["para_x"].as_i64().unwrap_or(PARA_X as i64) as i32;
-    let res_col_base = |col: usize| -> i32 {
-        para_x + PARA_W + gutter_w + col as i32 * (RES_W + RES_COL_GAP)
-    };
+    let res_col_base =
+        |col: usize| -> i32 { para_x + PARA_W + gutter_w + col as i32 * (RES_W + RES_COL_GAP) };
 
     let mut col_slots: HashMap<usize, Vec<(i32, i32, i32, i32)>> =
         (0..RES_COL_TYPES.len()).map(|i| (i, Vec::new())).collect();
@@ -958,7 +982,10 @@ pub fn layout_cobol_flowchart(
         cols_for_para.sort_unstable();
 
         for col in cols_for_para {
-            let items = para_col_edges.get(&(pname.clone(), col)).cloned().unwrap_or_default();
+            let items = para_col_edges
+                .get(&(pname.clone(), col))
+                .cloned()
+                .unwrap_or_default();
             if items.is_empty() {
                 continue;
             }
@@ -966,7 +993,8 @@ pub fn layout_cobol_flowchart(
             let count = items.len();
             let grid_cols = 1usize;
             let grid_rows = count;
-            let stack_h = grid_rows as i32 * RES_H + (grid_rows.saturating_sub(1) as i32) * RES_ROW_GAP;
+            let stack_h =
+                grid_rows as i32 * RES_H + (grid_rows.saturating_sub(1) as i32) * RES_ROW_GAP;
             let stack_w = grid_cols as i32 * RES_W;
             let y_pref = cy - stack_h / 2;
             let mut y = y_pref;
@@ -1002,7 +1030,8 @@ pub fn layout_cobol_flowchart(
         }
     }
 
-    let instanced_rids: HashSet<String> = edge_specs.iter().map(|(_, rid, _)| rid.clone()).collect();
+    let instanced_rids: HashSet<String> =
+        edge_specs.iter().map(|(_, rid, _)| rid.clone()).collect();
     let mut orphan_rids: Vec<String> = all_res
         .keys()
         .filter(|rid| !instanced_rids.contains(*rid))
@@ -1094,24 +1123,30 @@ pub fn layout_cobol_flowchart(
         };
 
         if condition.is_empty() {
-            if let Some(bid) = hints.para_block.get(target) {
-                if let Some(grp) = thru_groups.iter().find(|g| g.get("id").and_then(|v| v.as_str()) == Some(bid.as_str())) {
-                    if let Some(lbl) = grp.get("label").and_then(|v| v.as_str()).filter(|s| !s.is_empty()) {
+            if let Some(bid) = hints.para_block.get(target)
+                && let Some(grp) = thru_groups
+                    .iter()
+                    .find(|g| g.get("id").and_then(|v| v.as_str()) == Some(bid.as_str()))
+                    && let Some(lbl) = grp
+                        .get("label")
+                        .and_then(|v| v.as_str())
+                        .filter(|s| !s.is_empty())
+                    {
                         condition = lbl.to_string();
                     }
-                }
-            }
-            if condition.is_empty() {
-                if let Some(thru_name) = thru {
+            if condition.is_empty()
+                && let Some(thru_name) = thru {
                     if !hidden.contains(thru_name) {
                         let parts: Vec<&str> = thru_name.split('-').collect();
-                        let short = if parts.len() >= 2 && parts[0].chars().all(|c| c.is_ascii_digit()) {
-                            parts[1..].join("-")
-                        } else {
-                            thru_name.to_string()
-                        };
+                        let short =
+                            if parts.len() >= 2 && parts[0].chars().all(|c| c.is_ascii_digit()) {
+                                parts[1..].join("-")
+                            } else {
+                                thru_name.to_string()
+                            };
                         if !short.is_empty() && short.to_uppercase() != "EXIT" {
-                            condition = format!("THRU {}", &short.chars().take(18).collect::<String>());
+                            condition =
+                                format!("THRU {}", &short.chars().take(18).collect::<String>());
                         } else {
                             condition = "PERFORM".into();
                         }
@@ -1119,7 +1154,6 @@ pub fn layout_cobol_flowchart(
                         condition = "PERFORM".into();
                     }
                 }
-            }
         }
 
         perform_edges.push(json!({
@@ -1253,11 +1287,10 @@ pub fn layout_cobol_flowchart(
             .map(|(new, &old)| (old, new))
             .collect();
         for r in &mut res_nodes_mut {
-            if let Some(c) = r.get("col").and_then(|v| v.as_u64()) {
-                if let Some(&new_c) = col_remap.get(&(c as usize)) {
+            if let Some(c) = r.get("col").and_then(|v| v.as_u64())
+                && let Some(&new_c) = col_remap.get(&(c as usize)) {
                     r["col"] = json!(new_c);
                 }
-            }
         }
         layout["res_nodes"] = json!(res_nodes_mut);
 
@@ -1294,7 +1327,9 @@ pub fn layout_cobol_flowchart(
         .unwrap_or(COPY_PARA_GAP as i64) as i32;
     let copy_right = copy_panel
         .as_ref()
-        .map(|cp| cp["x"].as_i64().unwrap_or(0) as i32 + cp["w"].as_i64().unwrap_or(0) as i32 + gap_after)
+        .map(|cp| {
+            cp["x"].as_i64().unwrap_or(0) as i32 + cp["w"].as_i64().unwrap_or(0) as i32 + gap_after
+        })
         .unwrap_or(0);
     let canvas_w = layout["canvas_w"].as_i64().unwrap_or(CANVAS_W as i64);
     layout["canvas_w"] = json!(canvas_w.max(copy_right as i64));
@@ -1321,7 +1356,13 @@ pub fn layout_cobol_flowchart(
         .as_ref()
         .map(|cp| cp["y"].as_i64().unwrap_or(0) + cp["h"].as_i64().unwrap_or(0))
         .unwrap_or(0);
-    layout["canvas_h"] = json!([max_para_y, max_res_y, copy_bottom].into_iter().max().unwrap_or(300) + 70);
+    layout["canvas_h"] = json!(
+        [max_para_y, max_res_y, copy_bottom]
+            .into_iter()
+            .max()
+            .unwrap_or(300)
+            + 70
+    );
     layout["layout_mode"] = json!("vertical");
     layout["section_labels"] = json!(build_section_labels(&layout, &para_to_section));
 

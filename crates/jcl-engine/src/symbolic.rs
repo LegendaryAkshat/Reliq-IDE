@@ -12,7 +12,10 @@ const SYSTEM_SYMBOLICS: &[(&str, &str)] = &[
     ("SYSSCP", "SYSSCP"),
 ];
 
-fn resolve_text(text: &str, context: &HashMap<String, String>) -> (String, HashMap<String, (String, String)>) {
+fn resolve_text(
+    text: &str,
+    context: &HashMap<String, String>,
+) -> (String, HashMap<String, (String, String)>) {
     let mut resolutions = HashMap::new();
     if !text.contains('&') {
         return (text.to_string(), resolutions);
@@ -103,7 +106,10 @@ pub fn resolve_dd_symbolics(dd: &mut DDNode, context: &HashMap<String, String>) 
     }
 }
 
-pub fn resolve_step_symbolics(step: &mut StepNode, context: &HashMap<String, String>) -> HashMap<String, String> {
+pub fn resolve_step_symbolics(
+    step: &mut StepNode,
+    context: &HashMap<String, String>,
+) -> HashMap<String, String> {
     let mut ctx = context.clone();
     for p in &mut step.exec_node.parameters {
         resolve_parameter(p, &ctx);

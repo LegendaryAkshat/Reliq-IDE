@@ -14,7 +14,7 @@ import { api, type SubgraphResponse } from "@/api/client";
 import { AICard } from "@/design-system/AICard";
 import { Button } from "@/design-system/Button";
 import { GroupedReferenceList } from "@/design-system/GroupedReferenceList";
-import { StatusBadge } from "@/design-system/StatusBadge";
+import { StatusChip } from "@/design-system/StatusChip";
 import { groupKindLabel } from "@/design-system/graph/constants/guideViewKinds";
 import {
   edgesForNode,
@@ -74,24 +74,38 @@ export function NodeInspector({
   const viewMode = useGraphStore((s) => s.viewMode);
   const setViewMode = useGraphStore((s) => s.setViewMode);
 
-  if (!entity && selectedIds.length === 0) return null;
-
+  const hasSelection = Boolean(entity) || selectedIds.length > 0;
   const node = findInspectorNode(data?.nodes, entity, selectedIds[0]);
   const displayName = node?.name ?? entity?.name ?? "—";
   const displayKind = node?.kind ?? entity?.kind ?? "—";
+
+  const { data: intel } = useQuery({
+    queryKey: ["program-intel", projectId, displayKind, displayName],
+    queryFn: async () => {
+      try {
+        return await api.programIntelligence(projectId!, displayKind, displayName);
+      } catch {
+        const entityRes = await api.entity(projectId!, displayKind, displayName);
+        return {
+          fan_in: entityRes.dependents?.length,
+          fan_out: entityRes.dependencies?.length,
+          business_purpose: String(entityRes.entity?.description ?? entityRes.entity?.name ?? ""),
+          technical_summary: String(entityRes.entity?.kind ?? displayKind),
+        };
+      }
+    },
+    enabled: hasSelection && !!projectId && !!displayName && displayName !== "—",
+    staleTime: 60_000,
+  });
+
+  if (!hasSelection) return null;
+
   const nodeId = node?.id;
 
   const { outbound, inbound } = edgesForNode(nodeId, data?.edges);
   const dependencies = edgesToReferences(outbound, data?.nodes, "outbound");
   const dependents = edgesToReferences(inbound, data?.nodes, "inbound");
   const hiddenGroups = (data?.groups ?? []).filter((g) => (g.hidden_count ?? 0) > 0);
-
-  const { data: intel } = useQuery({
-    queryKey: ["program-intel", projectId, displayKind, displayName],
-    queryFn: () => api.programIntelligence(projectId!, displayKind, displayName),
-    enabled: !!projectId && !!displayName && displayName !== "—",
-    staleTime: 60_000,
-  });
 
   const estateFanIn = typeof intel?.fan_in === "number" ? intel.fan_in : undefined;
   const estateFanOut = typeof intel?.fan_out === "number" ? intel.fan_out : undefined;
@@ -143,7 +157,7 @@ export function NodeInspector({
               </p>
             )}
             {node?.health && (
-              <StatusBadge status={node.health} label={healthLabel(node.health)} />
+              <StatusChip status={node.health} label={healthLabel(node.health)} />
             )}
           </div>
           {viewMode === "guide" && hiddenGroups.length > 0 && (

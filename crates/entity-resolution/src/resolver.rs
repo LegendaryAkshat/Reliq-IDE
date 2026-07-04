@@ -1,7 +1,7 @@
-use std::collections::HashMap;
-use thiserror::Error;
-use strsim::normalized_levenshtein;
 use reliq_knowledge::{Confidence, EntityId};
+use std::collections::HashMap;
+use strsim::normalized_levenshtein;
+use thiserror::Error;
 
 use crate::canonicalizer;
 
@@ -41,7 +41,10 @@ pub fn resolve(
         let confidence = Confidence::new(
             1.0,
             "HumanOverride",
-            format!("Matched via explicit human override mapping: {}", input_trimmed),
+            format!(
+                "Matched via explicit human override mapping: {}",
+                input_trimmed
+            ),
         );
         return Ok((EntityId::new(canonical_id), confidence));
     }
@@ -52,7 +55,10 @@ pub fn resolve(
             let confidence = Confidence::new(
                 1.0,
                 "ExactMatch",
-                format!("Exact string match against canonical name: {}", entity.canonical_name),
+                format!(
+                    "Exact string match against canonical name: {}",
+                    entity.canonical_name
+                ),
             );
             return Ok((entity.id.clone(), confidence));
         }
@@ -66,7 +72,10 @@ pub fn resolve(
             let confidence = Confidence::new(
                 0.95,
                 "CanonicalizedMatch",
-                format!("Matched after canonicalizing input '{}' to '{}'", input_trimmed, input_canonical),
+                format!(
+                    "Matched after canonicalizing input '{}' to '{}'",
+                    input_trimmed, input_canonical
+                ),
             );
             return Ok((entity.id.clone(), confidence));
         }
@@ -75,8 +84,8 @@ pub fn resolve(
     // 4. Alias Dictionary Match
     for entity in known_entities {
         for alias in &entity.aliases {
-            if alias.eq_ignore_ascii_case(input_trimmed) 
-                || canonicalizer::canonicalize(alias) == input_canonical 
+            if alias.eq_ignore_ascii_case(input_trimmed)
+                || canonicalizer::canonicalize(alias) == input_canonical
             {
                 let confidence = Confidence::new(
                     0.90,
@@ -107,7 +116,10 @@ pub fn resolve(
         let confidence = Confidence::new(
             similarity as f32,
             "FuzzyMatch",
-            format!("Fuzzy matched with Levenshtein similarity of {:.2} against: {}", similarity, entity.canonical_name),
+            format!(
+                "Fuzzy matched with Levenshtein similarity of {:.2} against: {}",
+                similarity, entity.canonical_name
+            ),
         );
         return Ok((entity.id.clone(), confidence));
     }

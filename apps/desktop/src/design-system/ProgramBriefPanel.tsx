@@ -12,7 +12,7 @@ import { PageHeader } from "@/design-system/PageHeader";
 import { GroupedReferenceList } from "@/design-system/GroupedReferenceList";
 import { PanelScrollArea } from "@/design-system/PanelScrollArea";
 import { mapImpactDependencies, mapImpactDependents } from "@/design-system/ReferenceList";
-import { StatusBadge } from "@/design-system/StatusBadge";
+import { StatusChip } from "@/design-system/StatusChip";
 import { groupKindLabel } from "@/design-system/graph/constants/guideViewKinds";
 
 function riskStatus(risk: string | undefined): string {
@@ -99,7 +99,7 @@ export function ProgramBriefPanel({
         title={name}
         subtitle={String(intel.business_purpose ?? "")}
         actions={
-          <StatusBadge status={riskStatus(dependencyRisk)} label={`${dependencyRisk} dependency risk`} />
+          <StatusChip status={riskStatus(dependencyRisk)} label={`${dependencyRisk} dependency risk`} />
         }
       />
 

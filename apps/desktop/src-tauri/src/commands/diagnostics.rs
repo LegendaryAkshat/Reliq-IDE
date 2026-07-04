@@ -1,5 +1,5 @@
-use reliq_core::platform_version;
 use reliq_config::hardware_limits;
+use reliq_core::platform_version;
 use serde::Serialize;
 
 #[derive(Debug, Serialize)]

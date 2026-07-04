@@ -77,10 +77,17 @@ pub enum HashAlgorithm {
 }
 
 /// A trait for extracting the canonical byte representation of an object for
-/// deterministic hashing.
+/// deterministic hashing, when the object itself implements the logic.
 pub trait CanonicalSerialize {
     /// Returns the canonical bytes.
     fn canonical_bytes(&self) -> Vec<u8>;
+}
+
+/// A trait for separating the concern of canonical serialization from the
+/// domain objects themselves.
+pub trait CanonicalSerializer<T: ?Sized>: Send + Sync {
+    /// Returns the canonical bytes for the given value.
+    fn canonical_bytes(&self, value: &T) -> Vec<u8>;
 }
 
 /// A deterministic, canonical hash of a planning component.
@@ -109,10 +116,19 @@ impl PlanHash {
     /// Computes a canonical hash from an object implementing `CanonicalSerialize`.
     #[must_use]
     pub fn compute(data: &(impl CanonicalSerialize + ?Sized)) -> Self {
+        Self::compute_from_bytes(&data.canonical_bytes())
+    }
+
+    /// Computes a canonical hash using an explicit serializer.
+    #[must_use]
+    pub fn compute_with<T: ?Sized>(data: &T, serializer: &impl CanonicalSerializer<T>) -> Self {
+        Self::compute_from_bytes(&serializer.canonical_bytes(data))
+    }
+
+    fn compute_from_bytes(bytes: &[u8]) -> Self {
         use sha2::{Digest, Sha256};
-        let bytes = data.canonical_bytes();
         let mut hasher = Sha256::new();
-        hasher.update(&bytes);
+        hasher.update(bytes);
         let digest = hasher.finalize();
         let mut arr = [0u8; 32];
         arr.copy_from_slice(&digest);

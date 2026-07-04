@@ -1,7 +1,7 @@
+use super::api::PersistentSession;
+use super::screen::TerminalScreen;
 use std::thread::sleep;
 use std::time::Duration;
-use super::screen::TerminalScreen;
-use super::api::PersistentSession;
 
 /// TN3270 client: thin wrapper over a Rust-managed persistent s3270 script session.
 pub struct S3270Client {
@@ -151,10 +151,7 @@ pub fn wait_for_logon_screen(client: &mut S3270Client, max_ms: u64) -> Result<()
             continue;
         }
 
-        let reason = format!(
-            "logon panel | {}",
-            TsoLogon::logon_row_snippet_text(&text)
-        );
+        let reason = format!("logon panel | {}", TsoLogon::logon_row_snippet_text(&text));
         if let Err(msg) = stall.check(&reason) {
             eprintln!("[s3270] last cmd: {}", client.last_command());
             eprintln!("[s3270] screen:\n{text}");

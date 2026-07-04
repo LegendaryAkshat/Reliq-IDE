@@ -1,5 +1,5 @@
-use std::collections::{HashSet, HashMap};
 use reliq_knowledge_graph::{GraphStore, NodeId};
+use std::collections::{HashMap, HashSet};
 
 pub struct TarjanScc<'a> {
     store: &'a dyn GraphStore,

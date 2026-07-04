@@ -1,10 +1,10 @@
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fmt;
 use std::str::FromStr;
-use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use reliq_knowledge::{Provenance, Confidence};
+use reliq_knowledge::{Confidence, Provenance};
 
 macro_rules! define_string_id {
     ($name:ident) => {

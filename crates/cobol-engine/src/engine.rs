@@ -36,11 +36,7 @@ impl COBOLAnalysisEngine {
         if p.is_dir() {
             self.catalog.load_directory(p)
         } else if p.is_file() {
-            if self.catalog.load_file(p) {
-                1
-            } else {
-                0
-            }
+            if self.catalog.load_file(p) { 1 } else { 0 }
         } else {
             0
         }
@@ -79,11 +75,9 @@ impl COBOLAnalysisEngine {
             }
             AstRoot::Program(prog) => {
                 let rules = extract_business_rules(&prog);
-                result.summaries.push(ProgramSummary::from_program(
-                    &prog,
-                    source_file,
-                    &rules,
-                ));
+                result
+                    .summaries
+                    .push(ProgramSummary::from_program(&prog, source_file, &rules));
                 result.graph = build_graph(&prog, source_file);
                 result.programs.push(prog);
             }

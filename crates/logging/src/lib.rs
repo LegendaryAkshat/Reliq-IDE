@@ -8,7 +8,7 @@ pub use subscriber::init_logging;
 
 #[cfg(test)]
 mod tests {
-    use reliq_config::{load_config, Environment};
+    use reliq_config::{Environment, load_config};
 
     use super::*;
 

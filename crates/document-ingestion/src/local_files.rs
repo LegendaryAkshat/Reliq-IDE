@@ -1,9 +1,9 @@
+use reliq_document_processing::{normalize, parse_frontmatter};
+use reliq_knowledge::{Document, Provenance, SourceType};
+use sha2::{Digest, Sha256};
 use std::fs;
 use std::path::{Path, PathBuf};
 use walkdir::WalkDir;
-use sha2::{Digest, Sha256};
-use reliq_knowledge::{Document, SourceType, Provenance};
-use reliq_document_processing::{normalize, parse_frontmatter};
 
 use crate::adapter::{DocumentAdapter, SyncResult};
 
@@ -53,21 +53,26 @@ impl DocumentAdapter for LocalFilesAdapter {
 
     async fn authenticate(&self) -> anyhow::Result<()> {
         if !self.target_dir.exists() {
-            return Err(anyhow::anyhow!("Target directory does not exist: {:?}", self.target_dir));
+            return Err(anyhow::anyhow!(
+                "Target directory does not exist: {:?}",
+                self.target_dir
+            ));
         }
         Ok(())
     }
 
     async fn discover_documents(&self) -> anyhow::Result<Vec<String>> {
         let mut files = Vec::new();
-        for entry in WalkDir::new(&self.target_dir).into_iter().filter_map(|e| e.ok()) {
+        for entry in WalkDir::new(&self.target_dir)
+            .into_iter()
+            .filter_map(|e| e.ok())
+        {
             if entry.file_type().is_file() {
                 let path = entry.path();
-                if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
-                    if self.allowed_extensions.contains(&ext.to_lowercase()) {
+                if let Some(ext) = path.extension().and_then(|e| e.to_str())
+                    && self.allowed_extensions.contains(&ext.to_lowercase()) {
                         files.push(path.to_string_lossy().to_string());
                     }
-                }
             }
         }
         Ok(files)
@@ -77,7 +82,7 @@ impl DocumentAdapter for LocalFilesAdapter {
         let path = Path::new(id);
         let raw_content = fs::read_to_string(path)?;
         let checksum = compute_checksum(&raw_content);
-        
+
         let relative_path = path
             .strip_prefix(&self.workspace_root)
             .unwrap_or(path)
@@ -132,7 +137,9 @@ impl DocumentAdapter for LocalFilesAdapter {
                     result.created_count += 1; // Simplification: assume all are created for mock sync
                 }
                 Err(err) => {
-                    result.errors.push(format!("Failed to sync {file_path}: {err}"));
+                    result
+                        .errors
+                        .push(format!("Failed to sync {file_path}: {err}"));
                 }
             }
         }
@@ -169,13 +176,18 @@ mod tests {
         assert!(!docs.is_empty());
         assert!(docs.iter().any(|d| d.contains("test_doc.md")));
 
-        let doc = adapter.fetch_document(&file_path.to_string_lossy()).await.unwrap();
+        let doc = adapter
+            .fetch_document(&file_path.to_string_lossy())
+            .await
+            .unwrap();
         assert_eq!(doc.title, "test_doc");
         assert_eq!(doc.metadata["title"], "ATM Document");
-        assert_eq!(doc.normalized_content.trim(), "This is the body of the ATM document.");
+        assert_eq!(
+            doc.normalized_content.trim(),
+            "This is the body of the ATM document."
+        );
 
         fs::remove_file(&file_path).unwrap();
         fs::remove_dir(&temp_dir).unwrap();
     }
 }
-

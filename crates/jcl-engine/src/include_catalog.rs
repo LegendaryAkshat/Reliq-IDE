@@ -23,7 +23,9 @@ impl IncludeCatalog {
     }
 
     pub fn get(&self, member_name: &str) -> Option<&str> {
-        self.members.get(&member_name.to_uppercase()).map(|s| s.as_str())
+        self.members
+            .get(&member_name.to_uppercase())
+            .map(|s| s.as_str())
     }
 
     pub fn get_source(&self, member_name: &str) -> String {
@@ -65,7 +67,9 @@ impl IncludeCatalog {
         }
         let mut stack = vec![directory.to_path_buf()];
         while let Some(dir) = stack.pop() {
-            let Ok(entries) = std::fs::read_dir(&dir) else { continue };
+            let Ok(entries) = std::fs::read_dir(&dir) else {
+                continue;
+            };
             for entry in entries.flatten() {
                 let path = entry.path();
                 if path.is_dir() {
@@ -75,11 +79,10 @@ impl IncludeCatalog {
                         .extension()
                         .map(|e| e.to_string_lossy().to_lowercase())
                         .unwrap_or_default();
-                    if exts.contains(&ext) {
-                        if self.load_file(&path) {
+                    if exts.contains(&ext)
+                        && self.load_file(&path) {
                             count += 1;
                         }
-                    }
                 }
             }
         }

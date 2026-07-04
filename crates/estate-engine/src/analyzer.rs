@@ -2,14 +2,14 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use chrono::Utc;
-use reliq_cache_db::{index_fingerprint, CacheDb};
+use reliq_cache_db::{CacheDb, index_fingerprint};
 use reliq_cobol_engine::COBOLAnalysisEngine;
 use reliq_jcl_engine::JCLAnalysisEngine;
 use reliq_workspace::{
     AdapterArtifacts, DependencyEdge, EstateEntity, EstateSnapshot, FileRecord, IndexResult,
 };
 
-use crate::adapters::{analyze_file_for_estate, jcl_estate_artifacts_from_analysis, EngineContext};
+use crate::adapters::{EngineContext, analyze_file_for_estate, jcl_estate_artifacts_from_analysis};
 use crate::registry::analyzable_extensions;
 
 pub type ProgressCallback = Box<dyn Fn(usize, usize, &str) + Send>;
@@ -64,19 +64,18 @@ impl EstateAnalyzer {
         let db = CacheDb::new(&self.root);
         let fp = index_fingerprint(index, None);
 
-        if !force_rebuild {
-            if let Some(snap) = db.load_estate(Some(&fp)) {
-                if !snap.entities.is_empty() {
+        if !force_rebuild
+            && let Some(snap) = db.load_estate(Some(&fp))
+                && !snap.entities.is_empty() {
                     return snap;
                 }
-            }
-        }
 
         if force_rebuild {
             db.clear_estate();
         }
 
-        let allowed: std::collections::HashSet<&str> = analyzable_extensions().into_iter().collect();
+        let allowed: std::collections::HashSet<&str> =
+            analyzable_extensions().into_iter().collect();
         let mut files: Vec<PathBuf> = Vec::new();
         for (ext, entries) in &index.by_extension {
             if !allowed.contains(ext.as_str()) {
@@ -147,11 +146,10 @@ impl EstateAnalyzer {
                 result
             });
             merge_artifacts(&mut snap, &art);
-            if let Some(ref cb) = partial {
-                if (i + 1) % 10 == 0 || i + 1 == total {
+            if let Some(ref cb) = partial
+                && ((i + 1) % 10 == 0 || i + 1 == total) {
                     cb(&snap);
                 }
-            }
         }
 
         infer_entry_points(&mut snap);
@@ -306,8 +304,10 @@ pub fn recompute_stats(snap: &mut EstateSnapshot) {
         .filter(|f| f.is_entry_point)
         .map(|f| f.path.clone())
         .collect();
-    snap.stats
-        .insert("entity_count".into(), serde_json::json!(snap.entities.len()));
+    snap.stats.insert(
+        "entity_count".into(),
+        serde_json::json!(snap.entities.len()),
+    );
     snap.stats
         .insert("edge_count".into(), serde_json::json!(snap.edges.len()));
     snap.stats
@@ -318,8 +318,10 @@ pub fn recompute_stats(snap: &mut EstateSnapshot) {
         "entities_by_kind".into(),
         serde_json::to_value(&by_kind).unwrap(),
     );
-    snap.stats
-        .insert("edges_by_rel".into(), serde_json::to_value(&by_rel).unwrap());
+    snap.stats.insert(
+        "edges_by_rel".into(),
+        serde_json::to_value(&by_rel).unwrap(),
+    );
     snap.stats.insert(
         "entry_point_count".into(),
         serde_json::json!(entry_points.len()),
@@ -332,7 +334,8 @@ pub fn recompute_stats(snap: &mut EstateSnapshot) {
 fn persist_estate(db: &CacheDb, snap: &mut EstateSnapshot, fp: &str) {
     recompute_stats(snap);
     db.save_estate(snap, fp);
-    let json_path = reliq_config::project_data_dir(Path::new(&snap.root)).join("estate_knowledge.json");
+    let json_path =
+        reliq_config::project_data_dir(Path::new(&snap.root)).join("estate_knowledge.json");
     if let Some(parent) = json_path.parent() {
         let _ = std::fs::create_dir_all(parent);
     }
@@ -352,22 +355,18 @@ pub fn load_or_build_estate(
     let fp = index_fingerprint(index, None);
 
     if !force_rebuild {
-        if let Some(snap) = db.load_estate(Some(&fp)) {
-            if !snap.entities.is_empty() {
+        if let Some(snap) = db.load_estate(Some(&fp))
+            && !snap.entities.is_empty() {
                 return snap;
             }
-        }
         let json_path = reliq_config::project_data_dir(root).join("estate_knowledge.json");
-        if json_path.is_file() {
-            if let Ok(content) = std::fs::read_to_string(&json_path) {
-                if let Ok(snap) = serde_json::from_str::<EstateSnapshot>(&content) {
-                    if snap.root == root.to_string_lossy() && !snap.entities.is_empty() {
+        if json_path.is_file()
+            && let Ok(content) = std::fs::read_to_string(&json_path)
+                && let Ok(snap) = serde_json::from_str::<EstateSnapshot>(&content)
+                    && snap.root == root.to_string_lossy() && !snap.entities.is_empty() {
                         db.save_estate(&snap, &fp);
                         return snap;
                     }
-                }
-            }
-        }
     }
 
     let mut analyzer = EstateAnalyzer::new(root);

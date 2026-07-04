@@ -12,7 +12,7 @@ export function Toolbar({ children, className, left, right }: ToolbarProps) {
   return (
     <div
       className={cn(
-        "flex items-center gap-3 border-b border-overlay bg-surface-panel/80 px-4 py-2 backdrop-blur-md",
+        "relative flex items-center gap-3 border-b border-overlay bg-surface-panel/85 px-4 py-2 backdrop-blur-xl before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:h-px before:bg-gradient-to-r before:from-transparent before:via-interactive/25 before:to-transparent",
         className,
       )}
     >

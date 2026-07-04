@@ -335,6 +335,8 @@ export const api = {
         vector_semantic?: boolean;
         llm_chat?: boolean;
       };
+      memory_ready?: boolean;
+      memory_migration_version?: number;
     }>("/health"),
 
   getAiSettings: () => request<AiSettingsPublic>("/v1/settings/ai"),
@@ -619,6 +621,7 @@ export const api = {
       body: JSON.stringify({ user, password }),
     }),
 
+  /** Deferred: live FTP dataset browse — use datasetsExplorer for estate-indexed datasets. */
   datasetsList: (patterns?: string[]) =>
     request<{ datasets: { name: string; dsorg: string; recfm: string; lrecl: number }[]; denied_patterns: unknown[] }>(
       "/datasets",
@@ -758,6 +761,94 @@ export const api = {
     request<Record<string, unknown>>(`/terminal/debug/${command}`, {
       method: "POST",
       body: JSON.stringify(body ?? {}),
+    }),
+
+  memoryStatus: (projectId: string) =>
+    request<{
+      ready: boolean;
+      db_path: string;
+      migration_version: number | null;
+      run_count: number;
+      artifact_count: number;
+      fact_count: number;
+      reuse_entry_count: number;
+      facts_by_status?: Record<string, number>;
+    }>(`/v1/projects/${projectId}/memory/status`),
+
+  memoryRuns: (projectId: string, params?: { limit?: number }) =>
+    request<{
+      runs: { execution_id: string; plan_hash: string; created_at: string }[];
+    }>(
+      `/v1/projects/${projectId}/memory/runs${params?.limit ? `?limit=${params.limit}` : ""}`,
+    ),
+
+  memoryArtifacts: (projectId: string, params?: { limit?: number; q?: string }) => {
+    const search = new URLSearchParams();
+    if (params?.limit) search.set("limit", String(params.limit));
+    if (params?.q) search.set("q", params.q);
+    const qs = search.toString();
+    return request<{
+      artifacts: {
+        artifact_id: string;
+        execution_id: string;
+        artifact_type: string;
+        content_hash: string;
+        created_at: string;
+      }[];
+    }>(`/v1/projects/${projectId}/memory/artifacts${qs ? `?${qs}` : ""}`);
+  },
+
+  memoryMetrics: (projectId: string) =>
+    request<{
+      reuse: {
+        execution_state: string;
+        tasks_reused: number;
+        tasks_executed: number;
+        tasks_skipped: number;
+        fingerprint_misses: number;
+        cache_hits: number;
+        artifacts_loaded: number;
+        stages_executed: number;
+        execution_id?: string | null;
+      };
+      totals: { runs: number; artifacts: number; reuse_entries: number };
+    }>(`/v1/projects/${projectId}/memory/metrics`),
+
+  memorySettings: (projectId: string) =>
+    request<{ db_path: string; reuse_enabled: boolean }>(
+      `/v1/projects/${projectId}/memory/settings`,
+    ),
+
+  memoryClearReuse: (projectId: string) =>
+    request<{ cleared: number }>(`/v1/projects/${projectId}/memory/clear-reuse`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    }),
+
+  agentsExecute: (
+    projectId: string,
+    body: { capability: string; query?: string; input?: Record<string, unknown> },
+  ) =>
+    request<{
+      state: string;
+      completed: boolean;
+      execution_id: string;
+      artifact_keys: string[];
+      reuse: {
+        tasks_reused: number;
+        tasks_executed: number;
+        tasks_skipped: number;
+        fingerprint_misses: number;
+        lookup_latency_ms: number;
+      };
+      metrics: {
+        cache_hits: number;
+        artifacts_loaded: number;
+        stages_executed: number;
+      };
+    }>(`/v1/projects/${projectId}/agents/execute`, {
+      method: "POST",
+      body: JSON.stringify(body),
     }),
 };
 

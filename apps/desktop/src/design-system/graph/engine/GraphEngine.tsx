@@ -60,6 +60,9 @@ interface GraphEngineProps {
   onSelect?: (nodeId: string, kind: string, name: string) => void;
   onRecenter?: (nodeId: string, kind: string, name: string) => void;
   onOpenNode?: (nodeId: string, kind: string, name: string) => void;
+  onExpandNode?: (nodeId: string, kind: string, name: string) => void;
+  onCollapseNode?: (nodeId: string) => void;
+  expandedNodeIds?: Set<string>;
   onClusterExpand?: () => void;
   emptyMessage?: string;
   compact?: boolean;
@@ -75,11 +78,36 @@ function animateNodePositions(from: Node[], to: Node[]): Node[] {
   });
 }
 
+function enrichNodeData(
+  node: Node,
+  expandedNodeIds: Set<string>,
+  onExpandNode?: (nodeId: string, kind: string, name: string) => void,
+  onCollapseNode?: (nodeId: string) => void,
+): Node {
+  const d = node.data as { kind: string; label: string; expandable?: boolean; child_count?: number };
+  const isExpanded = expandedNodeIds.has(node.id);
+  return {
+    ...node,
+    data: {
+      ...node.data,
+      is_expanded: isExpanded,
+      onExpand:
+        d.expandable && (d.child_count ?? 0) > 0 && !isExpanded && onExpandNode
+          ? () => onExpandNode(node.id, d.kind, d.label)
+          : undefined,
+      onCollapse: isExpanded && onCollapseNode ? () => onCollapseNode(node.id) : undefined,
+    },
+  };
+}
+
 function GraphEngineInner(
   {
     data,
     onSelect,
     onOpenNode,
+    onExpandNode,
+    onCollapseNode,
+    expandedNodeIds = new Set<string>(),
     onClusterExpand,
     emptyMessage = "No dependencies within the selected depth.",
     compact = false,
@@ -189,7 +217,9 @@ function GraphEngineInner(
       if (cancelled) return;
 
       const pinned = useGraphStore.getState().pinnedNodeIds;
-      const merged = mergeLayoutWithPinned(layouted, pinned, prevNodesRef.current);
+      const merged = mergeLayoutWithPinned(layouted, pinned, prevNodesRef.current).map((n) =>
+        enrichNodeData(n, expandedNodeIds, onExpandNode, onCollapseNode),
+      );
       prevNodesRef.current = animateNodePositions(prevNodesRef.current, merged);
 
       const zoneNodes =
@@ -222,21 +252,24 @@ function GraphEngineInner(
     return () => {
       cancelled = true;
     };
-  }, [structuralKey, layoutTick, relayoutTick, layoutKind, showEdgeLabels, structuralFlow.nodes, structuralFlow.edges, fitGraph, setLayoutAnimating, setNodes, setEdges]);
+  }, [structuralKey, layoutTick, relayoutTick, layoutKind, showEdgeLabels, structuralFlow.nodes, structuralFlow.edges, fitGraph, setLayoutAnimating, setNodes, setEdges, expandedNodeIds, onExpandNode, onCollapseNode]);
 
   useEffect(() => {
     if (!nodes.length) return;
 
     setNodes((nds) =>
-      nds.map((n) => ({
-        ...n,
-        data: {
-          ...(n.data as object),
-          faded: focusMode ? fadedNodeIds.has(n.id) : false,
-          highlighted: focusMode ? highlightedNodeIds.has(n.id) : false,
-          flashing: flashNodeId === n.id,
-        },
-      })),
+      nds.map((n) => {
+        const enriched = enrichNodeData(n, expandedNodeIds, onExpandNode, onCollapseNode);
+        return {
+          ...enriched,
+          data: {
+            ...(enriched.data as object),
+            faded: focusMode ? fadedNodeIds.has(n.id) : false,
+            highlighted: focusMode ? highlightedNodeIds.has(n.id) : false,
+            flashing: flashNodeId === n.id,
+          },
+        };
+      }),
     );
     setEdges((eds) =>
       eds.map((e) => ({
@@ -248,7 +281,7 @@ function GraphEngineInner(
         },
       })),
     );
-  }, [focusMode, highlightedNodeIds, highlightedEdgeIds, fadedNodeIds, flashNodeId, nodes.length, setNodes, setEdges]);
+  }, [focusMode, highlightedNodeIds, highlightedEdgeIds, fadedNodeIds, flashNodeId, nodes.length, setNodes, setEdges, expandedNodeIds, onExpandNode, onCollapseNode]);
 
   useOnViewportChange({
     onEnd: (vp) => setViewport(vp),
@@ -277,12 +310,7 @@ function GraphEngineInner(
       const d = node.data as { kind: string; label: string };
       if (isClusterNodeId(node.id)) {
         const kind = clusterKindFromId(node.id);
-        showToast(
-          kind
-            ? `Switch to Expert view to explore all ${d.label} on the graph`
-            : "Switch to Expert view to explore this group on the graph",
-          "info",
-        );
+        showToast("Expanding grouped nodes…", "info");
         onClusterExpand?.();
         return;
       }

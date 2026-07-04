@@ -4,7 +4,7 @@ use std::path::Path;
 use std::sync::LazyLock;
 
 use regex::Regex;
-use reliq_workspace::{dependents_of, EstateQueryEngine, EstateSnapshot, WorkspaceResponse};
+use reliq_workspace::{EstateQueryEngine, EstateSnapshot, WorkspaceResponse, dependents_of};
 use serde_json::json;
 
 use crate::retrieval::{RagMode, RetrievalBundle, RetrievalHit};
@@ -153,7 +153,12 @@ pub fn build_project_overview(
         kind: "estate".into(),
         detail: format!(
             "{} programs · {} copybooks · {} JCL jobs · {} tables · {} entities · {} edges",
-            overview.programs, overview.copybooks, overview.jcl_jobs, overview.tables, overview.entities, overview.edges
+            overview.programs,
+            overview.copybooks,
+            overview.jcl_jobs,
+            overview.tables,
+            overview.entities,
+            overview.edges
         ),
         citation: root.to_string_lossy().to_string(),
         score: 1.0,
@@ -202,7 +207,10 @@ fn format_overview_context(overview: &ProjectOverview) -> String {
         }
     }
     if !overview.entry_points.is_empty() {
-        lines.push(format!("Entry points: {}", overview.entry_points.join(", ")));
+        lines.push(format!(
+            "Entry points: {}",
+            overview.entry_points.join(", ")
+        ));
     }
     lines.join("\n")
 }
@@ -249,7 +257,10 @@ pub fn format_overview_answer(bundle: &RetrievalBundle, _question: &str) -> Stri
 
     if !overview.entry_points.is_empty() {
         lines.push(String::new());
-        lines.push(format!("Entry points: {}", overview.entry_points.join(", ")));
+        lines.push(format!(
+            "Entry points: {}",
+            overview.entry_points.join(", ")
+        ));
     }
 
     lines.join("\n")
@@ -258,8 +269,8 @@ pub fn format_overview_answer(bundle: &RetrievalBundle, _question: &str) -> Stri
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::HashMap;
     use reliq_workspace::entity_id;
+    use std::collections::HashMap;
 
     fn sample_store() -> EstateSnapshot {
         let mut store = EstateSnapshot::empty(Path::new("/tmp/carddemo"));

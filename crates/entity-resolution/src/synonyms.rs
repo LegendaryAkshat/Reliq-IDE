@@ -56,6 +56,9 @@ mod tests {
         assert_eq!(get_synonym("BAL"), Some("BALANCE"));
         assert_eq!(get_synonym("unknown"), None);
 
-        assert_eq!(expand_abbreviations("atm-witdl-lmt"), "ATM_WITHDRAWAL_LIMIT");
+        assert_eq!(
+            expand_abbreviations("atm-witdl-lmt"),
+            "ATM_WITHDRAWAL_LIMIT"
+        );
     }
 }

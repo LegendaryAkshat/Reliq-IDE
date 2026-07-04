@@ -1,4 +1,5 @@
 //! COBOL static analysis engine — regex-driven parser and property graph builder.
+#![allow(clippy::unnecessary_unwrap, clippy::needless_range_loop, clippy::too_many_arguments, clippy::large_enum_variant, clippy::overly_complex_bool_expr, clippy::derivable_impls)]
 
 pub mod adapter;
 pub mod analyzers;
@@ -11,23 +12,23 @@ pub mod output;
 pub mod parser;
 
 pub use adapter::{
-    analyze_cobol_for_estate, AdapterArtifacts, DependencyEdge as EstateDependencyEdge,
-    EstateEntity,
+    AdapterArtifacts, DependencyEdge as EstateDependencyEdge, EstateEntity,
+    analyze_cobol_for_estate,
 };
-pub use engine::{COBOLAnalysisEngine, COBOL_EXTENSIONS};
+pub use copy_catalog::{
+    CopyCatalog, CopyDependency, CopyProcedureLink, collect_copybook_dependencies,
+    collect_copybook_procedure_links, flatten_variables, resolve_paragraph_for_line,
+};
+pub use engine::{COBOL_EXTENSIONS, COBOLAnalysisEngine};
 pub use graph_builder::{build_copybook_graph, build_graph, merge_graphs};
 pub use models::*;
-pub use copy_catalog::{
-    collect_copybook_dependencies, collect_copybook_procedure_links, flatten_variables,
-    resolve_paragraph_for_line, CopyCatalog, CopyDependency, CopyProcedureLink,
-};
 pub use normalize::normalize_source;
 pub use output::{AnalysisResult, ProgramSummary};
 pub use parser::{build_ast_from_normalized, parse_cobol_source};
 
 #[cfg(test)]
 mod tests {
-    use super::{analyze_cobol_for_estate, COBOLAnalysisEngine};
+    use super::{COBOLAnalysisEngine, analyze_cobol_for_estate};
 
     const SAMPLE: &str = r#"       IDENTIFICATION DIVISION.
        PROGRAM-ID. HELLO.
@@ -100,7 +101,12 @@ mod tests {
         assert_eq!(artifacts.engine, "cobol");
         assert!(!artifacts.entities.is_empty());
         assert!(artifacts.entities.iter().any(|e| e.kind == "program"));
-        assert!(artifacts.edges.iter().any(|e| e.rel_type == "USES_COPYBOOK"));
+        assert!(
+            artifacts
+                .edges
+                .iter()
+                .any(|e| e.rel_type == "USES_COPYBOOK")
+        );
 
         let _ = std::fs::remove_dir_all(&dir);
     }

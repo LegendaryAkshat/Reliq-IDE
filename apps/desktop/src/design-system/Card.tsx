@@ -19,14 +19,18 @@ export function Card({ children, hover = false, padding = "md", elevated = true,
   return (
     <div
       className={cn(
-        "rounded-xl border border-overlay bg-surface-card",
+        "relative rounded-xl border border-overlay bg-surface-card",
         elevated && "shadow-elevation-2",
-        hover && "transition-all duration-200 hover:border-overlay-strong hover:shadow-elevation-3 hover:-translate-y-0.5",
+        hover &&
+          "transition-all duration-300 hover:border-interactive/25 hover:shadow-elevation-3 hover:-translate-y-0.5",
         paddingMap[padding],
         className,
       )}
       {...props}
     >
+      {elevated && (
+        <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-interactive/30 to-transparent" />
+      )}
       {children}
     </div>
   );

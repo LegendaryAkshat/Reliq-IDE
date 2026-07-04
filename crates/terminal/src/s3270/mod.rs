@@ -5,5 +5,5 @@ mod client;
 pub mod screen;
 
 pub use api::PersistentSession;
-pub use client::{wait_for_logon_screen, S3270Client};
-pub use screen::{TerminalScreen, COLS, ROWS};
+pub use client::{S3270Client, wait_for_logon_screen};
+pub use screen::{COLS, ROWS, TerminalScreen};

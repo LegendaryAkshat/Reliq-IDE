@@ -1,30 +1,33 @@
 //! Workspace management module for RELIQ.
 
+mod entry_program;
 mod error;
+mod feedback;
+mod file_preview;
+mod neo4j_export;
+mod queries;
 mod service;
 mod store;
-mod queries;
 mod subgraph;
-mod entry_program;
-mod feedback;
-mod neo4j_export;
 mod used_by;
-mod file_preview;
 
-pub use file_preview::{classify_file_preview, FilePreviewKind};
+pub use file_preview::{FilePreviewKind, classify_file_preview};
 
-pub use store::{entity_id, dependencies_of, dependents_of, entities_by_kind, find_entity_by_name, resolve_entity};
-pub use queries::EstateQueryEngine;
-pub use subgraph::build_subgraph;
 pub use entry_program::pick_entry_program;
 pub use feedback::{apply_feedback, list_feedback, new_feedback};
 pub use neo4j_export::export_estate_cypher_script;
-pub use used_by::{collect_file_used_by, used_by_to_json, UsedByEntry};
+pub use queries::EstateQueryEngine;
+pub use store::{
+    dependencies_of, dependents_of, entities_by_kind, entity_id, find_entity_by_name,
+    resolve_entity,
+};
+pub use subgraph::build_subgraph;
+pub use used_by::{UsedByEntry, collect_file_used_by, used_by_to_json};
 
 pub use error::WorkspaceError;
 pub use service::{
-    index_codebase, invalidate_project_estate, project_ignore_dirs, set_project_index,
-    WorkspaceService, FileEntry, IndexResult,
+    FileEntry, IndexResult, WorkspaceService, index_codebase, invalidate_project_estate,
+    project_ignore_dirs, set_project_index,
 };
 
 use serde::{Deserialize, Serialize};
@@ -232,7 +235,12 @@ pub fn resolve_repo_root() -> String {
         if path.join("api").join("server.py").exists() {
             return path.to_string_lossy().into_owned();
         }
-        if path.join("AI_Code_Analyzer").join("api").join("server.py").exists() {
+        if path
+            .join("AI_Code_Analyzer")
+            .join("api")
+            .join("server.py")
+            .exists()
+        {
             return path.join("AI_Code_Analyzer").to_string_lossy().into_owned();
         }
         if !path.pop() {
@@ -253,7 +261,11 @@ mod tests {
         fs::create_dir_all(&temp_dir).unwrap();
 
         let file1 = temp_dir.join("test.cbl");
-        fs::write(&file1, "       IDENTIFICATION DIVISION.\r\n       PROGRAM-ID. HELLO.\r\n").unwrap();
+        fs::write(
+            &file1,
+            "       IDENTIFICATION DIVISION.\r\n       PROGRAM-ID. HELLO.\r\n",
+        )
+        .unwrap();
 
         let file2 = temp_dir.join("ignored.txt");
         fs::write(&file2, "some dummy text").unwrap();
@@ -261,7 +273,9 @@ mod tests {
         let service = create_service();
 
         // 1. Register project
-        let reg = service.register_project(temp_dir.clone(), "TestProject".to_string()).unwrap();
+        let reg = service
+            .register_project(temp_dir.clone(), "TestProject".to_string())
+            .unwrap();
         assert_eq!(reg.name, "TestProject");
         assert_eq!(reg.status, "active");
 
@@ -282,16 +296,28 @@ mod tests {
         // 4. Read file content
         let file_resp = service.get_file(&reg.project_id, "test.cbl").unwrap();
         assert_eq!(file_resp.name, "test.cbl");
-        assert_eq!(file_resp.content, "       IDENTIFICATION DIVISION.\n       PROGRAM-ID. HELLO.\n");
+        assert_eq!(
+            file_resp.content,
+            "       IDENTIFICATION DIVISION.\n       PROGRAM-ID. HELLO.\n"
+        );
         assert_eq!(file_resp.line_count, 3);
 
         // 5. Save file changes
-        let save_resp = service.save_file(&reg.project_id, "test.cbl", "       IDENTIFICATION DIVISION.\n       PROGRAM-ID. HELLO-NEW.\n").unwrap();
+        let save_resp = service
+            .save_file(
+                &reg.project_id,
+                "test.cbl",
+                "       IDENTIFICATION DIVISION.\n       PROGRAM-ID. HELLO-NEW.\n",
+            )
+            .unwrap();
         assert!(save_resp.saved);
 
         // 6. Verify changed content
         let file_resp_updated = service.get_file(&reg.project_id, "test.cbl").unwrap();
-        assert_eq!(file_resp_updated.content, "       IDENTIFICATION DIVISION.\n       PROGRAM-ID. HELLO-NEW.\n");
+        assert_eq!(
+            file_resp_updated.content,
+            "       IDENTIFICATION DIVISION.\n       PROGRAM-ID. HELLO-NEW.\n"
+        );
 
         // Clean up temp dir
         let _ = fs::remove_dir_all(&temp_dir);

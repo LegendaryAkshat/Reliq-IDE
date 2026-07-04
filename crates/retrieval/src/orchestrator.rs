@@ -1,17 +1,17 @@
-use std::sync::Arc;
 use chrono::Utc;
+use std::sync::Arc;
 
-use reliq_knowledge_graph::store::GraphStore;
-use crate::query::RetrievalQuery;
-use crate::ids::{RetrieverId, PipelineVersion, SchemaVersion};
-use crate::registry::{RetrieverRegistry, FilterRegistry, FusionRegistry};
-use crate::planner::RetrievalPlanner;
-use crate::context_builder::ContextBuilder;
-use crate::ranking::RetrievalRanker;
+use crate::cache::{ContextCache, FusionCache, RetrievalCache};
 use crate::context::RetrievalContext;
-use crate::manifest::{RetrievalManifest, ExecutionStep, ExecutionTrace};
-use crate::metrics::{OrchestrationMetrics, StageTiming, RetrievalStage};
-use crate::cache::{ContextCache, RetrievalCache, FusionCache};
+use crate::context_builder::ContextBuilder;
+use crate::ids::{PipelineVersion, RetrieverId, SchemaVersion};
+use crate::manifest::{ExecutionStep, ExecutionTrace, RetrievalManifest};
+use crate::metrics::{OrchestrationMetrics, RetrievalStage, StageTiming};
+use crate::planner::RetrievalPlanner;
+use crate::query::RetrievalQuery;
+use crate::ranking::RetrievalRanker;
+use crate::registry::{FilterRegistry, FusionRegistry, RetrieverRegistry};
+use reliq_knowledge_graph::store::GraphStore;
 
 pub struct RetrievalOrchestrator {
     retriever_registry: RetrieverRegistry,
@@ -59,7 +59,9 @@ impl RetrievalOrchestrator {
 
         let plan_start = Utc::now();
         let plan = self.planner.plan(query.clone());
-        let plan_duration = Utc::now().signed_duration_since(plan_start).num_milliseconds() as u64;
+        let plan_duration = Utc::now()
+            .signed_duration_since(plan_start)
+            .num_milliseconds() as u64;
         stages.push(StageTiming {
             stage: RetrievalStage::Planning,
             duration_ms: plan_duration,
@@ -86,9 +88,11 @@ impl RetrievalOrchestrator {
                 for retriever in active_retrievers {
                     let step_start = Utc::now();
                     let res = retriever.retrieve(&query).await?;
-                    let step_duration = Utc::now().signed_duration_since(step_start).num_milliseconds() as u64;
+                    let step_duration = Utc::now()
+                        .signed_duration_since(step_start)
+                        .num_milliseconds() as u64;
                     let count = res.len();
-                    
+
                     raw_results.extend(res);
                     retrievers_executed.push(RetrieverId::new(retriever.name()));
 
@@ -104,15 +108,21 @@ impl RetrievalOrchestrator {
             self.retrieval_cache.insert(&query, raw_results.clone());
         }
 
-        let retrieval_duration = Utc::now().signed_duration_since(retrieval_start).num_milliseconds() as u64;
+        let retrieval_duration = Utc::now()
+            .signed_duration_since(retrieval_start)
+            .num_milliseconds() as u64;
         stages.push(StageTiming {
             stage: RetrievalStage::Retrieval,
             duration_ms: retrieval_duration,
         });
 
         let fusion_start = Utc::now();
-        let fusion_strategy = self.fusion_registry.get(&plan.fusion_strategy)
-            .ok_or_else(|| anyhow::anyhow!("Fusion strategy '{}' not registered", plan.fusion_strategy))?;
+        let fusion_strategy = self
+            .fusion_registry
+            .get(&plan.fusion_strategy)
+            .ok_or_else(|| {
+                anyhow::anyhow!("Fusion strategy '{}' not registered", plan.fusion_strategy)
+            })?;
 
         cache_lookup_count += 1;
         let fused_results = if let Some(cached_fusion) = self.fusion_cache.get(&plan) {
@@ -123,7 +133,9 @@ impl RetrievalOrchestrator {
             res
         };
 
-        let fusion_duration = Utc::now().signed_duration_since(fusion_start).num_milliseconds() as u64;
+        let fusion_duration = Utc::now()
+            .signed_duration_since(fusion_start)
+            .num_milliseconds() as u64;
         stages.push(StageTiming {
             stage: RetrievalStage::Fusion,
             duration_ms: fusion_duration,
@@ -144,7 +156,9 @@ impl RetrievalOrchestrator {
             if let Some(filter) = self.filter_registry.get_filter_by_kind(filter_kind) {
                 let step_start = Utc::now();
                 filtered_results = filter.apply(filtered_results);
-                let step_duration = Utc::now().signed_duration_since(step_start).num_milliseconds() as u64;
+                let step_duration = Utc::now()
+                    .signed_duration_since(step_start)
+                    .num_milliseconds() as u64;
                 filters_applied.push(filter_kind);
 
                 steps.push(ExecutionStep {
@@ -157,7 +171,9 @@ impl RetrievalOrchestrator {
             }
         }
 
-        let filter_duration = Utc::now().signed_duration_since(filter_start).num_milliseconds() as u64;
+        let filter_duration = Utc::now()
+            .signed_duration_since(filter_start)
+            .num_milliseconds() as u64;
         stages.push(StageTiming {
             stage: RetrievalStage::Filtering,
             duration_ms: filter_duration,
@@ -165,7 +181,9 @@ impl RetrievalOrchestrator {
 
         let ranking_start = Utc::now();
         let ranked_results = RetrievalRanker::rank(filtered_results, &plan.ranking_policy);
-        let ranking_duration = Utc::now().signed_duration_since(ranking_start).num_milliseconds() as u64;
+        let ranking_duration = Utc::now()
+            .signed_duration_since(ranking_start)
+            .num_milliseconds() as u64;
         stages.push(StageTiming {
             stage: RetrievalStage::Ranking,
             duration_ms: ranking_duration,
@@ -179,7 +197,9 @@ impl RetrievalOrchestrator {
         });
 
         let builder_start = Utc::now();
-        let total_latency = Utc::now().signed_duration_since(total_start).num_milliseconds() as u64;
+        let total_latency = Utc::now()
+            .signed_duration_since(total_start)
+            .num_milliseconds() as u64;
 
         let orchestration_metrics = OrchestrationMetrics {
             stages: stages.clone(),
@@ -194,20 +214,29 @@ impl RetrievalOrchestrator {
             fusion_strategy: plan.fusion_strategy.clone(),
             filters_applied,
             execution_metrics: orchestration_metrics,
-            execution_trace: ExecutionTrace { steps: steps.clone() },
+            execution_trace: ExecutionTrace {
+                steps: steps.clone(),
+            },
             pipeline_version: plan.pipeline_version.clone(),
             schema_version: SchemaVersion::new("1.0.0"),
             generated_at: Utc::now(),
         };
 
-        let mut context = self.context_builder.build(&query, manifest, ranked_results, &raw_results).await?;
-        let builder_duration = Utc::now().signed_duration_since(builder_start).num_milliseconds() as u64;
+        let mut context = self
+            .context_builder
+            .build(&query, manifest, ranked_results, &raw_results)
+            .await?;
+        let builder_duration = Utc::now()
+            .signed_duration_since(builder_start)
+            .num_milliseconds() as u64;
         stages.push(StageTiming {
             stage: RetrievalStage::ContextBuilding,
             duration_ms: builder_duration,
         });
 
-        let final_latency = Utc::now().signed_duration_since(total_start).num_milliseconds() as u64;
+        let final_latency = Utc::now()
+            .signed_duration_since(total_start)
+            .num_milliseconds() as u64;
         context.manifest.execution_metrics.stages = stages;
         context.manifest.execution_metrics.total_latency_ms = final_latency;
 

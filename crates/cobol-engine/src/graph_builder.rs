@@ -31,7 +31,10 @@ fn edge(
 }
 
 fn json_props(pairs: &[(&str, serde_json::Value)]) -> HashMap<String, serde_json::Value> {
-    pairs.iter().map(|(k, v)| (k.to_string(), v.clone())).collect()
+    pairs
+        .iter()
+        .map(|(k, v)| (k.to_string(), v.clone()))
+        .collect()
 }
 
 /// Full enterprise dependency graph for a single COBOL program.
@@ -50,7 +53,10 @@ pub fn build_graph(program: &ProgramNode, source_file: &str) -> COBOLGraph {
                 ("program_type", serde_json::json!(program.program_type)),
                 ("author", serde_json::json!(program.author)),
                 ("source_file", serde_json::json!(source_file)),
-                ("paragraph_count", serde_json::json!(program.paragraphs.len())),
+                (
+                    "paragraph_count",
+                    serde_json::json!(program.paragraphs.len()),
+                ),
                 (
                     "working_storage_count",
                     serde_json::json!(program.working_storage.len()),
@@ -127,8 +133,11 @@ pub fn build_graph(program: &ProgramNode, source_file: &str) -> COBOLGraph {
         .collect();
     add_var_nodes(&mut graph, &all_vars, &prog_nid, pid);
 
-    let para_set: std::collections::HashSet<String> =
-        program.paragraphs.iter().map(|p| p.name.to_uppercase()).collect();
+    let para_set: std::collections::HashSet<String> = program
+        .paragraphs
+        .iter()
+        .map(|p| p.name.to_uppercase())
+        .collect();
 
     for para in &program.paragraphs {
         let par_nid = nid("Paragraph", &format!("{pid}.{}", para.name));
@@ -417,7 +426,10 @@ pub fn build_graph(program: &ProgramNode, source_file: &str) -> COBOLGraph {
         }
 
         for eh in &para.error_handlers {
-            let eh_nid = nid("ErrorHandler", &format!("{pid}.{}.{}", para.name, eh.handler_type));
+            let eh_nid = nid(
+                "ErrorHandler",
+                &format!("{pid}.{}.{}", para.name, eh.handler_type),
+            );
             add(
                 &mut graph,
                 GraphNode {
@@ -491,7 +503,10 @@ pub fn build_graph(program: &ProgramNode, source_file: &str) -> COBOLGraph {
             json_props(&[
                 ("operation", serde_json::json!(e.operation)),
                 ("paragraph", serde_json::json!(e.paragraph)),
-                ("expression", serde_json::json!(&expr.chars().take(120).collect::<String>())),
+                (
+                    "expression",
+                    serde_json::json!(&expr.chars().take(120).collect::<String>()),
+                ),
             ]),
             None,
         );
@@ -520,28 +535,44 @@ pub fn build_graph(program: &ProgramNode, source_file: &str) -> COBOLGraph {
                 source: None,
             },
         );
-        edge(&mut graph, &prog_nid, &rnid, "EVALUATES", HashMap::new(), None);
+        edge(
+            &mut graph,
+            &prog_nid,
+            &rnid,
+            "EVALUATES",
+            HashMap::new(),
+            None,
+        );
         if let Some(ref para_name) = rule.paragraph {
             let par_nid = nid("Paragraph", &format!("{pid}.{para_name}"));
-            edge(&mut graph, &par_nid, &rnid, "TRIGGERS", HashMap::new(), None);
+            edge(
+                &mut graph,
+                &par_nid,
+                &rnid,
+                "TRIGGERS",
+                HashMap::new(),
+                None,
+            );
         }
     }
 
     let efg = build_error_flow(program);
     for abend in &efg.abend_paragraphs {
         let abend_nid = nid("Paragraph", &format!("{pid}.{abend}"));
-        edge(&mut graph, &prog_nid, &abend_nid, "ON_ERROR", HashMap::new(), None);
+        edge(
+            &mut graph,
+            &prog_nid,
+            &abend_nid,
+            "ON_ERROR",
+            HashMap::new(),
+            None,
+        );
     }
 
     graph
 }
 
-fn add_var_nodes(
-    graph: &mut COBOLGraph,
-    variables: &[&VariableNode],
-    prog_nid: &str,
-    pid: &str,
-) {
+fn add_var_nodes(graph: &mut COBOLGraph, variables: &[&VariableNode], prog_nid: &str, pid: &str) {
     for var in variables {
         let vid = nid("Variable", &format!("{pid}.{}", var.name));
         add(

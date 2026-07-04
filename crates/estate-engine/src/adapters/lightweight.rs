@@ -5,10 +5,11 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use reliq_workspace::{entity_id, AdapterArtifacts, DependencyEdge, EstateEntity};
+use reliq_workspace::{AdapterArtifacts, DependencyEdge, EstateEntity, entity_id};
 
-static SQL_TABLE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?i)\b(?:FROM|JOIN|INTO|UPDATE|TABLE)\s+([A-Z0-9_$.#]+)").unwrap());
+static SQL_TABLE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)\b(?:FROM|JOIN|INTO|UPDATE|TABLE)\s+([A-Z0-9_$.#]+)").unwrap()
+});
 static SQL_CREATE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)CREATE\s+TABLE\s+([A-Z0-9_$.#]+)").unwrap());
 static SQL_INCLUDE: LazyLock<Regex> =
@@ -19,8 +20,7 @@ static PY_IMPORT: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)^\s*(?:from|import)\s+([a-zA-Z0-9_.]+)").unwrap());
 static COPY_REF: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)\bCOPY\s+([A-Z0-9\-]+)").unwrap());
-static DSN_REF: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?i)DSN=([A-Z0-9._\-]+)").unwrap());
+static DSN_REF: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)DSN=([A-Z0-9._\-]+)").unwrap());
 
 fn file_entity(path: &Path, kind: &str, _engine: &str) -> EstateEntity {
     let name = path
@@ -61,7 +61,8 @@ pub fn analyze_sql_for_estate(path: &Path) -> AdapterArtifacts {
             source_files: vec![p.to_string_lossy().to_string()],
             line_count: 0,
         });
-        art.edges.push(DependencyEdge::new(&script.id, &tid, "REFERENCES", &p));
+        art.edges
+            .push(DependencyEdge::new(&script.id, &tid, "REFERENCES", &p));
     }
     for cap in SQL_TABLE.captures_iter(&content) {
         let tbl = cap[1].to_uppercase();
@@ -79,7 +80,8 @@ pub fn analyze_sql_for_estate(path: &Path) -> AdapterArtifacts {
                 line_count: 0,
             });
         }
-        art.edges.push(DependencyEdge::new(&script.id, &tid, "REFERENCES", &p));
+        art.edges
+            .push(DependencyEdge::new(&script.id, &tid, "REFERENCES", &p));
     }
     for cap in SQL_INCLUDE.captures_iter(&content) {
         let iid = entity_id("sql_include", &cap[1].to_uppercase());
@@ -91,7 +93,8 @@ pub fn analyze_sql_for_estate(path: &Path) -> AdapterArtifacts {
             source_files: vec![],
             line_count: 0,
         });
-        art.edges.push(DependencyEdge::new(&script.id, &iid, "SQL_INCLUDE", &p));
+        art.edges
+            .push(DependencyEdge::new(&script.id, &iid, "SQL_INCLUDE", &p));
     }
     art
 }
@@ -115,11 +118,13 @@ pub fn analyze_shell_for_estate(path: &Path) -> AdapterArtifacts {
             .to_string_lossy()
             .to_uppercase();
         let tid = entity_id("generic_asset", &target);
-        art.edges.push(DependencyEdge::new(&script.id, &tid, "INVOKES", &p));
+        art.edges
+            .push(DependencyEdge::new(&script.id, &tid, "INVOKES", &p));
     }
     for cap in DSN_REF.captures_iter(&content) {
         let did = entity_id("dataset", &cap[1].to_uppercase());
-        art.edges.push(DependencyEdge::new(&script.id, &did, "REFERENCES", &p));
+        art.edges
+            .push(DependencyEdge::new(&script.id, &did, "REFERENCES", &p));
     }
     art
 }
@@ -135,7 +140,8 @@ pub fn analyze_python_for_estate(path: &Path) -> AdapterArtifacts {
         if let Some(cap) = PY_IMPORT.captures(line) {
             let imp = cap[1].replace('.', "_").to_uppercase();
             let iid = entity_id("generic_asset", &imp);
-            art.edges.push(DependencyEdge::new(&module.id, &iid, "IMPORTS", &p));
+            art.edges
+                .push(DependencyEdge::new(&module.id, &iid, "IMPORTS", &p));
         }
     }
     art
@@ -159,7 +165,8 @@ pub fn analyze_config_for_estate(path: &Path) -> AdapterArtifacts {
                     .to_uppercase();
                 if ref_name.len() >= 3 {
                     let rid = entity_id("generic_asset", &ref_name);
-                    art.edges.push(DependencyEdge::new(&cfg.id, &rid, "CONFIGURES", &p));
+                    art.edges
+                        .push(DependencyEdge::new(&cfg.id, &rid, "CONFIGURES", &p));
                 }
             }
         }
@@ -185,11 +192,13 @@ pub fn analyze_generic_for_estate(path: &Path) -> AdapterArtifacts {
     art.entities.push(asset.clone());
     for cap in COPY_REF.captures_iter(&content) {
         let cid = entity_id("copybook", &cap[1].to_uppercase());
-        art.edges.push(DependencyEdge::new(&asset.id, &cid, "REFERENCES", &p));
+        art.edges
+            .push(DependencyEdge::new(&asset.id, &cid, "REFERENCES", &p));
     }
     for cap in DSN_REF.captures_iter(&content) {
         let did = entity_id("dataset", &cap[1].to_uppercase());
-        art.edges.push(DependencyEdge::new(&asset.id, &did, "REFERENCES", &p));
+        art.edges
+            .push(DependencyEdge::new(&asset.id, &did, "REFERENCES", &p));
     }
     art
 }

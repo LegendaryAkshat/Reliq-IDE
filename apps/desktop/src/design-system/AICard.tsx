@@ -56,7 +56,7 @@ export function AICard({ title, children, confidence, timestamp, subtitle, class
   return (
     <div
       className={cn(
-        "ai-card group relative shrink-0 overflow-visible rounded-xl border border-overlay bg-surface-card shadow-elevation-2 transition-all duration-200 hover:border-overlay-strong",
+        "ai-card group relative shrink-0 overflow-visible rounded-xl border border-overlay bg-surface-card shadow-elevation-2 transition-all duration-300 hover:border-interactive/25 hover:shadow-elevation-3",
         className,
       )}
     >

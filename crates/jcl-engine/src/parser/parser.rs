@@ -57,11 +57,7 @@ impl JCLParser {
         }
     }
 
-    pub fn parse_parameters(
-        &self,
-        tokens: &[Token],
-        start: usize,
-    ) -> (Vec<ParseParameter>, usize) {
+    pub fn parse_parameters(&self, tokens: &[Token], start: usize) -> (Vec<ParseParameter>, usize) {
         let mut params = Vec::new();
         let mut i = start;
         let n = tokens.len();
@@ -80,19 +76,13 @@ impl JCLParser {
         (params, i)
     }
 
-    fn parse_parameter(
-        &self,
-        tokens: &[Token],
-        i: usize,
-    ) -> (Option<ParseParameter>, usize) {
+    fn parse_parameter(&self, tokens: &[Token], i: usize) -> (Option<ParseParameter>, usize) {
         let n = tokens.len();
         if i >= n {
             return (None, i);
         }
 
-        if i + 1 < n
-            && tokens[i].kind == TokenKind::Name
-            && tokens[i + 1].kind == TokenKind::Equals
+        if i + 1 < n && tokens[i].kind == TokenKind::Name && tokens[i + 1].kind == TokenKind::Equals
         {
             let name = tokens[i].text.clone();
             let mut idx = i + 2;

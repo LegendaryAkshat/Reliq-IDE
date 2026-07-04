@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: "-Dwarnings"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Install Rust toolchain
+      uses: dtolnay/rust-toolchain@stable
+      with:
+        components: rustfmt, clippy
+        
+    - name: Rust Cache
+      uses: Swatinem/rust-cache@v2
+      
+    - name: Check Formatting
+      run: cargo fmt --all --check
+      
+    - name: Check Workspace
+      run: cargo check --workspace
+      
+    - name: Run Clippy
+      run: cargo clippy --workspace --all-targets -- -D warnings
+      
+    - name: Run Tests (Debug)
+      run: cargo test --workspace
+      
+    - name: Run Tests (Release)
+      run: cargo test --workspace --release
+      
+    - name: Build Documentation
+      run: cargo doc --workspace --no-deps
+      
+    - name: Check Dependency Duplicates
+      run: cargo tree -d || echo "Warning: Duplicate dependencies found"

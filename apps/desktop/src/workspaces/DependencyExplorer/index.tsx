@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useQuery } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, Loader2, Box, Replace } from "lucide-react";
@@ -7,7 +7,7 @@ import { api } from "@/api/client";
 import { ChangeProgramDialog } from "@/components/ChangeProgramDialog";
 import { ShellPanels } from "@/design-system/ShellPanels";
 import { PanelSection } from "@/design-system/WorkspaceBackground";
-import { StatusBadge } from "@/design-system/StatusBadge";
+import { StatusChip } from "@/design-system/StatusChip";
 import { EmptyState } from "@/design-system/EmptyState";
 import { AICard } from "@/design-system/AICard";
 import { Button } from "@/design-system/Button";
@@ -17,7 +17,10 @@ import {
   depthPresetToApi,
   type GraphCanvasHandle,
   type DepthPreset,
+  type GraphPayload,
 } from "@/design-system/graph";
+import { progressiveGraphLoader } from "@/design-system/graph/engine/ProgressiveGraphLoader";
+import { subgraphToPayload } from "@/design-system/graph/utils/graphTransform";
 import { GUIDE_VIEW_KINDS, GUIDE_VIEW_MAX_NODES, groupKindLabel } from "@/design-system/graph/constants/guideViewKinds";
 import { BottomPanelTabs } from "@/shell/BottomPanel";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
@@ -58,6 +61,10 @@ export function DependencyExplorerWorkspace() {
   const [bottomOpen, setBottomOpen] = useState(false);
   const [changeProgramOpen, setChangeProgramOpen] = useState(false);
   const [mapMounted, setMapMounted] = useState(centerTab === "map");
+  const [graphPayload, setGraphPayload] = useState<GraphPayload | undefined>();
+  const [expandedNodeIds, setExpandedNodeIds] = useState<Set<string>>(() => new Set());
+  const [guideDepthBoost, setGuideDepthBoost] = useState(false);
+  const expansionChildrenRef = useRef<Map<string, Set<string>>>(new Map());
   const graphRef = useRef<GraphCanvasHandle>(null);
   const depth = depthPreset;
   const pendingFitRef = useRef(false);
@@ -121,7 +128,7 @@ export function DependencyExplorerWorkspace() {
 
   const centerKind = validCenter?.kind ?? "program";
   const centerName = validCenter?.name ?? "";
-  const apiDepth = viewMode === "guide" ? 1 : depthPresetToApi(depth);
+  const apiDepth = viewMode === "guide" ? (guideDepthBoost ? 2 : 1) : depthPresetToApi(depth);
   const canQuery = !!projectId && !!centerName && (!estateBuilding || hasEstateData);
 
   useEffect(() => {
@@ -131,7 +138,7 @@ export function DependencyExplorerWorkspace() {
   }, [centerTab]);
 
   const { data, isLoading, isError, error } = useQuery({
-    queryKey: ["subgraph", projectId, centerKind, centerName, apiDepth, viewMode],
+    queryKey: ["subgraph", projectId, centerKind, centerName, apiDepth, viewMode, guideDepthBoost],
     queryFn: () =>
       api.dependencySubgraph(projectId, centerKind, centerName, apiDepth, {
         kindFilter: viewMode === "guide" ? [...GUIDE_VIEW_KINDS] : undefined,
@@ -146,6 +153,76 @@ export function DependencyExplorerWorkspace() {
   });
 
   useEffect(() => {
+    setGuideDepthBoost(false);
+  }, [centerKind, centerName, viewMode]);
+
+  useEffect(() => {
+    if (!data?.center) {
+      setGraphPayload(undefined);
+      setExpandedNodeIds(new Set());
+      expansionChildrenRef.current.clear();
+      return;
+    }
+    const payload = subgraphToPayload(data);
+    progressiveGraphLoader.reset(payload);
+    expansionChildrenRef.current.clear();
+    setExpandedNodeIds(new Set());
+    setGraphPayload(payload);
+  }, [data, centerKind, centerName, apiDepth, viewMode]);
+
+  const handleExpandNode = useCallback(
+    async (nodeId: string, kind: string, name: string) => {
+      if (!projectId) return;
+      try {
+        const chunk = await api.dependencySubgraph(projectId, kind, name, 1, {
+          kindFilter: viewMode === "guide" ? [...GUIDE_VIEW_KINDS] : undefined,
+          maxNodes: viewMode === "guide" ? GUIDE_VIEW_MAX_NODES : undefined,
+        });
+        if (chunk.error || !chunk.center) {
+          showToast(`Could not expand ${name}`, "warning");
+          return;
+        }
+        const beforeIds = new Set(progressiveGraphLoader.getPayload().nodes.map((n) => n.id));
+        const merged = progressiveGraphLoader.mergeChunk(subgraphToPayload(chunk));
+        const addedIds = merged.nodes.filter((n) => !beforeIds.has(n.id)).map((n) => n.id);
+        if (!addedIds.length) {
+          showToast(`No new connections for ${name}`, "info");
+          return;
+        }
+        expansionChildrenRef.current.set(nodeId, new Set(addedIds));
+        setExpandedNodeIds((prev) => new Set([...prev, nodeId]));
+        setGraphPayload({ ...merged });
+        requestAnimationFrame(() => graphRef.current?.fitView());
+        showToast(`Expanded ${name} (+${addedIds.length} node${addedIds.length === 1 ? "" : "s"})`, "success");
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : "Expand failed", "error");
+      }
+    },
+    [projectId, viewMode],
+  );
+
+  const handleCollapseNode = useCallback((nodeId: string) => {
+    const toRemove = expansionChildrenRef.current.get(nodeId);
+    if (!toRemove?.size) return;
+    const removeSet = new Set(toRemove);
+    const current = progressiveGraphLoader.getPayload();
+    const pruned: GraphPayload = {
+      ...current,
+      nodes: current.nodes.filter((n) => !removeSet.has(n.id)),
+      edges: current.edges.filter((e) => !removeSet.has(e.from) && !removeSet.has(e.to)),
+    };
+    progressiveGraphLoader.reset(pruned);
+    expansionChildrenRef.current.delete(nodeId);
+    setExpandedNodeIds((prev) => {
+      const next = new Set(prev);
+      next.delete(nodeId);
+      return next;
+    });
+    setGraphPayload({ ...pruned });
+    requestAnimationFrame(() => graphRef.current?.fitView());
+  }, []);
+
+  useEffect(() => {
     if (!pendingFitRef.current || centerTab !== "map" || !data?.center) return;
     pendingFitRef.current = false;
     requestAnimationFrame(() => graphRef.current?.fitView());
@@ -153,8 +230,9 @@ export function DependencyExplorerWorkspace() {
 
   function handleOpenMap() {
     setViewMode("guide");
-    setLayoutKind("radial");
+    setLayoutKind("vertical");
     setDepthPreset(1);
+    setGuideDepthBoost(false);
     setMapMounted(true);
     setCenterTab("map");
     pendingFitRef.current = true;
@@ -233,7 +311,7 @@ export function DependencyExplorerWorkspace() {
             </div>
             {data?.center?.health && (
               <div className="mt-1.5">
-                <StatusBadge status={data.center.health} label={data.center.health} />
+                <StatusChip status={data.center.health} label={data.center.health} />
               </div>
             )}
           </div>
@@ -422,12 +500,16 @@ export function DependencyExplorerWorkspace() {
             <div className="min-h-0 flex-1">
             <GraphCanvasView
               ref={graphRef}
-              data={data}
+              data={graphPayload ?? data}
               depth={depth}
               onDepthChange={handleDepthChange}
               onSelect={handleGraphSelect}
               onRecenter={handleGraphRecenter}
               onOpenNode={handleOpenNode}
+              onExpandNode={handleExpandNode}
+              onCollapseNode={handleCollapseNode}
+              expandedNodeIds={expandedNodeIds}
+              onClusterExpand={() => setGuideDepthBoost(true)}
               selectedEntity={selectedEntity}
               onCloseInspector={clearSelection}
               onOpenSource={handleOpenSource}
@@ -519,8 +601,8 @@ export function DependencyExplorerWorkspace() {
         </p>
       </div>
       <div className="flex items-center gap-2">
-        {data?.center?.health && <StatusBadge status={data.center.health} label={data.center.health} />}
-        <StatusBadge status="healthy" label={`${data?.nodes?.length ?? 0} nodes`} animated={false} />
+        {data?.center?.health && <StatusChip status={data.center.health} label={data.center.health} />}
+        <StatusChip status="healthy" label={`${data?.nodes?.length ?? 0} nodes`} />
       </div>
     </div>
   ) : undefined;

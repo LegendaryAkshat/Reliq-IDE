@@ -4,9 +4,8 @@ use std::path::{Path, PathBuf};
 
 /// `~/Documents/.reliq` (or platform equivalent).
 pub fn reliq_documents_dir() -> PathBuf {
-    let base = dirs::document_dir().unwrap_or_else(|| {
-        std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))
-    });
+    let base = dirs::document_dir()
+        .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
     base.join(".reliq")
 }
 

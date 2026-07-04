@@ -68,7 +68,7 @@ export function SpoolViewerWorkspace() {
     <div className="flex h-full items-center justify-center"><Loader2 className="animate-spin text-cx-muted" /></div>
   ) : (
     <div className="h-full overflow-auto p-6 font-mono text-xs leading-relaxed whitespace-pre text-cx-success/90 workspace-bg-terminal">
-      <div className="rounded-xl border border-overlay bg-black/40 p-4 shadow-elevation-2">
+      <div className="rounded-xl border border-overlay bg-log-panel p-4 shadow-elevation-2">
         {displayText}
       </div>
     </div>

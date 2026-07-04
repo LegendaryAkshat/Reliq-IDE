@@ -1,7 +1,7 @@
 use std::io::{BufRead, BufReader};
 
 use reqwest::blocking::Client;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use crate::settings::AiSettings;
 
@@ -101,9 +101,10 @@ pub fn stream(
         let status = response.status();
         let err_body = response.text().unwrap_or_default();
         if let Ok(v) = serde_json::from_str::<Value>(&err_body)
-            && let Some(msg) = v["error"]["message"].as_str() {
-                return Err(msg.to_string());
-            }
+            && let Some(msg) = v["error"]["message"].as_str()
+        {
+            return Err(msg.to_string());
+        }
         return Err(format!("Anthropic API error {status}: {err_body}"));
     }
 
@@ -120,10 +121,11 @@ pub fn stream(
         let chunk: Value = serde_json::from_str(payload).map_err(|e| e.to_string())?;
         if chunk["type"].as_str() == Some("content_block_delta")
             && let Some(text) = chunk["delta"]["text"].as_str()
-                && !text.is_empty() {
-                    tokens.push(text.to_string());
-                    answer.push_str(text);
-                }
+            && !text.is_empty()
+        {
+            tokens.push(text.to_string());
+            answer.push_str(text);
+        }
     }
     Ok((tokens, answer))
 }

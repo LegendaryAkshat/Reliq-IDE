@@ -5,9 +5,7 @@ use std::path::Path;
 use std::sync::LazyLock;
 
 use regex::Regex;
-use reliq_workspace::{
-    dependencies_of, dependents_of, entity_id, EstateSnapshot, IndexResult,
-};
+use reliq_workspace::{EstateSnapshot, IndexResult, dependencies_of, dependents_of, entity_id};
 
 static DEICTIC_PHRASES: &[&str] = &[
     "this program",
@@ -79,7 +77,10 @@ fn copybooks_in_source(text: &str) -> Vec<String> {
     v
 }
 
-fn find_entry<'a>(index: &'a IndexResult, focus: &HashMap<String, String>) -> Option<&'a reliq_workspace::FileEntry> {
+fn find_entry<'a>(
+    index: &'a IndexResult,
+    focus: &HashMap<String, String>,
+) -> Option<&'a reliq_workspace::FileEntry> {
     let ext = focus.get("ext").map(|s| s.as_str()).unwrap_or("");
     let path = focus.get("path").map(|s| s.as_str()).unwrap_or("");
     index
@@ -150,15 +151,16 @@ pub fn build_focus_context(
         };
         if full.is_file()
             && let Some((text, truncated)) = read_file_text(&full, 2_000_000)
-                && !text.chars().take(4096).any(|c| c == '\0') {
-                    source_text = text.clone();
-                    if truncated {
-                        lines.push("- Note: source truncated to first 2 MB for display.".into());
-                    }
-                    lines.push("### Source excerpt (open file)".into());
-                    let snippet: String = text.chars().take(6000).collect();
-                    lines.push(format!("```\n{snippet}\n```"));
-                }
+            && !text.chars().take(4096).any(|c| c == '\0')
+        {
+            source_text = text.clone();
+            if truncated {
+                lines.push("- Note: source truncated to first 2 MB for display.".into());
+            }
+            lines.push("### Source excerpt (open file)".into());
+            let snippet: String = text.chars().take(6000).collect();
+            lines.push(format!("```\n{snippet}\n```"));
+        }
     }
 
     if !source_text.is_empty() {
@@ -180,55 +182,63 @@ pub fn build_focus_context(
 
     let ext = focus.get("ext").map(|s| s.as_str()).unwrap_or("");
     if let Some(eid) = resolve_entity_id(store, &program, ext)
-        && let Some(ent) = store.entities.get(&eid) {
-            lines.push(format!("### Knowledge graph entity: [{}] {}", ent.kind, ent.name));
-            let deps = dependencies_of(store, &eid);
-            if !deps.is_empty() {
-                lines.push("#### Outbound dependencies (what this member uses)".into());
-                let mut tables = Vec::new();
-                let mut copybooks = Vec::new();
-                let mut other = Vec::new();
-                for edge in deps.iter().take(40) {
-                    let tgt = store.entities.get(&edge.to_id);
-                    let label = tgt
-                        .map(|t| format!("{} ({})", t.name, t.kind))
-                        .unwrap_or_else(|| edge.to_id.clone());
-                    let mut line = format!("- {} -> {}", edge.rel_type, label);
-                    if !edge.source_file.is_empty() {
-                        line.push_str(&format!(" @ {}:{}", edge.source_file, edge.line.unwrap_or(0)));
-                    }
-                    if tgt.map(|t| t.kind.as_str()) == Some("table") {
-                        tables.push(line);
-                    } else if tgt.map(|t| t.kind.as_str()) == Some("copybook") {
-                        copybooks.push(line);
-                    } else {
-                        other.push(line);
-                    }
+        && let Some(ent) = store.entities.get(&eid)
+    {
+        lines.push(format!(
+            "### Knowledge graph entity: [{}] {}",
+            ent.kind, ent.name
+        ));
+        let deps = dependencies_of(store, &eid);
+        if !deps.is_empty() {
+            lines.push("#### Outbound dependencies (what this member uses)".into());
+            let mut tables = Vec::new();
+            let mut copybooks = Vec::new();
+            let mut other = Vec::new();
+            for edge in deps.iter().take(40) {
+                let tgt = store.entities.get(&edge.to_id);
+                let label = tgt
+                    .map(|t| format!("{} ({})", t.name, t.kind))
+                    .unwrap_or_else(|| edge.to_id.clone());
+                let mut line = format!("- {} -> {}", edge.rel_type, label);
+                if !edge.source_file.is_empty() {
+                    line.push_str(&format!(
+                        " @ {}:{}",
+                        edge.source_file,
+                        edge.line.unwrap_or(0)
+                    ));
                 }
-                if !tables.is_empty() {
-                    lines.push("**Tables / DB2:**".into());
-                    lines.extend(tables.into_iter().take(20));
-                }
-                if !copybooks.is_empty() {
-                    lines.push("**Copybooks:**".into());
-                    lines.extend(copybooks.into_iter().take(20));
-                }
-                if !other.is_empty() {
-                    lines.extend(other.into_iter().take(15));
+                if tgt.map(|t| t.kind.as_str()) == Some("table") {
+                    tables.push(line);
+                } else if tgt.map(|t| t.kind.as_str()) == Some("copybook") {
+                    copybooks.push(line);
+                } else {
+                    other.push(line);
                 }
             }
-            let inbound = dependents_of(store, &eid);
-            if !inbound.is_empty() {
-                lines.push("#### Inbound references (what uses this member)".into());
-                for edge in inbound.iter().take(12) {
-                    let src = store.entities.get(&edge.from_id);
-                    let label = src
-                        .map(|s| format!("{} ({})", s.name, s.kind))
-                        .unwrap_or_else(|| edge.from_id.clone());
-                    lines.push(format!("- {label} -[{}]-> {}", edge.rel_type, ent.name));
-                }
+            if !tables.is_empty() {
+                lines.push("**Tables / DB2:**".into());
+                lines.extend(tables.into_iter().take(20));
+            }
+            if !copybooks.is_empty() {
+                lines.push("**Copybooks:**".into());
+                lines.extend(copybooks.into_iter().take(20));
+            }
+            if !other.is_empty() {
+                lines.extend(other.into_iter().take(15));
             }
         }
+        let inbound = dependents_of(store, &eid);
+        if !inbound.is_empty() {
+            lines.push("#### Inbound references (what uses this member)".into());
+            for edge in inbound.iter().take(12) {
+                let src = store.entities.get(&edge.from_id);
+                let label = src
+                    .map(|s| format!("{} ({})", s.name, s.kind))
+                    .unwrap_or_else(|| edge.from_id.clone());
+                lines.push(format!("- {label} -[{}]-> {}", edge.rel_type, ent.name));
+            }
+        }
+    }
 
     lines.join("\n")
 }
@@ -245,7 +255,10 @@ pub fn focus_search_terms(focus: Option<&HashMap<String, String>>) -> String {
     )
 }
 
-pub fn enrich_question_for_focus(question: &str, focus: Option<&HashMap<String, String>>) -> String {
+pub fn enrich_question_for_focus(
+    question: &str,
+    focus: Option<&HashMap<String, String>>,
+) -> String {
     let Some(focus) = focus else {
         return question.to_string();
     };

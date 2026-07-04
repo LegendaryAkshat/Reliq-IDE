@@ -2,10 +2,10 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Confidence {
-    pub value: f32,                  // Value between 0.0 and 1.0
-    pub method: String,              // Method used (e.g., "ExactMatch", "FuzzyMatch")
-    pub evidence_count: usize,       // Number of reinforcing sources
-    pub explanation: String,         // Explanatory explanation for developer UI
+    pub value: f32,            // Value between 0.0 and 1.0
+    pub method: String,        // Method used (e.g., "ExactMatch", "FuzzyMatch")
+    pub evidence_count: usize, // Number of reinforcing sources
+    pub explanation: String,   // Explanatory explanation for developer UI
 }
 
 impl Confidence {

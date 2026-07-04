@@ -23,10 +23,7 @@ pub fn build_graph(job: &JobNode, source_file: &str) -> JCLGraph {
     if let Some(ref r) = job.region {
         job_props.insert("region".to_string(), serde_json::json!(r));
     }
-    job_props.insert(
-        "source_file".to_string(),
-        serde_json::json!(source_file),
-    );
+    job_props.insert("source_file".to_string(), serde_json::json!(source_file));
     graph.add_node(GraphNode {
         id: job_id.clone(),
         label: job.name.clone(),
@@ -66,8 +63,8 @@ pub fn build_graph(job: &JobNode, source_file: &str) -> JCLGraph {
             .as_deref()
             .or(step.original_proc.as_deref());
 
-        if let Some(proc_name) = proc {
-            if step.exec_node.is_proc_invocation && !step.expanded {
+        if let Some(proc_name) = proc
+            && step.exec_node.is_proc_invocation && !step.expanded {
                 let proc_id = nid("PROC", proc_name);
                 graph.add_node(GraphNode {
                     id: proc_id.clone(),
@@ -84,7 +81,6 @@ pub fn build_graph(job: &JobNode, source_file: &str) -> JCLGraph {
                     source: Some(step.span.clone()),
                 });
             }
-        }
 
         if let Some(pgm_name) = pgm {
             let util = detect_utility(step);
@@ -141,8 +137,8 @@ pub fn build_graph(job: &JobNode, source_file: &str) -> JCLGraph {
                 source: Some(dd.span.clone()),
             });
 
-            if let Some(ref dsn) = dd.dsn {
-                if !dd.is_sysout && !dd.is_dummy {
+            if let Some(ref dsn) = dd.dsn
+                && !dd.is_sysout && !dd.is_dummy {
                     let dsn_id = nid("Dataset", dsn);
                     let mut dsn_props = HashMap::new();
                     dsn_props.insert("is_temp".to_string(), serde_json::json!(dd.is_temp));
@@ -180,7 +176,6 @@ pub fn build_graph(job: &JobNode, source_file: &str) -> JCLGraph {
                         source: Some(dd.span.clone()),
                     });
                 }
-            }
         }
     }
 

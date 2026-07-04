@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use reliq_jcl_engine::models::output::AnalysisResult;
 use reliq_workspace::{FileEntry, IndexResult};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 pub fn find_proc_libraries(root: &Path) -> Vec<PathBuf> {
     let mut candidates = Vec::new();
@@ -68,30 +68,23 @@ fn find_indexed_file(index: &IndexResult, stem: &str, extensions: &[&str]) -> Op
 fn member_from_dsn(dsn: Option<&str>) -> Option<String> {
     let dsn = dsn?;
     let upper = dsn.to_uppercase();
-    if let Some(start) = upper.find('(') {
-        if let Some(end) = upper.find(')') {
+    if let Some(start) = upper.find('(')
+        && let Some(end) = upper.find(')') {
             let member = &upper[start + 1..end];
             if !member.is_empty() {
                 return Some(member.to_string());
             }
         }
-    }
     None
 }
 
-fn add_related(
-    related: &mut HashMap<String, Value>,
-    entry: &FileEntry,
-    role: &str,
-    node_id: &str,
-) {
+fn add_related(related: &mut HashMap<String, Value>, entry: &FileEntry, role: &str, node_id: &str) {
     let key = entry.relative_path.replace('\\', "/");
     if let Some(existing) = related.get_mut(&key) {
-        if let Some(ids) = existing.get_mut("node_ids").and_then(|v| v.as_array_mut()) {
-            if !ids.iter().any(|v| v.as_str() == Some(node_id)) {
+        if let Some(ids) = existing.get_mut("node_ids").and_then(|v| v.as_array_mut())
+            && !ids.iter().any(|v| v.as_str() == Some(node_id)) {
                 ids.push(json!(node_id));
             }
-        }
         return;
     }
     related.insert(
@@ -132,11 +125,15 @@ pub fn resolve_related_files(
                                 ims_prog = Some(prog.clone());
                             }
                         }
-                        if let Some(ref psb) = ss.psb {
-                            if let Some(entry) = find_indexed_file(index, psb, &["psb"]) {
-                                add_related(&mut related, &entry, "PSB", &format!("PSB:{}", psb.to_uppercase()));
+                        if let Some(ref psb) = ss.psb
+                            && let Some(entry) = find_indexed_file(index, psb, &["psb"]) {
+                                add_related(
+                                    &mut related,
+                                    &entry,
+                                    "PSB",
+                                    &format!("PSB:{}", psb.to_uppercase()),
+                                );
                             }
-                        }
                     }
                 }
             }
@@ -144,11 +141,17 @@ pub fn resolve_related_files(
             let prog = ims_prog
                 .or_else(|| step.exec_node.pgm.clone())
                 .filter(|p| !p.is_empty());
-            if let Some(ref pgm) = prog {
-                if let Some(entry) = find_indexed_file(index, pgm, &["cbl", "cob", "cobol", "sqb", "asm"]) {
-                    add_related(&mut related, &entry, "Program", &format!("Program:{}", pgm.to_uppercase()));
+            if let Some(ref pgm) = prog
+                && let Some(entry) =
+                    find_indexed_file(index, pgm, &["cbl", "cob", "cobol", "sqb", "asm"])
+                {
+                    add_related(
+                        &mut related,
+                        &entry,
+                        "Program",
+                        &format!("Program:{}", pgm.to_uppercase()),
+                    );
                 }
-            }
 
             let proc = step
                 .original_proc
@@ -157,8 +160,8 @@ pub fn resolve_related_files(
                 .filter(|p| !p.is_empty());
             if let Some(proc_name) = proc {
                 let mut entry = find_indexed_file(index, proc_name, &["prc", "proc"]);
-                if entry.is_none() {
-                    if let Some(root) = root {
+                if entry.is_none()
+                    && let Some(root) = root {
                         for pp in find_proc_libraries(root) {
                             if let Ok(read) = std::fs::read_dir(&pp) {
                                 for fp in read.flatten() {
@@ -186,7 +189,10 @@ pub fn resolve_related_files(
                                                 .and_then(|e| e.to_str())
                                                 .unwrap_or("")
                                                 .to_lowercase(),
-                                            size_bytes: path.metadata().map(|m| m.len() as u64).unwrap_or(0),
+                                            size_bytes: path
+                                                .metadata()
+                                                .map(|m| m.len())
+                                                .unwrap_or(0),
                                             modified_ts: path
                                                 .metadata()
                                                 .and_then(|m| m.modified())
@@ -206,17 +212,21 @@ pub fn resolve_related_files(
                             }
                         }
                     }
-                }
                 if let Some(entry) = entry {
-                    add_related(&mut related, &entry, "PROC", &format!("PROC:{}", proc_name.to_uppercase()));
+                    add_related(
+                        &mut related,
+                        &entry,
+                        "PROC",
+                        &format!("PROC:{}", proc_name.to_uppercase()),
+                    );
                 }
             }
 
             for dd in &step.exec_node.dds {
                 if let Some(ref dsn) = dd.dsn {
-                    if dsn.to_uppercase().contains("CPY") {
-                        if let Some(member) = member_from_dsn(Some(dsn)) {
-                            if let Some(entry) = find_indexed_file(index, &member, &["cpy"]) {
+                    if dsn.to_uppercase().contains("CPY")
+                        && let Some(member) = member_from_dsn(Some(dsn))
+                            && let Some(entry) = find_indexed_file(index, &member, &["cpy"]) {
                                 add_related(
                                     &mut related,
                                     &entry,
@@ -224,11 +234,9 @@ pub fn resolve_related_files(
                                     &format!("Dataset:{}", dsn.to_uppercase()),
                                 );
                             }
-                        }
-                    }
-                    if let Some(member) = member_from_dsn(Some(dsn)) {
-                        if dsn.to_uppercase().contains(".CBL(") {
-                            if let Some(entry) =
+                    if let Some(member) = member_from_dsn(Some(dsn))
+                        && dsn.to_uppercase().contains(".CBL(")
+                            && let Some(entry) =
                                 find_indexed_file(index, &member, &["cbl", "cob", "sqb"])
                             {
                                 add_related(
@@ -238,8 +246,6 @@ pub fn resolve_related_files(
                                     &format!("Dataset:{}", dsn.to_uppercase()),
                                 );
                             }
-                        }
-                    }
                 }
             }
         }
@@ -254,10 +260,7 @@ fn escape_html(s: &str) -> String {
 }
 
 /// Build per-related-file source panels for the JCL viewer sidebar.
-pub fn build_file_panels(
-    file_meta: &HashMap<String, Value>,
-    _primary_path: &Path,
-) -> Value {
+pub fn build_file_panels(file_meta: &HashMap<String, Value>, _primary_path: &Path) -> Value {
     let mut panels = serde_json::Map::new();
     for (key, meta) in file_meta {
         let full = meta

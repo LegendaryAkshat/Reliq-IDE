@@ -25,10 +25,7 @@ impl StallGuard {
             self.last = Some(reason.to_string());
             self.count = 1;
         }
-        eprintln!(
-            "[poll] wait ({}/{STALL_LIMIT}) — {reason}",
-            self.count
-        );
+        eprintln!("[poll] wait ({}/{STALL_LIMIT}) — {reason}", self.count);
         if self.count >= STALL_LIMIT {
             return Err(format!(
                 "giving up after {STALL_LIMIT} identical waits on localhost: {reason}"

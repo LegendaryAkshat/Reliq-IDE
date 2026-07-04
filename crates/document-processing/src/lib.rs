@@ -1,8 +1,8 @@
-pub mod normalizer;
 pub mod chunker;
 pub mod metadata;
+pub mod normalizer;
 
 // Re-exports
-pub use normalizer::normalize;
 pub use chunker::chunk_document;
-pub use metadata::{parse_frontmatter, extract_keywords};
+pub use metadata::{extract_keywords, parse_frontmatter};
+pub use normalizer::normalize;

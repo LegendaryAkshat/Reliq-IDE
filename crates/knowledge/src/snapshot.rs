@@ -6,11 +6,11 @@ use crate::ids::SnapshotId;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct KnowledgeSnapshot {
     pub id: SnapshotId,
-    pub fingerprint: String,          // Workspace hash or signature
-    pub graph_version: String,         // Version/commit of database graph
-    pub document_version: String,      // Version/commit of document files
-    pub embedding_version: String,     // Model/index version of vector store
-    pub rule_version: String,          // AST parser/extraction version
+    pub fingerprint: String,       // Workspace hash or signature
+    pub graph_version: String,     // Version/commit of database graph
+    pub document_version: String,  // Version/commit of document files
+    pub embedding_version: String, // Model/index version of vector store
+    pub rule_version: String,      // AST parser/extraction version
     pub created_at: DateTime<Utc>,
 }
 

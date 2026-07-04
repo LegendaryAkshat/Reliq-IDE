@@ -2940,13 +2940,17 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "regex",
+ "reliq-agents",
  "reliq-ai",
  "reliq-cache-db",
  "reliq-config",
+ "reliq-core",
  "reliq-datasets",
  "reliq-estate-engine",
  "reliq-graph",
  "reliq-jobs",
+ "reliq-memory",
+ "reliq-planner",
  "reliq-runtime",
  "reliq-terminal",
  "reliq-viewer",
@@ -2954,6 +2958,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "tokio",
 ]
 
 [[package]]
@@ -3245,6 +3250,7 @@ dependencies = [
  "reliq-core",
  "reliq-entity-resolution",
  "reliq-knowledge",
+ "reliq-planner",
  "rusqlite",
  "serde",
  "serde_json",

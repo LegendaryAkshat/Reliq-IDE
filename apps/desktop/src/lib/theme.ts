@@ -11,14 +11,14 @@ export const THEME_OPTIONS: ThemeOption[] = [
   {
     id: "graphite-dark",
     label: "Graphite Dark",
-    description: "Warm graphite surfaces with sky-blue accents — the default IDE look.",
-    swatches: ["#0d0c0c", "#161514", "#222120", "#0ea5e9"],
+    description: "Deep obsidian surfaces with indigo + cyan accents — the premium IDE look.",
+    swatches: ["#060608", "#101014", "#1c1c24", "#818cf8"],
   },
   {
     id: "graphite-light",
     label: "Graphite Light",
-    description: "VS Code Light+ inspired — crisp off-white workspaces and deep readable text.",
-    swatches: ["#f5f5f5", "#ffffff", "#ececec", "#0078d4"],
+    description: "Crisp light workspaces with indigo + cyan accents matching the premium dark theme.",
+    swatches: ["#f5f5f5", "#ffffff", "#ececec", "#6366f1"],
   },
 ];
 

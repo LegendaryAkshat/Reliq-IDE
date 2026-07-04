@@ -1,8 +1,8 @@
 use std::collections::{HashMap, VecDeque};
 use std::time::Instant;
 
-use reliq_workspace::{dependents_of, dependencies_of, entity_id, EstateSnapshot};
-use serde_json::{json, Value};
+use reliq_workspace::{EstateSnapshot, dependencies_of, dependents_of, entity_id};
+use serde_json::{Value, json};
 
 use crate::scoring::{confidence_label, impact_score};
 
@@ -47,7 +47,8 @@ pub fn analyze_impact(
     };
 
     let direct = dependents_of(store, &eid);
-    let mut visited: HashMap<String, (usize, String)> = HashMap::from([(eid.clone(), (0, String::new()))]);
+    let mut visited: HashMap<String, (usize, String)> =
+        HashMap::from([(eid.clone(), (0, String::new()))]);
     let mut queue: VecDeque<(String, usize, Vec<String>)> =
         VecDeque::from([(eid.clone(), 0, vec![target.name.clone()])]);
 

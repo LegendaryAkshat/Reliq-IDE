@@ -1,5 +1,5 @@
 use reliq_config::LoggingConfig;
-use tracing_subscriber::{fmt, EnvFilter};
+use tracing_subscriber::{EnvFilter, fmt};
 
 use crate::LoggingError;
 

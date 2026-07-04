@@ -1,9 +1,9 @@
 use serde::{Deserialize, Serialize};
 
+use crate::evidence::AuthorityKind;
 use reliq_knowledge::{DocumentId, SnapshotId};
 use reliq_knowledge_graph::schema::NodeId;
 use reliq_knowledge_graph::traversal::TraversalRequest;
-use crate::evidence::AuthorityKind;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct EvidenceQuery {

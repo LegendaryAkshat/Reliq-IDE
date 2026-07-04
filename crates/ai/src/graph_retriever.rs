@@ -2,7 +2,9 @@
 
 use std::collections::{HashMap, HashSet};
 
-use reliq_workspace::{dependencies_of, dependents_of, entity_id, EstateQueryEngine, EstateSnapshot};
+use reliq_workspace::{
+    EstateQueryEngine, EstateSnapshot, dependencies_of, dependents_of, entity_id,
+};
 
 use crate::config::MAX_GRAPH_HOPS;
 
@@ -43,7 +45,9 @@ impl GraphContext {
                     edge.get("from_name").and_then(|v| v.as_str()).unwrap_or(""),
                     edge.get("rel_type").and_then(|v| v.as_str()).unwrap_or(""),
                     edge.get("to_name").and_then(|v| v.as_str()).unwrap_or(""),
-                    edge.get("source_file").and_then(|v| v.as_str()).unwrap_or(""),
+                    edge.get("source_file")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or(""),
                     edge.get("line").and_then(|v| v.as_u64()).unwrap_or(0),
                 ));
             }
@@ -72,11 +76,44 @@ impl<'a> GraphRetriever<'a> {
     fn tokenize(question: &str) -> Vec<String> {
         let rx = regex::Regex::new(r"[A-Za-z][A-Za-z0-9_-]{2,}").unwrap();
         let skip = [
-            "WHAT", "WHICH", "WHERE", "WHEN", "HOW", "MANY", "THE", "ARE", "ALL", "COPYBOOK",
-            "TABLE", "PROGRAM", "PROGRAMS", "CHANGE", "DOES", "USE", "USED", "CICS", "SCREEN",
-            "ENTRY", "POINT", "TOTAL", "NUMBER", "LINES", "ENTIRE", "CODEBASE", "SHOW", "LIST",
-            "TELL", "ABOUT", "HAVE", "IMPLEMENT", "IMPLEMENTS", "CALCULATION", "CALCULATE",
-            "DEFINED", "PROJECT", "THIS",
+            "WHAT",
+            "WHICH",
+            "WHERE",
+            "WHEN",
+            "HOW",
+            "MANY",
+            "THE",
+            "ARE",
+            "ALL",
+            "COPYBOOK",
+            "TABLE",
+            "PROGRAM",
+            "PROGRAMS",
+            "CHANGE",
+            "DOES",
+            "USE",
+            "USED",
+            "CICS",
+            "SCREEN",
+            "ENTRY",
+            "POINT",
+            "TOTAL",
+            "NUMBER",
+            "LINES",
+            "ENTIRE",
+            "CODEBASE",
+            "SHOW",
+            "LIST",
+            "TELL",
+            "ABOUT",
+            "HAVE",
+            "IMPLEMENT",
+            "IMPLEMENTS",
+            "CALCULATION",
+            "CALCULATE",
+            "DEFINED",
+            "PROJECT",
+            "THIS",
         ];
         let mut tokens: Vec<String> = rx
             .find_iter(&question.to_uppercase())
@@ -86,7 +123,9 @@ impl<'a> GraphRetriever<'a> {
         for term in reliq_graph::expand_query_terms(question) {
             if term.len() >= 3 {
                 let upper = term.to_uppercase();
-                if !skip.contains(&upper.as_str()) && !tokens.iter().any(|t| t.eq_ignore_ascii_case(&term)) {
+                if !skip.contains(&upper.as_str())
+                    && !tokens.iter().any(|t| t.eq_ignore_ascii_case(&term))
+                {
                     tokens.push(upper);
                 }
             }
@@ -101,9 +140,7 @@ impl<'a> GraphRetriever<'a> {
             let hay = format!("{} {:?}", ent.name, ent.properties).to_lowercase();
             if tokens.iter().any(|tok| {
                 let upper = tok.to_uppercase();
-                name.contains(&upper)
-                    || upper.contains(&name)
-                    || hay.contains(&tok.to_lowercase())
+                name.contains(&upper) || upper.contains(&name) || hay.contains(&tok.to_lowercase())
             }) {
                 matched.push(eid.clone());
             }
@@ -114,7 +151,10 @@ impl<'a> GraphRetriever<'a> {
         matched
     }
 
-    fn edge_dict(&self, edge: &reliq_workspace::DependencyEdge) -> HashMap<String, serde_json::Value> {
+    fn edge_dict(
+        &self,
+        edge: &reliq_workspace::DependencyEdge,
+    ) -> HashMap<String, serde_json::Value> {
         let src = self.store.entities.get(&edge.from_id);
         let tgt = self.store.entities.get(&edge.to_id);
         let mut m = HashMap::new();
@@ -134,7 +174,11 @@ impl<'a> GraphRetriever<'a> {
         m
     }
 
-    fn expand_neighbors(&self, seed_ids: &[String], hops: usize) -> Vec<HashMap<String, serde_json::Value>> {
+    fn expand_neighbors(
+        &self,
+        seed_ids: &[String],
+        hops: usize,
+    ) -> Vec<HashMap<String, serde_json::Value>> {
         let mut seen_edges: HashSet<(String, String, String)> = HashSet::new();
         let mut result = Vec::new();
         let mut frontier: HashSet<String> = seed_ids.iter().cloned().collect();
@@ -144,14 +188,22 @@ impl<'a> GraphRetriever<'a> {
             let mut nxt = HashSet::new();
             for eid in &frontier {
                 for edge in dependencies_of(self.store, eid) {
-                    let key = (edge.from_id.clone(), edge.to_id.clone(), edge.rel_type.clone());
+                    let key = (
+                        edge.from_id.clone(),
+                        edge.to_id.clone(),
+                        edge.rel_type.clone(),
+                    );
                     if seen_edges.insert(key) {
                         result.push(self.edge_dict(edge));
                     }
                     nxt.insert(edge.to_id.clone());
                 }
                 for edge in dependents_of(self.store, eid) {
-                    let key = (edge.from_id.clone(), edge.to_id.clone(), edge.rel_type.clone());
+                    let key = (
+                        edge.from_id.clone(),
+                        edge.to_id.clone(),
+                        edge.rel_type.clone(),
+                    );
                     if seen_edges.insert(key) {
                         result.push(self.edge_dict(edge));
                     }
@@ -173,10 +225,16 @@ impl<'a> GraphRetriever<'a> {
         let mut results = HashMap::new();
         if ql.contains("how many") || ql.contains("count") || ql.contains("total number") {
             if ql.contains("line") {
-                results.insert("total_lines".into(), serde_json::json!(self.qe.total_lines()));
+                results.insert(
+                    "total_lines".into(),
+                    serde_json::json!(self.qe.total_lines()),
+                );
             }
             if ql.contains("cics") && ql.contains("screen") {
-                results.insert("cics_screens".into(), serde_json::json!(self.qe.count_cics_screens()));
+                results.insert(
+                    "cics_screens".into(),
+                    serde_json::json!(self.qe.count_cics_screens()),
+                );
             }
             if ql.contains("entry") {
                 results.insert(
@@ -185,7 +243,10 @@ impl<'a> GraphRetriever<'a> {
                 );
             }
             if ql.contains("table") {
-                results.insert("table_count".into(), serde_json::json!(self.qe.count_entities("table")));
+                results.insert(
+                    "table_count".into(),
+                    serde_json::json!(self.qe.count_entities("table")),
+                );
             }
             if ql.contains("copybook") {
                 results.insert(
@@ -225,10 +286,11 @@ impl<'a> GraphRetriever<'a> {
 
     pub fn retrieve(&self, question: &str, seed_entity_id: Option<&str>) -> GraphContext {
         if let Some(mut neo) = crate::neo4j::query_neo4j(question)
-            && (!neo.matched_entities.is_empty() || !neo.edges.is_empty()) {
-                neo.query_results = self.run_deterministic_queries(question);
-                return neo;
-            }
+            && (!neo.matched_entities.is_empty() || !neo.edges.is_empty())
+        {
+            neo.query_results = self.run_deterministic_queries(question);
+            return neo;
+        }
 
         let mut ctx = GraphContext {
             source: "estate_store".into(),
@@ -237,7 +299,9 @@ impl<'a> GraphRetriever<'a> {
         ctx.query_results = self.run_deterministic_queries(question);
 
         let tokens = Self::tokenize(question);
-        let mut seed_ids: Vec<String> = seed_entity_id.map(|s| vec![s.to_string()]).unwrap_or_default();
+        let mut seed_ids: Vec<String> = seed_entity_id
+            .map(|s| vec![s.to_string()])
+            .unwrap_or_default();
         if seed_ids.is_empty() {
             seed_ids = self.match_entities(&tokens);
         }
@@ -260,18 +324,15 @@ impl<'a> GraphRetriever<'a> {
     }
 
     pub fn seed_from_focus(&self, focus: &HashMap<String, String>) -> Option<String> {
-        let stem = focus
-            .get("program_name")
-            .cloned()
-            .or_else(|| {
-                focus.get("name").map(|n| {
-                    std::path::Path::new(n)
-                        .file_stem()
-                        .and_then(|s| s.to_str())
-                        .unwrap_or(n.as_str())
-                        .to_uppercase()
-                })
-            })?;
+        let stem = focus.get("program_name").cloned().or_else(|| {
+            focus.get("name").map(|n| {
+                std::path::Path::new(n)
+                    .file_stem()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or(n.as_str())
+                    .to_uppercase()
+            })
+        })?;
         for kind in ["program", "copybook", "jcl_job"] {
             let candidate = entity_id(kind, &stem);
             if self.store.entities.contains_key(&candidate) {

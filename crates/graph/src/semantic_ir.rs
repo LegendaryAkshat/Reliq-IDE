@@ -3,8 +3,8 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use reliq_workspace::{dependencies_of, dependents_of, EstateSnapshot};
-use serde_json::{json, Value};
+use reliq_workspace::{EstateSnapshot, dependencies_of, dependents_of};
+use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 use crate::scoring::simple_semantic_similarity;
@@ -20,12 +20,16 @@ pub fn make_ir_id(scope_type: &str, program: &str, name: &str) -> String {
     format!("ir-{hex}")
 }
 
-fn parent_program<'a>(store: &'a EstateSnapshot, ent_id: &str) -> Option<&'a reliq_workspace::EstateEntity> {
+fn parent_program<'a>(
+    store: &'a EstateSnapshot,
+    ent_id: &str,
+) -> Option<&'a reliq_workspace::EstateEntity> {
     for edge in dependents_of(store, ent_id) {
         if let Some(parent) = store.entities.get(&edge.from_id)
-            && parent.kind == "program" {
-                return Some(parent);
-            }
+            && parent.kind == "program"
+        {
+            return Some(parent);
+        }
     }
     None
 }
@@ -34,9 +38,10 @@ fn paragraph_fields(store: &EstateSnapshot, para_id: &str) -> Vec<String> {
     let mut names = Vec::new();
     for edge in dependencies_of(store, para_id) {
         if let Some(tgt) = store.entities.get(&edge.to_id)
-            && matches!(tgt.kind.as_str(), "variable" | "field" | "table") {
-                names.push(tgt.name.clone());
-            }
+            && matches!(tgt.kind.as_str(), "variable" | "field" | "table")
+        {
+            names.push(tgt.name.clone());
+        }
     }
     names.truncate(12);
     names
@@ -168,15 +173,13 @@ pub fn build_semantic_ir_store(store: &EstateSnapshot, root: &Path) -> Value {
             ));
         } else if ent.kind == "paragraph" {
             let prog_ent = parent_program(store, &ent.id);
-            let prog_name = prog_ent
-                .map(|p| p.name.clone())
-                .unwrap_or_else(|| {
-                    ent.properties
-                        .get("program")
-                        .and_then(|v| v.as_str())
-                        .unwrap_or("")
-                        .to_string()
-                });
+            let prog_name = prog_ent.map(|p| p.name.clone()).unwrap_or_else(|| {
+                ent.properties
+                    .get("program")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string()
+            });
             let rules: Vec<_> = dependencies_of(store, &ent.id)
                 .into_iter()
                 .filter(|e| {
@@ -260,7 +263,10 @@ pub fn build_semantic_ir_store(store: &EstateSnapshot, root: &Path) -> Value {
     if let Some(parent) = path.parent() {
         let _ = fs::create_dir_all(parent);
     }
-    let _ = fs::write(&path, serde_json::to_string_pretty(&payload).unwrap_or_default());
+    let _ = fs::write(
+        &path,
+        serde_json::to_string_pretty(&payload).unwrap_or_default(),
+    );
 
     payload
 }
@@ -284,7 +290,9 @@ pub fn ir_for_query(root: &Path, query: &str, limit: usize) -> Vec<Value> {
         let name = scope.get("name").and_then(|v| v.as_str()).unwrap_or("");
         let text = format!(
             "{} {} {} {}",
-            ir.get("business_function").and_then(|v| v.as_str()).unwrap_or(""),
+            ir.get("business_function")
+                .and_then(|v| v.as_str())
+                .unwrap_or(""),
             name,
             ir.get("logic_steps")
                 .and_then(|v| v.as_array())

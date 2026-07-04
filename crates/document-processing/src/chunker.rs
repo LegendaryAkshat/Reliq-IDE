@@ -1,5 +1,5 @@
+use reliq_knowledge::{ChunkId, Document, DocumentChunk};
 use sha2::{Digest, Sha256};
-use reliq_knowledge::{Document, DocumentChunk, ChunkId, Provenance};
 
 /// Hashing utility to compute SHA-256 for a text slice
 fn compute_sha256(text: &str) -> String {
@@ -45,7 +45,7 @@ pub fn chunk_document(
             id: ChunkId::new(),
             document_id: doc.id,
             chunk_index: index,
-            raw_body: chunk_text.clone(),       // In raw document formats, this would hold the unnormalized chunk
+            raw_body: chunk_text.clone(), // In raw document formats, this would hold the unnormalized chunk
             normalized_body: chunk_text,
             summary: None,
             language: doc.language.clone(),
@@ -72,7 +72,7 @@ pub fn chunk_document(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use reliq_knowledge::SourceType;
+    use reliq_knowledge::{SourceType, Provenance};
 
     #[test]
     fn test_chunking_sliding_window() {

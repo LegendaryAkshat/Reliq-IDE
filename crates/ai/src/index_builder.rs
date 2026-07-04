@@ -2,10 +2,10 @@
 
 use std::path::Path;
 
-use reliq_workspace::{dependents_of, EstateQueryEngine, EstateSnapshot, IndexResult};
+use reliq_workspace::{EstateQueryEngine, EstateSnapshot, IndexResult, dependents_of};
 
 use crate::config::is_embeddings_configured;
-use crate::vector_store::{default_vector_path, load_vector_store, VectorChunk, VectorStore};
+use crate::vector_store::{VectorChunk, VectorStore, default_vector_path, load_vector_store};
 
 fn chunk_from_entity(ent: &reliq_workspace::EstateEntity, store: &EstateSnapshot) -> VectorChunk {
     let deps = dependents_of(store, &ent.id);
@@ -25,7 +25,12 @@ fn chunk_from_entity(ent: &reliq_workspace::EstateEntity, store: &EstateSnapshot
         "Entity [{}] {}. Sources: {}. Properties: {:?}. Used by: {}.",
         ent.kind,
         ent.name,
-        ent.source_files.iter().take(3).cloned().collect::<Vec<_>>().join(", "),
+        ent.source_files
+            .iter()
+            .take(3)
+            .cloned()
+            .collect::<Vec<_>>()
+            .join(", "),
         ent.properties,
         if dep_summary.is_empty() {
             "none recorded".to_string()
@@ -57,7 +62,9 @@ fn chunks_from_files(root: &Path, index: &IndexResult, limit: usize) -> Vec<Vect
             if !path.is_file() {
                 continue;
             }
-            let Ok(text) = std::fs::read_to_string(&path) else { continue };
+            let Ok(text) = std::fs::read_to_string(&path) else {
+                continue;
+            };
             if text.chars().take(5).any(|c| c == '\0') {
                 continue;
             }

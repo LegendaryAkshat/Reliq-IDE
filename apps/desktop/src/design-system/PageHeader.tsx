@@ -23,7 +23,7 @@ export function PageHeader({ title, subtitle, breadcrumbs, actions, className, g
       className={cn(
         "mb-6 animate-slide-up",
         gradient && "relative -mx-4 -mt-4 mb-8 rounded-b-xl px-4 pb-6 pt-4",
-        gradient && "bg-gradient-to-b from-white/[0.03] to-transparent",
+        gradient && "bg-gradient-to-b from-[var(--hero-gradient)] to-transparent",
         className,
       )}
     >
@@ -55,7 +55,9 @@ export function PageHeader({ title, subtitle, breadcrumbs, actions, className, g
       )}
       <div className="flex items-start justify-between gap-4">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight text-cx-text">{title}</h1>
+          <h1 className="bg-gradient-to-r from-cx-text to-cx-muted bg-clip-text text-xl font-semibold tracking-tight text-transparent">
+            {title}
+          </h1>
           {subtitle && <p className="mt-1 text-sm text-cx-muted">{subtitle}</p>}
         </div>
         {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}

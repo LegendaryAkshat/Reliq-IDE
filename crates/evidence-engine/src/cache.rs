@@ -1,9 +1,9 @@
+use crate::bundle::EvidenceBundle;
+use crate::provider::CandidateEvidence;
+use crate::query::EvidenceQuery;
+use crate::ranking::RankedEvidence;
 use std::collections::HashMap;
 use std::sync::RwLock;
-use crate::query::EvidenceQuery;
-use crate::provider::CandidateEvidence;
-use crate::bundle::EvidenceBundle;
-use crate::ranking::RankedEvidence;
 
 pub struct QueryCache {
     cache: RwLock<HashMap<String, String>>,

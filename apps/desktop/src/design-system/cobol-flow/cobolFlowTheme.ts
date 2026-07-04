@@ -28,7 +28,7 @@ export function getCobolFlowPalette(): CobolFlowPalette {
     nodeSubtext: readCssVar("--graph-node-subtext", "#a1a1aa"),
     nodeBorder: readCssVar("--graph-node-border", "rgba(255,255,255,0.08)"),
     edgeFlow: readCssVar("--graph-edge-flow", "#52525b"),
-    edgePerform: readCssVar("--graph-edge-perform", "#0ea5e9"),
+    edgePerform: readCssVar("--graph-edge-perform", "#818cf8"),
     edgeGoto: readCssVar("--graph-edge-goto", "#f97316"),
     edgeCopy: readCssVar("--graph-edge-copy", "#a78bfa"),
     edgeResource: readCssVar("--graph-edge-resource", "#64748b"),

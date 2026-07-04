@@ -1,8 +1,8 @@
-use serde::{Deserialize, Serialize};
-use crate::ids::{PlanVersion, PipelineVersion, FusionId};
+use crate::ids::{FusionId, PipelineVersion, PlanVersion};
 use crate::query::RetrievalQuery;
-use crate::retriever::RetrievalCapability;
 use crate::ranking::RetrievalRankingPolicy;
+use crate::retriever::RetrievalCapability;
+use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum RetrievalFilterKind {

@@ -1,4 +1,4 @@
-use crate::s3270::{wait_for_logon_screen, S3270Client};
+use crate::s3270::{S3270Client, wait_for_logon_screen};
 
 /// TSO/VTAM logon automation via s3270 script API.
 pub struct TsoLogon;
@@ -159,7 +159,10 @@ mod tests {
 
     #[test]
     fn reconnect_command_format() {
-        assert_eq!(TsoLogon::reconnect_command("HERC01"), "LOGON HERC01 RECONNECT");
+        assert_eq!(
+            TsoLogon::reconnect_command("HERC01"),
+            "LOGON HERC01 RECONNECT"
+        );
     }
 
     #[test]

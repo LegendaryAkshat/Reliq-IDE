@@ -8,7 +8,7 @@ import { ShellPanels } from "@/design-system/ShellPanels";
 
 import { AICard } from "@/design-system/AICard";
 
-import { StatusBadge } from "@/design-system/StatusBadge";
+import { StatusChip } from "@/design-system/StatusChip";
 
 import { Button } from "@/design-system/Button";
 
@@ -145,7 +145,7 @@ export function ConnectionManagerWorkspace() {
                 </div>
               </div>
               <div className="flex items-center gap-2 shrink-0">
-                <StatusBadge status={c.status === "connected" ? "healthy" : "disconnected"} label={c.status} />
+                <StatusChip status={c.status === "connected" ? "healthy" : "disconnected"} label={c.status} />
                 <Button
                   variant="secondary"
                   size="sm"

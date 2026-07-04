@@ -8,8 +8,8 @@ use crate::models::ast::{
 };
 use crate::models::source::{NormalizedLine, SourceSpan};
 use crate::normalize::normalize_source;
-use crate::parser::parser::{ParseItem, ParseParameter, ParseTree};
 use crate::parser::JCLParser;
+use crate::parser::parser::{ParseItem, ParseParameter, ParseTree};
 
 const CONTROL_OPS: &[&str] = &[
     "JCLLIB", "SET", "INCLUDE", "IF", "ELSE", "ENDIF", "OUTPUT", "COMMAND", "XMIT", "JCL",
@@ -47,26 +47,24 @@ fn attach_instream(
 ) {
     match root {
         Some(AstRoot::Proc(proc)) if inside_proc => {
-            if let Some(step) = proc.steps.last_mut() {
-                if let Some(dd) = step.exec_node.dds.last_mut() {
+            if let Some(step) = proc.steps.last_mut()
+                && let Some(dd) = step.exec_node.dds.last_mut() {
                     dd.instream = Some(InstreamDataNode {
                         dd_name: dd.name.clone(),
                         lines,
                         span,
                     });
                 }
-            }
         }
         Some(AstRoot::Job(job)) => {
-            if let Some(step) = job.steps.last_mut() {
-                if let Some(dd) = step.exec_node.dds.last_mut() {
+            if let Some(step) = job.steps.last_mut()
+                && let Some(dd) = step.exec_node.dds.last_mut() {
                     dd.instream = Some(InstreamDataNode {
                         dd_name: dd.name.clone(),
                         lines,
                         span,
                     });
                 }
-            }
         }
         _ => {}
     }
@@ -273,11 +271,8 @@ pub fn build_ast_from_normalized(
 
                 match op.as_str() {
                     "PROC" => {
-                        let mut proc = ProcNode::new(
-                            stmt.name.as_deref().unwrap_or("PROC"),
-                            params,
-                            sp,
-                        );
+                        let mut proc =
+                            ProcNode::new(stmt.name.as_deref().unwrap_or("PROC"), params, sp);
                         extract_proc_defaults(&mut proc);
                         inside_proc = true;
                         match &mut root {
@@ -296,11 +291,8 @@ pub fn build_ast_from_normalized(
                         inside_proc = false;
                     }
                     "JOB" => {
-                        let mut job = JobNode::new(
-                            stmt.name.as_deref().unwrap_or("JOB"),
-                            params,
-                            sp,
-                        );
+                        let mut job =
+                            JobNode::new(stmt.name.as_deref().unwrap_or("JOB"), params, sp);
                         extract_job_fields(&mut job);
                         root = Some(AstRoot::Job(job));
                         inside_proc = false;
@@ -314,7 +306,9 @@ pub fn build_ast_from_normalized(
                         if let Some(AstRoot::Job(ref mut job)) = root {
                             if op == "JCLLIB" {
                                 for p in &ctrl.parameters {
-                                    if p.name.as_deref().map(|n| n.to_uppercase()) == Some("ORDER".to_string()) {
+                                    if p.name.as_deref().map(|n| n.to_uppercase())
+                                        == Some("ORDER".to_string())
+                                    {
                                         job.jcllib.push(p.value.clone());
                                     }
                                 }
@@ -348,11 +342,7 @@ pub fn build_ast_from_normalized(
                         push_step(&mut root, inside_proc, step);
                     }
                     "DD" => {
-                        let mut dd = DDNode::new(
-                            stmt.name.as_deref().unwrap_or("DD"),
-                            params,
-                            sp,
-                        );
+                        let mut dd = DDNode::new(stmt.name.as_deref().unwrap_or("DD"), params, sp);
                         extract_dd_fields(&mut dd);
                         if stmt.name.is_none() {
                             if let Some(ref prev) = last_dd {
@@ -380,11 +370,10 @@ pub fn build_ast_from_normalized(
         }
     } else if root.is_none() {
         errors.push("No JOB or PROC statement found".to_string());
-    } else if let Some(AstRoot::Proc(proc)) = &root {
-        if proc.steps.is_empty() {
+    } else if let Some(AstRoot::Proc(proc)) = &root
+        && proc.steps.is_empty() {
             errors.push("PROC contains no EXEC steps".to_string());
         }
-    }
 
     (root, errors)
 }

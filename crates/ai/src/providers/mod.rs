@@ -4,7 +4,7 @@ mod openai_compat;
 use reqwest::blocking::Client;
 use serde_json::Value;
 
-use crate::settings::{load_ai_settings, AiProvider, AiSettings};
+use crate::settings::{AiProvider, AiSettings, load_ai_settings};
 
 pub fn complete_chat(messages: &[Value]) -> Result<String, String> {
     let settings = load_ai_settings();

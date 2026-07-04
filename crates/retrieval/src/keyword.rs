@@ -1,10 +1,10 @@
-use std::sync::Arc;
 use async_trait::async_trait;
+use std::sync::Arc;
 
-use reliq_knowledge_graph::store::GraphStore;
 use crate::ids::RetrieverId;
 use crate::query::RetrievalQuery;
-use crate::retriever::{Retriever, RetrievalCapability, RetrievalResult};
+use crate::retriever::{RetrievalCapability, RetrievalResult, Retriever};
+use reliq_knowledge_graph::store::GraphStore;
 
 pub struct KeywordRetriever {
     store: Arc<dyn GraphStore>,
@@ -43,10 +43,9 @@ impl Retriever for KeywordRetriever {
                 let has_token = tokens.iter().any(|t| {
                     name.contains(t)
                         || node.labels.iter().any(|l| l.to_lowercase().contains(t))
-                        || node
-                            .properties
-                            .iter()
-                            .any(|(k, v)| k.to_lowercase().contains(t) || v.to_string().to_lowercase().contains(t))
+                        || node.properties.iter().any(|(k, v)| {
+                            k.to_lowercase().contains(t) || v.to_string().to_lowercase().contains(t)
+                        })
                 });
                 if has_token {
                     matched_nodes.push(node);
@@ -58,7 +57,11 @@ impl Retriever for KeywordRetriever {
             for chunk in chunks {
                 let has_token = tokens.iter().any(|t| {
                     chunk.raw_body.to_lowercase().contains(t)
-                        || chunk.summary.as_ref().map(|s| s.to_lowercase().contains(t)).unwrap_or(false)
+                        || chunk
+                            .summary
+                            .as_ref()
+                            .map(|s| s.to_lowercase().contains(t))
+                            .unwrap_or(false)
                 });
                 if has_token {
                     matched_chunks.push(chunk);
@@ -66,14 +69,12 @@ impl Retriever for KeywordRetriever {
             }
         }
 
-        Ok(vec![
-            RetrievalResult {
-                retriever: RetrieverId::new("KeywordRetriever"),
-                nodes: matched_nodes,
-                edges: Vec::new(),
-                chunks: matched_chunks,
-                score: 1.0,
-            }
-        ])
+        Ok(vec![RetrievalResult {
+            retriever: RetrieverId::new("KeywordRetriever"),
+            nodes: matched_nodes,
+            edges: Vec::new(),
+            chunks: matched_chunks,
+            score: 1.0,
+        }])
     }
 }

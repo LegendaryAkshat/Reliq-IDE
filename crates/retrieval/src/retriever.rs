@@ -1,10 +1,10 @@
-use serde::{Deserialize, Serialize};
 use async_trait::async_trait;
+use serde::{Deserialize, Serialize};
 
-use reliq_knowledge::DocumentChunk;
-use reliq_knowledge_graph::schema::{GraphNode, GraphEdge};
 use crate::ids::RetrieverId;
 use crate::query::RetrievalQuery;
+use reliq_knowledge::DocumentChunk;
+use reliq_knowledge_graph::schema::{GraphEdge, GraphNode};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum RetrievalCapability {

@@ -113,6 +113,13 @@ export function StatusBar() {
     refetchInterval: 15000,
   });
 
+  const { data: memoryStatus } = useQuery({
+    queryKey: ["memory-status", projectId],
+    queryFn: () => api.memoryStatus(projectId!),
+    enabled: !!projectId && backendReady,
+    refetchInterval: 30000,
+  });
+
   const indexing = busy || estateBuilding;
 
   const progress = estateStatus?.progress_pct;
@@ -121,7 +128,8 @@ export function StatusBar() {
 
   return (
 
-    <footer className="relative z-10 flex h-7 shrink-0 items-center gap-3 border-t border-overlay bg-surface-panel/90 px-4 text-xs backdrop-blur-md">
+    <footer className="relative z-10 flex h-8 shrink-0 items-center gap-3 border-t border-overlay bg-surface-panel/92 px-4 text-xs backdrop-blur-xl">
+      <span className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-interactive/25 to-transparent" />
 
       <ProductBrand size="sm" />
 
@@ -161,6 +169,13 @@ export function StatusBar() {
         <StatusChip
           status={ragStatus.building ? "running" : ragStatus.vector_index_built ? "connected" : "offline"}
           label={ragModeLabel(undefined, ragStatus)}
+        />
+      )}
+
+      {projectId && memoryStatus && (
+        <StatusChip
+          status={memoryStatus.ready ? "healthy" : "unknown"}
+          label={memoryStatus.ready ? "Memory ready" : "Memory pending"}
         />
       )}
 

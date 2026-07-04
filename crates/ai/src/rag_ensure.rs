@@ -4,12 +4,12 @@ use std::collections::HashSet;
 use std::path::Path;
 use std::sync::{Mutex, OnceLock};
 
-use reliq_cache_db::{index_fingerprint, CacheDb};
+use reliq_cache_db::{CacheDb, index_fingerprint};
 use reliq_workspace::{EstateSnapshot, IndexResult};
 
 use crate::config::is_embeddings_configured;
 use crate::index_builder::{build_lexical_index, embed_index};
-use crate::vector_store::{default_vector_path, load_vector_store, VectorStore};
+use crate::vector_store::{VectorStore, default_vector_path, load_vector_store};
 
 fn building_set() -> &'static Mutex<HashSet<String>> {
     static SET: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();

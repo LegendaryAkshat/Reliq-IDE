@@ -1,5 +1,5 @@
-use std::collections::{HashSet, VecDeque};
 use reliq_knowledge_graph::{GraphStore, NodeId};
+use std::collections::{HashSet, VecDeque};
 
 /// Check if there is a path from the start node to the end node in the graph
 pub fn is_reachable(store: &dyn GraphStore, start: &NodeId, end: &NodeId) -> anyhow::Result<bool> {

@@ -57,7 +57,7 @@ export function radialLayout(nodes: Node[], edges: Edge[], centerNodeId?: string
   }
 
   const root = hierarchy(rootData);
-  const layout = tree<TreeNode>().size([2 * Math.PI, Math.max(200, nodes.length * 18)]);
+  const layout = tree<TreeNode>().size([2 * Math.PI, Math.max(280, nodes.length * 28)]);
   layout(root);
 
   const posById = new Map<string, { x: number; y: number }>();

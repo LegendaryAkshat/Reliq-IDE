@@ -72,17 +72,23 @@ pub struct ProviderCapabilities {
 }
 
 /// A generic capability-based trait for AI providers.
-/// 
+///
 /// **Invariant**: The LLM Provider is strictly isolated from the orchestrator logic.
 /// It takes plain text/JSON and returns plain text/JSON.
 #[async_trait::async_trait]
 pub trait LlmProvider: Send + Sync {
     /// Advertises the capabilities of this provider.
     fn capabilities(&self) -> ProviderCapabilities;
-    
+
     /// Performs a standard chat completion.
-    async fn chat(&self, request: CompletionRequest) -> Result<CompletionResponse, crate::error::AiError>;
-    
+    async fn chat(
+        &self,
+        request: CompletionRequest,
+    ) -> Result<CompletionResponse, crate::error::AiError>;
+
     /// Performs a structured completion ensuring the output matches the provided schema.
-    async fn structured(&self, request: CompletionRequest) -> Result<CompletionResponse, crate::error::AiError>;
+    async fn structured(
+        &self,
+        request: CompletionRequest,
+    ) -> Result<CompletionResponse, crate::error::AiError>;
 }

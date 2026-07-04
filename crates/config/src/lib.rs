@@ -8,7 +8,7 @@ mod settings;
 
 pub use environment::Environment;
 pub use error::ConfigError;
-pub use hardware::{file_truncation_notice, hardware_limits, HardwareLimits, HardwareTier};
+pub use hardware::{HardwareLimits, HardwareTier, file_truncation_notice, hardware_limits};
 pub use paths::{
     default_mainframe_workspace, ensure_dir, normalize_register_path, project_data_dir,
     registry_path, reliq_documents_dir,

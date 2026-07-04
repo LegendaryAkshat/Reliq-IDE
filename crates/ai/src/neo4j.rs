@@ -2,8 +2,8 @@
 
 use std::collections::{HashMap, HashSet};
 
-use base64::{engine::general_purpose::STANDARD as B64, Engine};
-use serde_json::{json, Value};
+use base64::{Engine, engine::general_purpose::STANDARD as B64};
+use serde_json::{Value, json};
 
 use crate::config::get_neo4j_config;
 use crate::graph_retriever::GraphContext;
@@ -52,7 +52,10 @@ pub fn query_neo4j(question: &str) -> Option<GraphContext> {
         return None;
     }
     let http = bolt_to_http(&uri)?;
-    let user = cfg.get("user").cloned().unwrap_or_else(|| "neo4j".to_string());
+    let user = cfg
+        .get("user")
+        .cloned()
+        .unwrap_or_else(|| "neo4j".to_string());
     let tokens = tokenize(question);
     if tokens.is_empty() {
         return None;

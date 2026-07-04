@@ -13,7 +13,8 @@ pub struct MainframeFtp {
 impl MainframeFtp {
     pub fn connect(config: &MainframeConfig) -> Result<Self, String> {
         let addr = format!("{}:{}", config.host, config.ftp_port);
-        let mut stream = TcpStream::connect(&addr).map_err(|e| format!("FTP connect failed ({addr}): {e}"))?;
+        let mut stream =
+            TcpStream::connect(&addr).map_err(|e| format!("FTP connect failed ({addr}): {e}"))?;
         stream
             .set_read_timeout(Some(Duration::from_millis(10000)))
             .map_err(|e| e.to_string())?;
@@ -207,7 +208,11 @@ fn parse_pasv(resp: &str) -> Result<String, String> {
     let end = resp.find(')').ok_or("PASV response missing ')'")?;
     let parts: Vec<u16> = resp[start..end]
         .split(',')
-        .map(|s| s.trim().parse().map_err(|_| format!("invalid PASV: {resp}")))
+        .map(|s| {
+            s.trim()
+                .parse()
+                .map_err(|_| format!("invalid PASV: {resp}"))
+        })
         .collect::<Result<Vec<_>, _>>()?;
     if parts.len() != 6 {
         return Err(format!("invalid PASV tuple: {resp}"));
@@ -225,14 +230,18 @@ fn parse_catalog_listing(data: &[u8]) -> Vec<String> {
             if line.is_empty() || line.starts_with("total") {
                 return None;
             }
-            line.split_whitespace().last().map(|s| s.trim_end_matches('/').to_uppercase())
+            line.split_whitespace()
+                .last()
+                .map(|s| s.trim_end_matches('/').to_uppercase())
         })
         .filter(|name| !name.is_empty())
         .collect()
 }
 
 fn decode_mainframe_bytes(bytes: &[u8]) -> String {
-    if bytes.iter().all(|b| *b == 0x40 || (*b >= 0x20 && *b <= 0x7E) || *b == b'\n' || *b == b'\r' || *b == 0x0C) {
+    if bytes.iter().all(|b| {
+        *b == 0x40 || (*b >= 0x20 && *b <= 0x7E) || *b == b'\n' || *b == b'\r' || *b == 0x0C
+    }) {
         return bytes
             .iter()
             .map(|b| if *b == 0x40 { ' ' } else { *b as char })

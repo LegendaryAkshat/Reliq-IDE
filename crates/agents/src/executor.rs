@@ -63,6 +63,13 @@ impl StageExecutor {
 
             let agent_manifest = target_agent.manifest();
 
+            let execution_fingerprint = context
+                .plan
+                .tasks
+                .get(node_id)
+                .and_then(|t| t.fingerprint.as_ref())
+                .map(reliq_core::versions::CanonicalFingerprint::fingerprint_id);
+
             let manifest = crate::manifest::ArtifactManifest {
                 artifact_id: crate::manifest::ArtifactId::new(),
                 artifact_type: key,
@@ -73,7 +80,7 @@ impl StageExecutor {
                 created_at: chrono::Utc::now(),
                 content_hash,
                 parent_artifacts,
-                execution_fingerprint: None,
+                execution_fingerprint,
             };
 
             let immutable_artifact = crate::manifest::ImmutableArtifact {

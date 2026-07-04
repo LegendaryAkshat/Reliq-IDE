@@ -1,12 +1,12 @@
+use rusqlite::{Connection, params};
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
-use rusqlite::{params, Connection};
 
-use reliq_knowledge::{Document, DocumentChunk, ChunkId, DocumentId, EntityId};
+use crate::schema::{CanonicalEntity, EdgeId, EntityAlias, GraphEdge, GraphNode, NodeId};
+use crate::store::{GraphSession, GraphStore};
 use reliq_entity_resolution::KnownEntity;
-use crate::schema::{GraphNode, GraphEdge, NodeId, EdgeId, CanonicalEntity, EntityAlias};
-use crate::store::{GraphStore, GraphSession};
+use reliq_knowledge::{ChunkId, Document, DocumentChunk, DocumentId, EntityId};
 
 pub struct MigrationRunner;
 
@@ -60,7 +60,9 @@ impl GraphStore for SqliteGraphStore {
 
     fn get_node(&self, id: &NodeId) -> anyhow::Result<Option<GraphNode>> {
         let conn = self.conn.lock().unwrap();
-        let mut stmt = conn.prepare("SELECT labels, properties, provenance, version FROM graph_nodes WHERE id = ?1")?;
+        let mut stmt = conn.prepare(
+            "SELECT labels, properties, provenance, version FROM graph_nodes WHERE id = ?1",
+        )?;
         let mut rows = stmt.query(params![id.0])?;
 
         if let Some(row) = rows.next()? {
@@ -115,7 +117,7 @@ impl GraphStore for SqliteGraphStore {
                     n.labels, n.properties, n.provenance, n.version \
              FROM graph_edges e \
              JOIN graph_nodes n ON e.target = n.id \
-             WHERE e.source = ?1"
+             WHERE e.source = ?1",
         )?;
         let mut rows = stmt.query(params![id.0])?;
         let mut results = Vec::new();
@@ -164,7 +166,7 @@ impl GraphStore for SqliteGraphStore {
                     n.labels, n.properties, n.provenance, n.version \
              FROM graph_edges e \
              JOIN graph_nodes n ON e.source = n.id \
-             WHERE e.target = ?1"
+             WHERE e.target = ?1",
         )?;
         let mut rows = stmt.query(params![id.0])?;
         let mut results = Vec::new();
@@ -208,7 +210,8 @@ impl GraphStore for SqliteGraphStore {
 
     fn get_all_nodes(&self) -> anyhow::Result<Vec<GraphNode>> {
         let conn = self.conn.lock().unwrap();
-        let mut stmt = conn.prepare("SELECT id, labels, properties, provenance, version FROM graph_nodes")?;
+        let mut stmt =
+            conn.prepare("SELECT id, labels, properties, provenance, version FROM graph_nodes")?;
         let mut rows = stmt.query([])?;
         let mut nodes = Vec::new();
 
@@ -328,7 +331,8 @@ impl GraphStore for SqliteGraphStore {
             use std::str::FromStr;
             docs.push(Document {
                 id: reliq_knowledge::DocumentId(uuid::Uuid::parse_str(&id)?),
-                source_type: reliq_knowledge::SourceType::from_str(&source_type_str).unwrap_or(reliq_knowledge::SourceType::Text),
+                source_type: reliq_knowledge::SourceType::from_str(&source_type_str)
+                    .unwrap_or(reliq_knowledge::SourceType::Text),
                 title,
                 raw_content,
                 normalized_content,
@@ -361,7 +365,8 @@ impl GraphStore for SqliteGraphStore {
             use std::str::FromStr;
             Ok(Some(Document {
                 id: *id,
-                source_type: reliq_knowledge::SourceType::from_str(&source_type_str).unwrap_or(reliq_knowledge::SourceType::Text),
+                source_type: reliq_knowledge::SourceType::from_str(&source_type_str)
+                    .unwrap_or(reliq_knowledge::SourceType::Text),
                 title,
                 raw_content,
                 normalized_content,
@@ -449,7 +454,13 @@ impl<'a> GraphSession for SqliteGraphSession<'a> {
         conn.execute(
             "INSERT OR REPLACE INTO graph_nodes (id, labels, properties, provenance, version) \
              VALUES (?1, ?2, ?3, ?4, ?5)",
-            params![node.id.0, labels_json, properties_json, provenance_json, node.version],
+            params![
+                node.id.0,
+                labels_json,
+                properties_json,
+                provenance_json,
+                node.version
+            ],
         )?;
         Ok(())
     }
@@ -518,7 +529,8 @@ impl<'a> GraphSession for SqliteGraphSession<'a> {
 
     fn get_linked_chunks(&self, entity_id: &NodeId) -> anyhow::Result<Vec<ChunkId>> {
         let conn = self.store.conn.lock().unwrap();
-        let mut stmt = conn.prepare("SELECT chunk_id FROM entity_chunk_links WHERE entity_id = ?1")?;
+        let mut stmt =
+            conn.prepare("SELECT chunk_id FROM entity_chunk_links WHERE entity_id = ?1")?;
         let mut rows = stmt.query(params![entity_id.0])?;
         let mut list = Vec::new();
 
@@ -559,11 +571,12 @@ impl<'a> GraphSession for SqliteGraphSession<'a> {
 
     fn get_known_entities(&self) -> anyhow::Result<Vec<KnownEntity>> {
         let conn = self.store.conn.lock().unwrap();
-        
+
         // Query canonical entities
-        let mut stmt_entities = conn.prepare("SELECT id, canonical_name FROM canonical_entities")?;
+        let mut stmt_entities =
+            conn.prepare("SELECT id, canonical_name FROM canonical_entities")?;
         let mut rows_entities = stmt_entities.query([])?;
-        
+
         let mut known_map = HashMap::new();
         while let Some(row) = rows_entities.next()? {
             let id: String = row.get(0)?;
@@ -596,7 +609,9 @@ impl<'a> GraphSession for SqliteGraphSession<'a> {
 
     fn get_human_overrides(&self) -> anyhow::Result<HashMap<String, String>> {
         let conn = self.store.conn.lock().unwrap();
-        let mut stmt = conn.prepare("SELECT alias, canonical_id FROM entity_aliases WHERE is_human_override = 1")?;
+        let mut stmt = conn.prepare(
+            "SELECT alias, canonical_id FROM entity_aliases WHERE is_human_override = 1",
+        )?;
         let mut rows = stmt.query([])?;
         let mut map = HashMap::new();
 
@@ -633,9 +648,14 @@ mod tests {
         let store = SqliteGraphStore::open_in_memory().unwrap();
         let prov = Provenance::new_system("test", "test", "test", "123", "manual");
         let node_id = NodeId::new("prog:ATMWITDL");
-        
+
         let mut session = store.begin_session().unwrap();
-        let node = GraphNode::new(node_id.clone(), vec!["Program".to_string()], HashMap::new(), prov);
+        let node = GraphNode::new(
+            node_id.clone(),
+            vec!["Program".to_string()],
+            HashMap::new(),
+            prov,
+        );
         session.insert_node(&node).unwrap();
         session.commit().unwrap();
 

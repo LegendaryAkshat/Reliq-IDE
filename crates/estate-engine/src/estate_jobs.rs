@@ -1,14 +1,14 @@
 //! Background estate build jobs — mirrors `api/estate_jobs.py`.
 
 use std::collections::HashMap;
-use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
 
 use chrono::Utc;
-use reliq_cache_db::{index_fingerprint, CacheDb};
-use reliq_workspace::{create_service, EstateSnapshot, IndexResult};
+use reliq_cache_db::{CacheDb, index_fingerprint};
+use reliq_workspace::{EstateSnapshot, IndexResult, create_service};
 
 use crate::analyzer::{load_or_build_estate, recompute_stats};
 
@@ -40,29 +40,27 @@ pub fn get_build_job(project_id: &str) -> Option<EstateBuildJob> {
 }
 
 pub fn is_building(project_id: &str) -> bool {
-    get_build_job(project_id).map(|j| j.building).unwrap_or(false)
+    get_build_job(project_id)
+        .map(|j| j.building)
+        .unwrap_or(false)
 }
 
 /// Load estate from disk/SQLite without triggering a full rebuild.
 pub fn load_store_from_disk(root: &Path, index: &IndexResult) -> Option<EstateSnapshot> {
     let db = CacheDb::new(root);
     let fp = index_fingerprint(index, None);
-    if let Some(snap) = db.load_estate(Some(&fp)) {
-        if !snap.entities.is_empty() {
+    if let Some(snap) = db.load_estate(Some(&fp))
+        && !snap.entities.is_empty() {
             return Some(snap);
         }
-    }
     let json_path = reliq_config::project_data_dir(root).join("estate_knowledge.json");
-    if json_path.is_file() {
-        if let Ok(content) = std::fs::read_to_string(&json_path) {
-            if let Ok(snap) = serde_json::from_str::<EstateSnapshot>(&content) {
-                if !snap.entities.is_empty() {
+    if json_path.is_file()
+        && let Ok(content) = std::fs::read_to_string(&json_path)
+            && let Ok(snap) = serde_json::from_str::<EstateSnapshot>(&content)
+                && !snap.entities.is_empty() {
                     db.save_estate(&snap, &fp);
                     return Some(snap);
                 }
-            }
-        }
-    }
     None
 }
 
@@ -73,10 +71,10 @@ pub fn start_estate_build(
     force: bool,
     on_complete: impl FnOnce(EstateSnapshot) + Send + 'static,
 ) -> serde_json::Value {
-    if let Ok(map) = jobs().lock() {
-        if let Some(existing) = map.get(project_id) {
-            if let Ok(job) = existing.lock() {
-                if job.building {
+    if let Ok(map) = jobs().lock()
+        && let Some(existing) = map.get(project_id)
+            && let Ok(job) = existing.lock()
+                && job.building {
                     return serde_json::json!({
                         "status": "already_running",
                         "building": true,
@@ -84,9 +82,6 @@ pub fn start_estate_build(
                         "current_file": job.current_file,
                     });
                 }
-            }
-        }
-    }
 
     let job = Arc::new(Mutex::new(EstateBuildJob {
         project_id: project_id.to_string(),
@@ -129,13 +124,7 @@ pub fn start_estate_build(
         });
 
         let build_result = catch_unwind(AssertUnwindSafe(|| {
-            load_or_build_estate(
-                &root,
-                &index,
-                force,
-                Some(progress),
-                Some(partial),
-            )
+            load_or_build_estate(&root, &index, force, Some(progress), Some(partial))
         }));
 
         match build_result {

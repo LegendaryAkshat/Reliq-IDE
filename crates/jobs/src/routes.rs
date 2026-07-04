@@ -1,8 +1,12 @@
 //! Job submission API routes (mirrors `/jobs` endpoints).
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
-pub fn handle_jobs_route(parts: &[&str], _method: &str, _body: Option<Value>) -> Result<Value, String> {
+pub fn handle_jobs_route(
+    parts: &[&str],
+    _method: &str,
+    _body: Option<Value>,
+) -> Result<Value, String> {
     if parts.len() == 3 && parts[2] == "submit" {
         return Ok(json!({ "job_id": "JOB01234" }));
     }

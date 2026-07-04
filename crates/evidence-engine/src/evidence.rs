@@ -1,8 +1,8 @@
 use serde::{Deserialize, Serialize};
 
-use reliq_knowledge::{ChunkId, DocumentId, Confidence, Provenance};
-use reliq_knowledge_graph::schema::NodeId;
 use crate::ids::EvidenceId;
+use reliq_knowledge::{ChunkId, Confidence, DocumentId, Provenance};
+use reliq_knowledge_graph::schema::NodeId;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum EvidenceType {

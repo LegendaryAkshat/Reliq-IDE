@@ -36,8 +36,24 @@ export function payloadToFlow(
   const collapsed = opts?.collapsedIds ?? new Set<string>();
   const hiddenNodes = new Set<string>();
 
+  const childMap = new Map<string, string[]>();
+  for (const e of data.edges) {
+    if (!childMap.has(e.from)) childMap.set(e.from, []);
+    childMap.get(e.from)!.push(e.to);
+  }
+
+  function hideDescendants(rootId: string) {
+    const queue = [...(childMap.get(rootId) ?? [])];
+    while (queue.length) {
+      const id = queue.shift()!;
+      if (hiddenNodes.has(id)) continue;
+      hiddenNodes.add(id);
+      queue.push(...(childMap.get(id) ?? []));
+    }
+  }
+
   for (const id of collapsed) {
-    hiddenNodes.add(id);
+    hideDescendants(id);
   }
 
   const visibleNodes = data.nodes.filter((n) => !hiddenNodes.has(n.id));

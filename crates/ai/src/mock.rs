@@ -1,5 +1,7 @@
-use crate::provider::{CompletionRequest, CompletionResponse, LlmProvider, ProviderCapabilities, TokenUsage};
 use crate::error::AiError;
+use crate::provider::{
+    CompletionRequest, CompletionResponse, LlmProvider, ProviderCapabilities, TokenUsage,
+};
 
 #[derive(Default)]
 pub struct MockProvider;

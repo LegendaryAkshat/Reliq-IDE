@@ -23,6 +23,9 @@ export interface GraphCanvasViewProps {
   onSelect?: (nodeId: string, kind: string, name: string) => void;
   onRecenter?: (nodeId: string, kind: string, name: string) => void;
   onOpenNode?: (nodeId: string, kind: string, name: string) => void;
+  onExpandNode?: (nodeId: string, kind: string, name: string) => void;
+  onCollapseNode?: (nodeId: string) => void;
+  expandedNodeIds?: Set<string>;
   selectedEntity?: { kind: string; name: string; id?: string } | null;
   onCloseInspector?: () => void;
   onOpenSource?: () => void;
@@ -47,6 +50,9 @@ const GraphCanvasViewInner = forwardRef<GraphCanvasHandle, GraphCanvasViewProps>
     onSelect,
     onRecenter,
     onOpenNode,
+    onExpandNode,
+    onCollapseNode,
+    expandedNodeIds,
     selectedEntity,
     onCloseInspector,
     onOpenSource,
@@ -60,7 +66,6 @@ const GraphCanvasViewInner = forwardRef<GraphCanvasHandle, GraphCanvasViewProps>
 ) {
   const payload = useMemo(() => normalizePayload(data), [data]);
   const subgraph = data && "groups" in data ? data : undefined;
-  const setViewMode = useGraphStore((s) => s.setViewMode);
   const totalNodeCount = subgraph?.meta?.total_nodes ?? payload?.nodes.length;
   const [aiMode, setAiMode] = useState<GraphAIMode>("none");
   const [inspectorDismissed, setInspectorDismissed] = useState(false);
@@ -86,7 +91,6 @@ const GraphCanvasViewInner = forwardRef<GraphCanvasHandle, GraphCanvasViewProps>
   };
 
   const handleClusterExpand = () => {
-    setViewMode("expert");
     onClusterExpand?.();
   };
 
@@ -109,6 +113,9 @@ const GraphCanvasViewInner = forwardRef<GraphCanvasHandle, GraphCanvasViewProps>
         onSelect={handleSelect}
         onRecenter={onRecenter}
         onOpenNode={onOpenNode}
+        onExpandNode={onExpandNode}
+        onCollapseNode={onCollapseNode}
+        expandedNodeIds={expandedNodeIds}
         onClusterExpand={handleClusterExpand}
         emptyMessage={emptyMessage}
         compact={compact}

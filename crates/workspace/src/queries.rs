@@ -1,8 +1,8 @@
 use std::collections::HashMap;
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
-use crate::{store, EstateEntity, EstateSnapshot};
+use crate::{EstateEntity, EstateSnapshot, store};
 
 /// Deterministic estate queries (mirrors `estate_engine.queries.EstateQueryEngine`).
 pub struct EstateQueryEngine<'a> {
@@ -58,22 +58,25 @@ impl<'a> EstateQueryEngine<'a> {
             stats.get("edge_count").cloned().unwrap_or(json!(0)),
         );
         inv.insert("tables".to_string(), json!(self.count_entities("table")));
-        inv.insert("copybooks".to_string(), json!(self.count_entities("copybook")));
-        inv.insert("programs".to_string(), json!(self.count_entities("program")));
-        inv.insert("jcl_jobs".to_string(), json!(self.count_entities("jcl_job")));
+        inv.insert(
+            "copybooks".to_string(),
+            json!(self.count_entities("copybook")),
+        );
+        inv.insert(
+            "programs".to_string(),
+            json!(self.count_entities("program")),
+        );
+        inv.insert(
+            "jcl_jobs".to_string(),
+            json!(self.count_entities("jcl_job")),
+        );
         inv.insert(
             "entry_points".to_string(),
-            stats
-                .get("entry_point_count")
-                .cloned()
-                .unwrap_or(json!(0)),
+            stats.get("entry_point_count").cloned().unwrap_or(json!(0)),
         );
         inv.insert(
             "entities_by_kind".to_string(),
-            stats
-                .get("entities_by_kind")
-                .cloned()
-                .unwrap_or(json!({})),
+            stats.get("entities_by_kind").cloned().unwrap_or(json!({})),
         );
         inv
     }
@@ -84,7 +87,10 @@ impl<'a> EstateQueryEngine<'a> {
                 ("entity".to_string(), json!(null)),
                 ("dependencies".to_string(), json!([])),
                 ("dependents".to_string(), json!([])),
-                ("summary".to_string(), json!("Entity not found in estate index")),
+                (
+                    "summary".to_string(),
+                    json!("Entity not found in estate index"),
+                ),
             ]);
         };
         let inbound = store::dependents_of(self.store, &eid);

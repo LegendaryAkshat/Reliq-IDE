@@ -1,9 +1,9 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::Path;
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
-use crate::{store, EstateSnapshot};
+use crate::{EstateSnapshot, store};
 
 fn rel_label(rel_type: &str) -> String {
     match rel_type {
@@ -91,7 +91,11 @@ pub fn build_subgraph(
             } else {
                 edge.from_id.clone()
             };
-            let key = (edge.from_id.clone(), edge.to_id.clone(), edge.rel_type.clone());
+            let key = (
+                edge.from_id.clone(),
+                edge.to_id.clone(),
+                edge.rel_type.clone(),
+            );
             if edge_keys.insert(key) {
                 collected_edges.push(json!({
                     "from": edge.from_id,
@@ -137,15 +141,16 @@ pub fn build_subgraph(
             }
             if let Some(items) = obj.get_mut("items")
                 && let Some(arr) = items.as_array_mut()
-                    && arr.len() < 8 {
-                        arr.push(json!({
-                            "id": ent.id,
-                            "name": ent.name,
-                            "kind": ent.kind,
-                            "health": entity_health(store, nid),
-                            "dependency_count": dep_count,
-                        }));
-                    }
+                && arr.len() < 8
+            {
+                arr.push(json!({
+                    "id": ent.id,
+                    "name": ent.name,
+                    "kind": ent.kind,
+                    "health": entity_health(store, nid),
+                    "dependency_count": dep_count,
+                }));
+            }
         }
     }
 
@@ -154,25 +159,23 @@ pub fn build_subgraph(
             continue;
         };
         if let Some(ref filters) = kind_filter
-            && !filters.iter().any(|f| f == &ent.kind) {
-                continue;
-            }
+            && !filters.iter().any(|f| f == &ent.kind)
+        {
+            continue;
+        }
         let dep_count =
             store::dependencies_of(store, nid).len() + store::dependents_of(store, nid).len();
         let deps_out = store::dependencies_of(store, nid).len();
         let group = kind_group(&ent.kind).to_string();
         *visible_group_counts.entry(group.clone()).or_insert(0) += 1;
 
-        let modified = ent
-            .source_files
-            .first()
-            .and_then(|sf| {
-                let p = root.join(sf);
-                p.metadata()
-                    .ok()
-                    .and_then(|m| m.modified().ok())
-                    .map(|t| chrono::DateTime::<chrono::Utc>::from(t).to_rfc3339())
-            });
+        let modified = ent.source_files.first().and_then(|sf| {
+            let p = root.join(sf);
+            p.metadata()
+                .ok()
+                .and_then(|m| m.modified().ok())
+                .map(|t| chrono::DateTime::<chrono::Utc>::from(t).to_rfc3339())
+        });
 
         nodes.push(json!({
             "id": ent.id,
@@ -193,10 +196,7 @@ pub fn build_subgraph(
     if has_filter {
         for (group, entry) in group_counts.iter_mut() {
             if let Some(obj) = entry.as_object_mut() {
-                let total = obj
-                    .get("count")
-                    .and_then(|v| v.as_i64())
-                    .unwrap_or(0);
+                let total = obj.get("count").and_then(|v| v.as_i64()).unwrap_or(0);
                 let visible = visible_group_counts.get(group).copied().unwrap_or(0);
                 obj.insert("hidden_count".to_string(), json!(total - visible));
             }
@@ -222,16 +222,13 @@ pub fn build_subgraph(
 
     let center_dep_count =
         store::dependencies_of(store, &cid).len() + store::dependents_of(store, &cid).len();
-    let center_modified = center
-        .source_files
-        .first()
-        .and_then(|sf| {
-            let p = root.join(sf);
-            p.metadata()
-                .ok()
-                .and_then(|m| m.modified().ok())
-                .map(|t| chrono::DateTime::<chrono::Utc>::from(t).to_rfc3339())
-        });
+    let center_modified = center.source_files.first().and_then(|sf| {
+        let p = root.join(sf);
+        p.metadata()
+            .ok()
+            .and_then(|m| m.modified().ok())
+            .map(|t| chrono::DateTime::<chrono::Utc>::from(t).to_rfc3339())
+    });
 
     json!({
         "center": {
@@ -309,6 +306,9 @@ mod tests {
             .and_then(|m| m.get("total_nodes"))
             .and_then(|v| v.as_u64())
             .unwrap_or(0);
-        assert_eq!(total, 2, "depth 1 should include center and immediate neighbor");
+        assert_eq!(
+            total, 2,
+            "depth 1 should include center and immediate neighbor"
+        );
     }
 }

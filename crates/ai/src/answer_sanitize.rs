@@ -31,7 +31,13 @@ pub fn sanitize_llm_answer(text: &str) -> String {
     for pat in PATTERNS.iter() {
         out = pat.replace_all(&out, "").to_string();
     }
-    out = Regex::new(r"\n{3,}").unwrap().replace_all(&out, "\n\n").to_string();
-    out = Regex::new(r"  +").unwrap().replace_all(&out, " ").to_string();
+    out = Regex::new(r"\n{3,}")
+        .unwrap()
+        .replace_all(&out, "\n\n")
+        .to_string();
+    out = Regex::new(r"  +")
+        .unwrap()
+        .replace_all(&out, " ")
+        .to_string();
     out.trim().to_string()
 }

@@ -1,5 +1,5 @@
-use std::sync::Arc;
 use std::collections::HashMap;
+use std::sync::Arc;
 
 pub trait Registry<T: ?Sized>: Send + Sync {
     fn register(&mut self, id: String, item: Arc<T>);
@@ -46,10 +46,10 @@ impl<T: ?Sized + Send + Sync> Registry<T> for RegistryContainer<T> {
     }
 }
 
-use crate::retriever::{Retriever, RetrievalCapability};
 use crate::filters::RetrievalFilter;
 use crate::fusion::FusionStrategy;
-use crate::ids::{RetrieverId, FilterId, FusionId};
+use crate::ids::{FilterId, FusionId, RetrieverId};
+use crate::retriever::{RetrievalCapability, Retriever};
 
 #[derive(Default)]
 pub struct RetrieverRegistry {
@@ -77,7 +77,10 @@ impl RetrieverRegistry {
         self.inner.get(&id.0)
     }
 
-    pub fn get_retrievers_by_capability(&self, capability: RetrievalCapability) -> Vec<Arc<dyn Retriever>> {
+    pub fn get_retrievers_by_capability(
+        &self,
+        capability: RetrievalCapability,
+    ) -> Vec<Arc<dyn Retriever>> {
         self.inner
             .list()
             .into_iter()
@@ -113,7 +116,10 @@ impl FilterRegistry {
         self.inner.get(&id.0)
     }
 
-    pub fn get_filter_by_kind(&self, kind: crate::plan::RetrievalFilterKind) -> Option<Arc<dyn RetrievalFilter>> {
+    pub fn get_filter_by_kind(
+        &self,
+        kind: crate::plan::RetrievalFilterKind,
+    ) -> Option<Arc<dyn RetrievalFilter>> {
         self.inner
             .list()
             .into_iter()

@@ -13,14 +13,17 @@
 //! component is injected as a trait object, so backends and algorithms can be
 //! swapped without touching orchestration or runtime code.
 
+#![allow(dead_code)]
 pub mod intelligence;
 pub mod store;
 pub mod traits;
 
 use std::collections::VecDeque;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use reliq_core::artifacts::{ArtifactId, ExecutionId, ImmutableArtifact};
+use serde::{Deserialize, Serialize};
 
 pub use traits::{
     AliasResolver, AppliedMigration, ArtifactRepository, CandidateFact, CanonicalValue,
@@ -32,6 +35,52 @@ pub use traits::{
 
 use intelligence::{DefaultCanonicalizer, DefaultDeduplicator, HashEmbeddingProvider};
 use store::SqliteMemoryStore;
+
+/// Summary row for the execution memory runs list.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RunSummary {
+    pub execution_id: String,
+    pub plan_hash: String,
+    pub created_at: String,
+}
+
+/// Summary row for the execution artifacts list.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ArtifactSummary {
+    pub artifact_id: String,
+    pub execution_id: String,
+    pub artifact_type: String,
+    pub content_hash: String,
+    pub created_at: String,
+}
+
+/// Database status for diagnostics and settings surfaces.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MemoryDbStatus {
+    pub ready: bool,
+    pub db_path: String,
+    pub migration_version: Option<u32>,
+    pub run_count: usize,
+    pub artifact_count: usize,
+    pub fact_count: usize,
+    pub reuse_entry_count: usize,
+    #[serde(default)]
+    pub facts_by_status: std::collections::BTreeMap<String, usize>,
+}
+
+/// Metrics from the most recent agent execution for a project.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LastExecutionMetrics {
+    pub execution_state: String,
+    pub tasks_reused: usize,
+    pub tasks_executed: usize,
+    pub tasks_skipped: usize,
+    pub fingerprint_misses: usize,
+    pub cache_hits: usize,
+    pub artifacts_loaded: usize,
+    pub stages_executed: usize,
+    pub execution_id: Option<String>,
+}
 
 /// A unit of deferred knowledge synthesis for a stored artifact.
 ///
@@ -78,6 +127,12 @@ pub struct MemoryService {
     listener: Arc<dyn MemoryEventListener>,
     /// Pending knowledge jobs.
     jobs: Arc<Mutex<VecDeque<KnowledgeJob>>>,
+    /// SQLite backend when using the default store implementation.
+    sqlite: Option<Arc<SqliteMemoryStore>>,
+    /// On-disk database path when opened from a file.
+    db_path: Option<PathBuf>,
+    /// Metrics from the last coordinated agent execution.
+    last_metrics: Arc<Mutex<Option<LastExecutionMetrics>>>,
 }
 
 impl MemoryService {
@@ -106,6 +161,27 @@ impl MemoryService {
             store,
             listener,
             jobs: Arc::new(Mutex::new(VecDeque::new())),
+            sqlite: None,
+            db_path: None,
+            last_metrics: Arc::new(Mutex::new(None)),
+        }
+    }
+
+    fn from_sqlite_store(store: Arc<SqliteMemoryStore>, db_path: Option<PathBuf>) -> Self {
+        Self {
+            artifact_repo: store.clone(),
+            execution_repo: store.clone(),
+            knowledge_repo: store.clone(),
+            citation_repo: store.clone(),
+            embedding_provider: Arc::new(HashEmbeddingProvider::new()),
+            canonicalizer: Arc::new(DefaultCanonicalizer::default()),
+            deduplicator: Arc::new(DefaultDeduplicator),
+            store: store.clone(),
+            listener: Arc::new(NoopEventListener),
+            jobs: Arc::new(Mutex::new(VecDeque::new())),
+            sqlite: Some(store),
+            db_path,
+            last_metrics: Arc::new(Mutex::new(None)),
         }
     }
 
@@ -116,17 +192,98 @@ impl MemoryService {
     /// Returns an error if the store cannot be created.
     pub fn in_memory() -> Result<Self> {
         let store = Arc::new(SqliteMemoryStore::new_in_memory()?);
-        Ok(Self::new(
-            store.clone(),
-            store.clone(),
-            store.clone(),
-            store.clone(),
-            Arc::new(HashEmbeddingProvider::new()),
-            Arc::new(DefaultCanonicalizer::default()),
-            Arc::new(DefaultDeduplicator),
-            store.clone(),
-            Arc::new(NoopEventListener),
-        ))
+        Ok(Self::from_sqlite_store(store, None))
+    }
+
+    /// Opens a file-backed memory database at `path`, creating parent dirs as needed.
+    ///
+    /// # Errors
+    /// Returns an error if the store cannot be opened or migrated.
+    pub fn open_file(path: &Path) -> Result<Self> {
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)
+                .map_err(|e| MemoryError::StorageUnavailable(format!("create memory dir: {e}")))?;
+        }
+        let store = Arc::new(SqliteMemoryStore::open(
+            path.to_str()
+                .ok_or_else(|| MemoryError::StorageUnavailable("invalid db path".into()))?,
+        )?);
+        Ok(Self::from_sqlite_store(store, Some(path.to_path_buf())))
+    }
+
+    /// Returns the on-disk database path when known.
+    #[must_use]
+    pub fn db_path(&self) -> Option<&Path> {
+        self.db_path.as_deref()
+    }
+
+    /// Returns aggregate database status for diagnostics.
+    ///
+    /// # Errors
+    /// Returns an error if status queries fail or the backend is not SQLite.
+    pub fn status(&self) -> Result<MemoryDbStatus> {
+        let sqlite = self
+            .sqlite
+            .as_ref()
+            .ok_or_else(|| MemoryError::StorageUnavailable("sqlite backend required".into()))?;
+        sqlite.db_status(self.db_path.as_deref())
+    }
+
+    /// Lists recent execution runs.
+    ///
+    /// # Errors
+    /// Returns an error if the query fails.
+    pub fn list_runs(&self, limit: usize) -> Result<Vec<RunSummary>> {
+        let sqlite = self
+            .sqlite
+            .as_ref()
+            .ok_or_else(|| MemoryError::StorageUnavailable("sqlite backend required".into()))?;
+        sqlite.list_runs(limit)
+    }
+
+    /// Lists execution artifacts, optionally filtered by a search substring.
+    ///
+    /// # Errors
+    /// Returns an error if the query fails.
+    pub fn list_artifacts(
+        &self,
+        limit: usize,
+        search: Option<&str>,
+    ) -> Result<Vec<ArtifactSummary>> {
+        let sqlite = self
+            .sqlite
+            .as_ref()
+            .ok_or_else(|| MemoryError::StorageUnavailable("sqlite backend required".into()))?;
+        sqlite.list_artifacts(limit, search)
+    }
+
+    /// Clears fingerprint reuse mappings without deleting immutable artifacts.
+    ///
+    /// # Errors
+    /// Returns an error if deletion fails.
+    pub fn clear_reuse_cache(&self) -> Result<u64> {
+        let sqlite = self
+            .sqlite
+            .as_ref()
+            .ok_or_else(|| MemoryError::StorageUnavailable("sqlite backend required".into()))?;
+        sqlite.clear_reuse_cache()
+    }
+
+    /// Stores metrics from the most recent agent execution.
+    pub fn set_last_execution_metrics(&self, metrics: LastExecutionMetrics) {
+        *self
+            .last_metrics
+            .lock()
+            .expect("last_metrics mutex poisoned") = Some(metrics);
+    }
+
+    /// Returns metrics from the most recent agent execution, if any.
+    #[must_use]
+    pub fn last_execution_metrics(&self) -> Option<LastExecutionMetrics> {
+        self.last_metrics
+            .lock()
+            .expect("last_metrics mutex poisoned")
+            .clone()
     }
 
     /// Persists a run record.
@@ -261,6 +418,17 @@ impl MemoryFacade for MemoryService {
     }
 }
 
+impl reliq_planner::traits::ReuseLookup for MemoryService {
+    fn lookup(
+        &self,
+        fingerprint: &reliq_planner::fingerprint::ExecutionFingerprint,
+    ) -> Option<ArtifactId> {
+        self.artifact_repo
+            .lookup_fingerprint(&fingerprint.to_id())
+            .unwrap_or(None)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -288,6 +456,7 @@ mod tests {
             plan_hash: "deadbeef".into(),
             manifest_json: "{}".into(),
             created_at: chrono::Utc::now().to_rfc3339(),
+            execution_fingerprints: vec![],
         })
         .unwrap();
 

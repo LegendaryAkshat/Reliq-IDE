@@ -14,7 +14,10 @@ fn poll(max: u32) -> serde_json::Value {
 }
 
 fn line3(s: &serde_json::Value) -> String {
-    s["text"].as_array().unwrap()[2].as_str().unwrap().to_string()
+    s["text"].as_array().unwrap()[2]
+        .as_str()
+        .unwrap()
+        .to_string()
 }
 
 fn main() {
@@ -32,7 +35,10 @@ fn main() {
     let before = handle_terminal_route("screen", None).unwrap();
     eprintln!(
         "cursor {}:{} accept={} fields={}",
-        before["cursor_row"], before["cursor_col"], before["can_accept_input"], before["input_fields"]
+        before["cursor_row"],
+        before["cursor_col"],
+        before["can_accept_input"],
+        before["input_fields"]
     );
     s = handle_terminal_route("aid", Some(json!({"text": "[ENTER]"}))).unwrap();
     eprintln!("row3 after: |{}|", line3(&s));

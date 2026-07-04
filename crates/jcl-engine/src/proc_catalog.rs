@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use crate::models::ast::ProcNode;
-use crate::parser::ast_builder::{parse_jcl_source, AstRoot};
+use crate::parser::ast_builder::{AstRoot, parse_jcl_source};
 
 pub struct ProcCatalog {
     procs: HashMap<String, Vec<ProcNode>>,
@@ -80,11 +80,10 @@ impl ProcCatalog {
                         .extension()
                         .map(|e| e.to_string_lossy().to_lowercase())
                         .unwrap_or_default();
-                    if exts.contains(&ext) {
-                        if self.load_file(&fp).is_some() {
+                    if exts.contains(&ext)
+                        && self.load_file(&fp).is_some() {
                             count += 1;
                         }
-                    }
                 }
             }
         }

@@ -1,50 +1,55 @@
 #![allow(clippy::all)]
-pub mod errors;
-pub mod config;
-pub mod ids;
-pub mod query;
-pub mod plan;
-pub mod metrics;
-pub mod manifest;
-pub mod context;
-pub mod retriever;
-pub mod registry;
-pub mod planner;
-pub mod orchestrator;
-pub mod graph;
-pub mod keyword;
-pub mod fusion;
-pub mod filters;
-pub mod ranking;
-pub mod context_builder;
 pub mod cache;
+pub mod config;
+pub mod context;
+pub mod context_builder;
+pub mod errors;
+pub mod filters;
+pub mod fusion;
+pub mod graph;
+pub mod ids;
+pub mod keyword;
+pub mod manifest;
+pub mod metrics;
+pub mod orchestrator;
+pub mod plan;
+pub mod planner;
+pub mod query;
+pub mod ranking;
+pub mod registry;
+pub mod retriever;
 
-pub use errors::RetrievalError;
+pub use cache::{ContextCache, FusionCache, QueryCache, RetrievalCache};
 pub use config::RetrievalConfig;
-pub use ids::{RetrieverId, FilterId, FusionId, PlanVersion, PipelineVersion, SchemaVersion};
-pub use query::{RetrievalIntent, RetrievalQuery};
-pub use plan::{RetrievalPlan, RetrievalFilterKind};
-pub use metrics::{RetrievalStage, StageTiming, RetrievalMetrics, OrchestrationMetrics};
-pub use manifest::{ExecutionStep, ExecutionTrace, RetrievalManifest};
 pub use context::RetrievalContext;
-pub use retriever::{RetrievalCapability, RetrievalResult, Retriever};
-pub use registry::{Registry, RetrieverRegistry, FilterRegistry, FusionRegistry};
-pub use planner::RetrievalPlanner;
-pub use orchestrator::RetrievalOrchestrator;
-pub use graph::GraphRetriever;
-pub use keyword::KeywordRetriever;
-pub use fusion::{RetrievalArtifact, FusedResult, FusionStrategy, RrfStrategy, WeightedFusionStrategy};
-pub use filters::{RetrievalFilter, AuthorityFilter, SnapshotFilter, DateFilter, LabelFilter, RbacFilter, TenantFilter, ComplianceFilter};
-pub use ranking::{RetrievalRankingPolicy, RetrievalRanker};
 pub use context_builder::ContextBuilder;
-pub use cache::{QueryCache, RetrievalCache, FusionCache, ContextCache};
+pub use errors::RetrievalError;
+pub use filters::{
+    AuthorityFilter, ComplianceFilter, DateFilter, LabelFilter, RbacFilter, RetrievalFilter,
+    SnapshotFilter, TenantFilter,
+};
+pub use fusion::{
+    FusedResult, FusionStrategy, RetrievalArtifact, RrfStrategy, WeightedFusionStrategy,
+};
+pub use graph::GraphRetriever;
+pub use ids::{FilterId, FusionId, PipelineVersion, PlanVersion, RetrieverId, SchemaVersion};
+pub use keyword::KeywordRetriever;
+pub use manifest::{ExecutionStep, ExecutionTrace, RetrievalManifest};
+pub use metrics::{OrchestrationMetrics, RetrievalMetrics, RetrievalStage, StageTiming};
+pub use orchestrator::RetrievalOrchestrator;
+pub use plan::{RetrievalFilterKind, RetrievalPlan};
+pub use planner::RetrievalPlanner;
+pub use query::{RetrievalIntent, RetrievalQuery};
+pub use ranking::{RetrievalRanker, RetrievalRankingPolicy};
+pub use registry::{FilterRegistry, FusionRegistry, Registry, RetrieverRegistry};
+pub use retriever::{RetrievalCapability, RetrievalResult, Retriever};
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::Arc;
-    use reliq_knowledge_graph::sqlite_store::SqliteGraphStore;
     use reliq_knowledge_graph::schema::NodeId;
+    use reliq_knowledge_graph::sqlite_store::SqliteGraphStore;
+    use std::sync::Arc;
 
     #[tokio::test]
     async fn test_registry_lifecycle() {
@@ -75,7 +80,10 @@ mod tests {
         };
         let plan = planner.plan(query);
         assert_eq!(plan.pipeline_version.as_str(), "1.0.0");
-        assert!(plan.required_capabilities.contains(&RetrievalCapability::Graph));
+        assert!(
+            plan.required_capabilities
+                .contains(&RetrievalCapability::Graph)
+        );
     }
 
     #[tokio::test]
@@ -95,7 +103,10 @@ mod tests {
         };
 
         // When scores are identical, stable sorting should sort alphabetically by identifier
-        let ranked = RetrievalRanker::rank(vec![res_b.clone(), res_a.clone()], &RetrievalRankingPolicy::default());
+        let ranked = RetrievalRanker::rank(
+            vec![res_b.clone(), res_a.clone()],
+            &RetrievalRankingPolicy::default(),
+        );
         assert_eq!(ranked[0].artifact.to_key(), "node:prog:A");
         assert_eq!(ranked[1].artifact.to_key(), "node:prog:B");
     }

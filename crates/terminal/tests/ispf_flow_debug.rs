@@ -1,5 +1,6 @@
 //! cargo test -p reliq-terminal --test ispf_flow_debug -- --ignored --nocapture
 
+#![allow(unused_assignments)]
 use reliq_terminal::handle_terminal_route;
 use serde_json::json;
 
@@ -46,9 +47,13 @@ fn dump_row3(screen: &serde_json::Value) {
     }
 }
 
+fn require_live() -> bool {
+    std::env::var("RELIQ_LIVE_3270").ok().as_deref() == Some("1")
+}
+
 #[test]
-#[ignore]
 fn ispf_option_x_flow_via_api() {
+    if !require_live() { return; }
     let _ = handle_terminal_route("disconnect", None);
     handle_terminal_route(
         "connect",
@@ -70,7 +75,15 @@ fn ispf_option_x_flow_via_api() {
 
     input("CUL8TR");
     screen = aid("[ENTER]");
-    eprintln!("after password: {:?}", screen["text"].as_array().unwrap().iter().filter_map(|l| l.as_str()).find(|l| !l.trim().is_empty()));
+    eprintln!(
+        "after password: {:?}",
+        screen["text"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|l| l.as_str())
+            .find(|l| !l.trim().is_empty())
+    );
 
     input("ISP");
     screen = aid("[ENTER]");

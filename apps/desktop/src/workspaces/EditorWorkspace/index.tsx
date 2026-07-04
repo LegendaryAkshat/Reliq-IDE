@@ -250,7 +250,7 @@ export function EditorWorkspace() {
 
     <div className="flex h-full min-w-0 flex-col">
 
-      <div className="flex min-w-0 items-center border-b border-overlay bg-surface-panel/80">
+      <div className="flex min-w-0 items-center border-b border-overlay bg-surface-panel/90 backdrop-blur-xl">
 
         <div className="flex min-w-0 flex-1 overflow-x-auto">
 
@@ -266,7 +266,7 @@ export function EditorWorkspace() {
 
                 "group relative flex max-w-[200px] items-center gap-2 border-r border-overlay px-4 py-2.5 text-xs transition-colors",
 
-                activePath === tab.path ? "bg-surface-workspace text-cx-text" : "text-cx-muted hover:bg-overlay-subtle hover:text-cx-text",
+                activePath === tab.path ? "bg-surface-workspace text-cx-text shadow-[inset_0_1px_0_0_var(--color-interactive)]" : "text-cx-muted hover:bg-overlay-subtle hover:text-cx-text",
 
               )}
 
@@ -274,7 +274,7 @@ export function EditorWorkspace() {
 
             >
 
-              {activePath === tab.path && <span className="absolute inset-x-0 top-0 h-0.5 bg-interactive" />}
+              {activePath === tab.path && <span className="absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r from-interactive to-cx-ai" />}
 
               <span className="truncate font-mono">{tab.name}{tab.dirty ? " •" : ""}</span>
 
@@ -298,7 +298,7 @@ export function EditorWorkspace() {
 
       {active && (
 
-        <div className="flex min-w-0 items-center gap-2 border-b border-overlay bg-surface-raised/20 px-4 py-1.5">
+        <div className="flex min-w-0 items-center gap-2 border-b border-overlay bg-surface-raised/30 px-4 py-1.5 backdrop-blur-sm">
 
           <div className="flex shrink-0 items-center gap-1">
             <div className="flex shrink-0 gap-0.5 rounded-lg border border-overlay-strong bg-overlay-subtle p-0.5">

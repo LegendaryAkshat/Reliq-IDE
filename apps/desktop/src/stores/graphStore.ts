@@ -77,7 +77,7 @@ const initialViewMode = loadSettings().graphViewMode;
 
 export const useGraphStore = create<GraphState>((set, get) => ({
   viewMode: initialViewMode,
-  layoutKind: initialViewMode === "guide" ? "radial" : "swimlane",
+  layoutKind: initialViewMode === "guide" ? "vertical" : "swimlane",
   depthPreset: initialViewMode === "guide" ? 1 : 2,
   fullscreen: false,
   showLegend: true,
@@ -107,7 +107,7 @@ export const useGraphStore = create<GraphState>((set, get) => ({
         viewMode: mode,
         expertViewSnapshot: { depthPreset: state.depthPreset, layoutKind: state.layoutKind },
         depthPreset: 1,
-        layoutKind: "radial",
+        layoutKind: "vertical",
         swimlaneUserOverride: false,
       });
     } else {

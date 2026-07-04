@@ -6,17 +6,19 @@ mod layout;
 mod related;
 mod summary;
 
-pub use classify::{classify_dd, edge_label_for_dd_type, normalize_dsn, parse_dsn, DdType, DsnInfo};
 pub use graph::build_jcl_graph_payload;
 pub use layout::layout_flow_graph;
-pub use related::{build_file_panels, enrich_file_meta, find_include_libraries, find_proc_libraries, resolve_related_files};
+pub use related::{
+    build_file_panels, enrich_file_meta, find_include_libraries, find_proc_libraries,
+    resolve_related_files,
+};
 pub use summary::build_graph_summary;
 
 use std::collections::HashMap;
 use std::path::Path;
 
-use reliq_jcl_engine::models::output::AnalysisResult;
 use reliq_jcl_engine::JCLAnalysisEngine;
+use reliq_jcl_engine::models::output::AnalysisResult;
 use reliq_workspace::IndexResult;
 use serde_json::Value;
 
@@ -56,13 +58,12 @@ pub fn analyze_jcl_viewer(
         .unwrap_or_default();
 
     let mut result = engine.analyze_source(content, &source_file, &member_name);
-    if result.jobs.is_empty() {
-        if let Some(proc) = result.procs.first() {
+    if result.jobs.is_empty()
+        && let Some(proc) = result.procs.first() {
             result
                 .summaries
                 .push(summary::build_proc_summary(proc, &source_file));
         }
-    }
     let related = resolve_related_files(&result, index, Some(root));
     let file_meta = enrich_file_meta(&related, index, path.parent().unwrap_or(root));
     let panels = build_file_panels(&file_meta, path);

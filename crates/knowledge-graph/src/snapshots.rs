@@ -2,8 +2,8 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::schema::{GraphEdge, GraphNode, NodeId};
 use reliq_knowledge::{Document, DocumentChunk};
-use crate::schema::{GraphNode, GraphEdge, NodeId};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GraphSnapshot {

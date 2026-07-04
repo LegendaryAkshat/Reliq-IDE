@@ -1,12 +1,9 @@
 use regex::Regex;
 use std::sync::LazyLock;
 
-static NOISE_RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)^cbl-|^pgm-|^copy-|-pgm$|-cpy$|-t$").unwrap()
-});
-static CHAR_RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"[^a-zA-Z0-9]").unwrap()
-});
+static NOISE_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)^cbl-|^pgm-|^copy-|-pgm$|-cpy$|-t$").unwrap());
+static CHAR_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[^a-zA-Z0-9]").unwrap());
 
 /// Clean a raw identifier:
 /// 1. Convert to uppercase.

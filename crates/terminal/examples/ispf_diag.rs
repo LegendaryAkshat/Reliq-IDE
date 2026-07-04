@@ -1,6 +1,6 @@
 //! Full ISPF Option ===> diagnostic — logon (with RECONNECT), dump fields, test Enter with "3".
 use reliq_terminal::handle_terminal_route;
-use reliq_terminal::{poll_route_unlocked, require_live_3270, StallGuard, TsoLogon};
+use reliq_terminal::{StallGuard, TsoLogon, poll_route_unlocked, require_live_3270};
 use serde_json::json;
 
 fn step(msg: &str) {
@@ -106,14 +106,13 @@ fn main() {
             continue;
         }
 
-        if !text.contains("ISPF") && !invoked_ispf {
-            if text.contains("SESSION ESTABLISHED") && text.matches("READY").count() <= 1 {
+        if !text.contains("ISPF") && !invoked_ispf
+            && text.contains("SESSION ESTABLISHED") && text.matches("READY").count() <= 1 {
                 step("pressing Enter to invoke ISPF");
                 screen = aid(&mut poll_stall, "[ENTER]");
                 invoked_ispf = true;
                 continue;
             }
-        }
 
         if TsoLogon::is_user_in_use(&text) {
             step("HERC01 in use — retry logon with RECONNECT");

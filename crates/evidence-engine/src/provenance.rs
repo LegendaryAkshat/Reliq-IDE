@@ -1,5 +1,5 @@
-use std::collections::{HashMap, HashSet};
 use serde::{Deserialize, Serialize};
+use std::collections::{HashMap, HashSet};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ProvenanceNode {
@@ -38,12 +38,7 @@ impl ProvenanceGraph {
         path
     }
 
-    fn dfs_trace(
-        &self,
-        curr: &str,
-        visited: &mut HashSet<String>,
-        path: &mut Vec<ProvenanceNode>,
-    ) {
+    fn dfs_trace(&self, curr: &str, visited: &mut HashSet<String>, path: &mut Vec<ProvenanceNode>) {
         if !visited.insert(curr.to_string()) {
             return;
         }

@@ -1,11 +1,11 @@
-use serde::{Deserialize, Serialize};
 use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
 
-use reliq_knowledge::{Confidence, Provenance};
 use crate::ids::{BundleId, FindingId};
 use crate::query::EvidenceQuery;
 use crate::ranking::RankedEvidence;
-use crate::validator::{Conflict, Assumption, UnansweredQuestion};
+use crate::validator::{Assumption, Conflict, UnansweredQuestion};
+use reliq_knowledge::{Confidence, Provenance};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Finding {

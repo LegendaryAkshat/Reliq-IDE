@@ -1,4 +1,4 @@
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 pub const ROWS: usize = 24;
 pub const COLS: usize = 80;
@@ -23,7 +23,12 @@ impl Default for TerminalScreen {
 }
 
 impl TerminalScreen {
-    pub fn from_ascii_lines(rows: Vec<String>, cursor_row: usize, cursor_col: usize, locked: bool) -> Self {
+    pub fn from_ascii_lines(
+        rows: Vec<String>,
+        cursor_row: usize,
+        cursor_col: usize,
+        locked: bool,
+    ) -> Self {
         let mut lines = rows;
         while lines.len() < ROWS {
             lines.push(String::new());

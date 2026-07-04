@@ -62,8 +62,21 @@ fn has_statement_operation(line: &str) -> bool {
         .to_uppercase();
     matches!(
         op.as_str(),
-        "JOB" | "EXEC" | "DD" | "PROC" | "PEND" | "JCLLIB" | "SET" | "INCLUDE" | "IF" | "ELSE"
-            | "ENDIF" | "OUTPUT" | "COMMAND" | "XMIT" | "JCL"
+        "JOB"
+            | "EXEC"
+            | "DD"
+            | "PROC"
+            | "PEND"
+            | "JCLLIB"
+            | "SET"
+            | "INCLUDE"
+            | "IF"
+            | "ELSE"
+            | "ENDIF"
+            | "OUTPUT"
+            | "COMMAND"
+            | "XMIT"
+            | "JCL"
     )
 }
 
@@ -107,7 +120,10 @@ fn merge_continuation(base: &str, cont: &str) -> String {
 
 fn is_instream_start(text: &str) -> bool {
     let upper = text.to_uppercase();
-    upper.contains(" DD ") && (upper.contains(" DD *") || upper.trim_end().ends_with(" DD *") || upper.contains(" DD DATA"))
+    upper.contains(" DD ")
+        && (upper.contains(" DD *")
+            || upper.trim_end().ends_with(" DD *")
+            || upper.contains(" DD DATA"))
 }
 
 /// Normalize JCL source into logical lines with source traceability.

@@ -125,8 +125,8 @@ export function MainframeConnectionDialog({
     <div
       className={
         overlay === "fullscreen"
-          ? "fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-          : "absolute inset-0 z-20 flex items-center justify-center bg-black/25 p-4"
+          ? "fixed inset-0 z-50 flex items-center justify-center bg-modal-scrim p-4 backdrop-blur-sm"
+          : "absolute inset-0 z-20 flex items-center justify-center bg-overlay-scrim p-4 backdrop-blur-sm"
       }
       onClick={() => !submitting && onClose()}
       role="presentation"

@@ -1,4 +1,5 @@
 //! Source viewer — outline symbols, HTML viewer, COBOL/JCL flow graphs.
+#![allow(dead_code, clippy::if_same_then_else, clippy::too_many_arguments, clippy::unnecessary_unwrap)]
 
 mod cobol;
 mod html;
@@ -7,16 +8,16 @@ mod outline;
 mod service;
 
 pub use cobol::{analyze_cobol_viewer, build_cobol_graph_payload};
+pub use html::build_viewer_html;
 pub use jcl::{analyze_jcl_viewer, build_jcl_graph_payload};
 pub use outline::get_outline_symbols;
-pub use html::build_viewer_html;
 pub use service::build_viewer_response;
 
 #[cfg(test)]
 mod viewer_tests {
     use crate::{
-        analyze_cobol_viewer, analyze_jcl_viewer, build_cobol_graph_payload, build_jcl_graph_payload,
-        build_viewer_response,
+        analyze_cobol_viewer, analyze_jcl_viewer, build_cobol_graph_payload,
+        build_jcl_graph_payload, build_viewer_response,
     };
 
     const SAMPLE_JCL: &str = r#"//TESTJOB  JOB (ACCT),'TEST JOB',CLASS=A,MSGCLASS=X
@@ -69,7 +70,10 @@ mod viewer_tests {
         std::fs::write(&path, proc_jcl).unwrap();
         let (_result, _related, nodes, _edges, _panels, summary) =
             analyze_jcl_viewer(proc_jcl, &path, dir.path(), None);
-        assert!(!nodes.is_empty(), "expected body-only procedure layout nodes");
+        assert!(
+            !nodes.is_empty(),
+            "expected body-only procedure layout nodes"
+        );
         assert!(!summary.is_empty());
     }
 
@@ -87,7 +91,9 @@ mod viewer_tests {
             analyze_jcl_viewer(proc_jcl, &path, dir.path(), None);
         assert!(!nodes.is_empty(), "expected procedure layout nodes");
         assert!(
-            nodes.iter().any(|n| n.get("type").and_then(|t| t.as_str()) == Some("Proc")),
+            nodes
+                .iter()
+                .any(|n| n.get("type").and_then(|t| t.as_str()) == Some("Proc")),
             "expected Proc root node"
         );
         let graph = build_jcl_graph_payload(
@@ -123,7 +129,10 @@ mod viewer_tests {
             .get("nodes")
             .and_then(|v: &serde_json::Value| v.as_array())
             .unwrap();
-        assert!(!nodes.is_empty(), "expected COBOL graph nodes for single-paragraph program");
+        assert!(
+            !nodes.is_empty(),
+            "expected COBOL graph nodes for single-paragraph program"
+        );
     }
 
     #[test]
@@ -172,7 +181,9 @@ mod viewer_tests {
         );
         let db = reliq_cache_db::CacheDb::new(dir.path());
         assert_eq!(
-            db.cache_stats().get("viewer_cache").and_then(|v| v.as_i64()),
+            db.cache_stats()
+                .get("viewer_cache")
+                .and_then(|v| v.as_i64()),
             Some(1)
         );
     }

@@ -1,8 +1,8 @@
-use crate::query::{RetrievalQuery, RetrievalIntent};
-use crate::plan::{RetrievalPlan, RetrievalFilterKind};
-use crate::ids::{PlanVersion, PipelineVersion, FusionId};
-use crate::retriever::RetrievalCapability;
+use crate::ids::{FusionId, PipelineVersion, PlanVersion};
+use crate::plan::{RetrievalFilterKind, RetrievalPlan};
+use crate::query::{RetrievalIntent, RetrievalQuery};
 use crate::ranking::RetrievalRankingPolicy;
+use crate::retriever::RetrievalCapability;
 
 pub struct RetrievalPlanner {
     pipeline_version: PipelineVersion,
@@ -16,7 +16,7 @@ impl RetrievalPlanner {
     pub fn plan(&self, query: RetrievalQuery) -> RetrievalPlan {
         let mut required_capabilities = Vec::new();
         let mut required_filters = Vec::new();
-        
+
         match query.intent {
             RetrievalIntent::Explain => {
                 required_capabilities.push(RetrievalCapability::Graph);

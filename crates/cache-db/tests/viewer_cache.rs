@@ -1,4 +1,3 @@
-use std::path::Path;
 
 use reliq_cache_db::CacheDb;
 use serde_json::json;

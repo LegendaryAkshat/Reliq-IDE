@@ -157,7 +157,10 @@ impl JCLLexer {
         if self.peek_byte(0) as char == '(' {
             _body.push_str(&self.read_paren_qualifier());
         }
-        (TokenKind::DatasetRef, self.text[start..self.pos].to_string())
+        (
+            TokenKind::DatasetRef,
+            self.text[start..self.pos].to_string(),
+        )
     }
 
     pub fn tokenize_line(&mut self, line: &str, is_data_line: bool) -> Vec<Token> {
@@ -251,7 +254,11 @@ impl JCLLexer {
                 }
                 '&' if self.peek_byte(1) as char == '&' => {
                     let (kind, text) = self.read_dsn();
-                    tokens.push(Token { kind, text, pos: start });
+                    tokens.push(Token {
+                        kind,
+                        text,
+                        pos: start,
+                    });
                 }
                 '&' => {
                     self.advance(1);

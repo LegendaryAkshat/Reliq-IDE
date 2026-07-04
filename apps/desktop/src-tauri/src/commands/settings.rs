@@ -1,4 +1,4 @@
-use reliq_config::{load_config, AppConfig, Environment};
+use reliq_config::{AppConfig, Environment, load_config};
 use serde::Serialize;
 
 #[derive(Debug, Serialize)]
@@ -27,7 +27,10 @@ pub fn get_settings() -> Result<SettingsResponse, String> {
 }
 
 fn resolve_environment() -> Environment {
-    match std::env::var("RELIQ_ENV").ok().and_then(|value| Environment::parse(&value)) {
+    match std::env::var("RELIQ_ENV")
+        .ok()
+        .and_then(|value| Environment::parse(&value))
+    {
         Some(environment) => environment,
         None => Environment::Development,
     }

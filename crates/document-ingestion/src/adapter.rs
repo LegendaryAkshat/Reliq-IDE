@@ -27,6 +27,7 @@ impl Default for SyncResult {
 
 /// The DocumentAdapter trait represents the ingestion interface.
 /// Since RELIQ uses Rust 2024, async fn is natively supported within traits.
+#[allow(async_fn_in_trait)]
 pub trait DocumentAdapter: Send + Sync {
     /// Return the human-readable identifier of the adapter
     fn name(&self) -> &str;

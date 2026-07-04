@@ -1,5 +1,5 @@
 use reliq_terminal::handle_terminal_route;
-use reliq_terminal::{poll_route_unlocked, require_live_3270, StallGuard};
+use reliq_terminal::{StallGuard, poll_route_unlocked, require_live_3270};
 use serde_json::json;
 
 fn poll(stall: &mut StallGuard, max: u32) -> serde_json::Value {
@@ -31,11 +31,7 @@ fn main() {
     )
     .unwrap();
     poll(&mut stall, 15);
-    handle_terminal_route(
-        "logon",
-        Some(json!({"user":"HERC01","password":"CUL8TR"})),
-    )
-    .unwrap();
+    handle_terminal_route("logon", Some(json!({"user":"HERC01","password":"CUL8TR"}))).unwrap();
     let s4 = poll(&mut stall, 15);
     eprintln!("after logon:\n{}", text(&s4));
     eprintln!("has ISPF: {}", text(&s4).contains("ISPF"));

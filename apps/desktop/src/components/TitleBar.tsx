@@ -78,7 +78,7 @@ export function TitleBar() {
     <div
       data-tauri-drag-region
       onMouseDown={handleDragMouseDown}
-      className="relative z-50 flex h-9 w-full shrink-0 cursor-default select-none items-center justify-between border-b border-overlay bg-surface-panel/95 px-2 backdrop-blur-md"
+      className="relative z-50 flex h-10 w-full shrink-0 cursor-default select-none items-center justify-between border-b border-overlay/80 bg-surface-panel/90 px-2 backdrop-blur-xl"
       style={{ userSelect: "none" }}
     >
       {/* Draggable brand — matches ActivityBar / StatusBar LS monogram */}
@@ -98,6 +98,8 @@ export function TitleBar() {
       >
         AI-native mainframe intelligence
       </div>
+
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-transparent via-interactive/20 to-transparent" />
 
       <div className="flex items-center">
         <button

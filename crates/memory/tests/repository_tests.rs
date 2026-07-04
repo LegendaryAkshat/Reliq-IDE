@@ -37,9 +37,10 @@ impl<T> ContractStore for T where
 fn make_run(id: ExecutionId) -> RunRecord {
     RunRecord {
         execution_id: id,
-        plan_hash: "deadbeef".to_string(),
+        plan_hash: "hash123".to_string(),
         manifest_json: "{}".to_string(),
         created_at: Utc::now().to_rfc3339(),
+        execution_fingerprints: vec![],
     }
 }
 
@@ -82,7 +83,7 @@ fn make_fact(execution_id: ExecutionId, conf: u16) -> VerifiedFact {
 fn run_repository_contract<S: ContractStore>(store: &S) {
     // --- Migration version tracking ---------------------------------------
     let version = store.current_version().expect("current_version");
-    assert_eq!(version, Some(1), "initial migration should be applied");
+    assert_eq!(version, Some(2), "initial migration should be applied");
     // Re-applying is idempotent (no new migrations).
     let reapplied = store.apply_pending().expect("apply_pending idempotent");
     assert!(reapplied.is_empty(), "no migrations should be pending");

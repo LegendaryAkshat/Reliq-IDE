@@ -1,10 +1,10 @@
-use std::sync::Arc;
 use async_trait::async_trait;
+use std::sync::Arc;
 
-use reliq_knowledge_graph::store::GraphStore;
 use crate::ids::RetrieverId;
 use crate::query::RetrievalQuery;
-use crate::retriever::{Retriever, RetrievalCapability, RetrievalResult};
+use crate::retriever::{RetrievalCapability, RetrievalResult, Retriever};
+use reliq_knowledge_graph::store::GraphStore;
 
 pub struct GraphRetriever {
     store: Arc<dyn GraphStore>,
@@ -74,14 +74,12 @@ impl Retriever for GraphRetriever {
             }
         }
 
-        Ok(vec![
-            RetrievalResult {
-                retriever: RetrieverId::new("GraphRetriever"),
-                nodes: all_nodes,
-                edges: all_edges,
-                chunks: Vec::new(),
-                score: 1.0,
-            }
-        ])
+        Ok(vec![RetrievalResult {
+            retriever: RetrieverId::new("GraphRetriever"),
+            nodes: all_nodes,
+            edges: all_edges,
+            chunks: Vec::new(),
+            score: 1.0,
+        }])
     }
 }

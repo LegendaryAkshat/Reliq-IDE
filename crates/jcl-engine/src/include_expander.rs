@@ -22,7 +22,8 @@ fn include_member_name(text: &str) -> Option<String> {
         return None;
     }
     for p in &stmt.parameters {
-        if p.name.as_deref().map(|n| n.to_uppercase()) == Some("MEMBER".into()) && !p.value.is_empty()
+        if p.name.as_deref().map(|n| n.to_uppercase()) == Some("MEMBER".into())
+            && !p.value.is_empty()
         {
             return Some(p.value.clone());
         }

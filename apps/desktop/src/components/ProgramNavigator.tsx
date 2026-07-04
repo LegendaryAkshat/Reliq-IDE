@@ -65,13 +65,19 @@ export function ProgramNavigator({
             value={search}
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder="Search programs and JCL…"
-            className="input-premium w-full pl-9 text-xs focus:border-interactive/40"
+            className="input-premium input-premium--icon-left w-full text-xs focus:border-interactive/40"
           />
         </div>
         {!isLoading && totalFiles > 0 && (
           <p className="mt-2 text-[10px] text-cx-muted">
-            {totalFiles.toLocaleString()} {search.trim() ? "match" : "file"}
-            {totalFiles === 1 ? "" : "es"}
+            {totalFiles.toLocaleString()}{" "}
+            {search.trim()
+              ? totalFiles === 1
+                ? "match"
+                : "matches"
+              : totalFiles === 1
+                ? "file"
+                : "files"}
           </p>
         )}
       </div>

@@ -1,8 +1,8 @@
-use serde::{Deserialize, Serialize};
 use chrono::Utc;
+use serde::{Deserialize, Serialize};
 
+use crate::evidence::{AuthorityKind, EvidenceLink};
 use crate::ids::EvidenceId;
-use crate::evidence::{EvidenceLink, AuthorityKind};
 use crate::validator::{AuditedEvidence, EvidenceStatus};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -1,13 +1,17 @@
-use std::collections::HashMap;
 use serde_json::json;
+use std::collections::HashMap;
 
-use reliq_knowledge::{Document, DocumentChunk, ChunkId, DocumentId, SourceType, Provenance, Confidence};
-use reliq_entity_resolution::{resolve, KnownEntity};
-use reliq_knowledge_graph::schema::{GraphNode, GraphEdge, NodeId, CanonicalEntity, EntityAlias};
-use reliq_knowledge_graph::store::{GraphStore, GraphSession};
-use reliq_knowledge_graph::sqlite_store::SqliteGraphStore;
-use reliq_knowledge_graph::traversal::{TraversalEngine, BfsTraversalStrategy, TraversalRequest, TraversalDirection};
+use reliq_entity_resolution::{KnownEntity, resolve};
 use reliq_graph_algorithms::detect_cycles;
+use reliq_knowledge::{
+    ChunkId, Confidence, Document, DocumentChunk, DocumentId, Provenance, SourceType,
+};
+use reliq_knowledge_graph::schema::{CanonicalEntity, EntityAlias, GraphEdge, GraphNode, NodeId};
+use reliq_knowledge_graph::sqlite_store::SqliteGraphStore;
+use reliq_knowledge_graph::store::GraphStore;
+use reliq_knowledge_graph::traversal::{
+    BfsTraversalStrategy, TraversalDirection, TraversalEngine, TraversalRequest,
+};
 
 fn main() -> anyhow::Result<()> {
     println!("================================================================================");
@@ -16,18 +20,24 @@ fn main() -> anyhow::Result<()> {
 
     // 1. Ingesting a markdown Requirement document chunk
     println!("\n[Step 1] Ingesting markdown Requirement document chunk...");
-    let prov = Provenance::new_system("vertical_slice", "local_fs", "docs/requirements/dep_processing.md", "checksum_abc123", "ast_deterministic");
+    let prov = Provenance::new_system(
+        "vertical_slice",
+        "local_fs",
+        "docs/requirements/dep_processing.md",
+        "checksum_abc123",
+        "ast_deterministic",
+    );
     let doc_id = DocumentId::new();
-    
+
     let raw_text = r#"
 # Requirement REQ-4452: Deposit Processing Batch Step
 This batch step runs JCL job `CBL-DEP-ACCT-PGM` which initiates the deposit account transaction handler.
 It reads from copybook `DEPOSIT-RECORD` and updates the DB2 database table `DEPOSIT_DB_TABLE`.
 It then updates the transaction ledger, calling `LEDGER-UPD-PGM`.
 "#;
-    
+
     let doc = Document {
-        id: doc_id.clone(),
+        id: doc_id,
         source_type: SourceType::ConfluencePage,
         title: "Deposit Processing Requirement".to_string(),
         raw_content: raw_text.to_string(),
@@ -41,11 +51,14 @@ It then updates the transaction ledger, calling `LEDGER-UPD-PGM`.
 
     let chunk = DocumentChunk {
         id: ChunkId::new(),
-        document_id: doc_id.clone(),
+        document_id: doc_id,
         chunk_index: 0,
         raw_body: raw_text.to_string(),
         normalized_body: raw_text.to_string(),
-        summary: Some("Deposit account JCL job updates DB2 deposit table and calls ledger update program.".to_string()),
+        summary: Some(
+            "Deposit account JCL job updates DB2 deposit table and calls ledger update program."
+                .to_string(),
+        ),
         language: "en".to_string(),
         mime_type: "text/markdown".to_string(),
         encoding: "utf-8".to_string(),
@@ -60,13 +73,13 @@ It then updates the transaction ledger, calling `LEDGER-UPD-PGM`.
 
     // 2. Clean, normalize and canonicalise requirements text to identify program references
     println!("\n[Step 2] Cleaning, normalizing, and canonicalizing identifiers from chunk...");
-    
+
     // We extracted some candidate identifier names from the text:
     let candidates = vec![
         "CBL-DEP-ACCT-PGM",
         "DEPOSIT-RECORD",
         "DEPOSIT_DB_TABLE",
-        "LEDGER-UPD-PGM"
+        "LEDGER-UPD-PGM",
     ];
 
     // Establish known canonical entities in our system
@@ -100,7 +113,10 @@ It then updates the transaction ledger, calling `LEDGER-UPD-PGM`.
         println!("   Resolving candidate: '{}'", candidate);
         match resolve(candidate, &known_entities, &overrides) {
             Ok((entity_id, confidence)) => {
-                println!("     => Resolved to ID: '{}' (Confidence: {:.2}, Method: {})", entity_id.0, confidence.value, confidence.method);
+                println!(
+                    "     => Resolved to ID: '{}' (Confidence: {:.2}, Method: {})",
+                    entity_id.0, confidence.value, confidence.method
+                );
                 resolved_mapping.insert(candidate.to_string(), (entity_id, confidence));
             }
             Err(e) => {
@@ -111,7 +127,7 @@ It then updates the transaction ledger, calling `LEDGER-UPD-PGM`.
 
     // 3. Build JCL, COBOL, Copybook, and DB2 nodes/edges
     println!("\n[Step 3] Building graph node and edge objects...");
-    
+
     // Create nodes
     let node_deposit_pgm = GraphNode::new(
         NodeId::new("deposit_account"),
@@ -200,7 +216,7 @@ It then updates the transaction ledger, calling `LEDGER-UPD-PGM`.
     println!("\n[Step 4] Opening SqliteGraphStore (in-memory) and executing inserts...");
     let store = SqliteGraphStore::open_in_memory()?;
     let mut session = store.begin_session()?;
-    
+
     // Save document and chunk
     session.save_document(&doc)?;
     session.save_chunk(&chunk)?;
@@ -245,7 +261,7 @@ It then updates the transaction ledger, calling `LEDGER-UPD-PGM`.
 
     // 5. Run neighborhood traversals and cycle checks
     println!("\n[Step 5] Running neighborhood traversals and cycle checks...");
-    
+
     let traversal_req = TraversalRequest {
         start_node: NodeId::new("deposit_account"),
         max_depth: 3,
@@ -257,7 +273,10 @@ It then updates the transaction ledger, calling `LEDGER-UPD-PGM`.
     println!("   Running BFS Outbound Traversal from 'deposit_account':");
     let results = TraversalEngine::execute(&store, &traversal_req, &BfsTraversalStrategy)?;
     for (edge, node) in &results {
-        println!("     - ({}) --[{}]--> ({})", edge.source, edge.edge_type, node.id);
+        println!(
+            "     - ({}) --[{}]--> ({})",
+            edge.source, edge.edge_type, node.id
+        );
     }
 
     println!("\n   Running Cycle Detection...");
@@ -267,7 +286,11 @@ It then updates the transaction ledger, calling `LEDGER-UPD-PGM`.
     } else {
         println!("     Detected {} cycle(s):", cycles.len());
         for (i, cycle) in cycles.iter().enumerate() {
-            let cycle_path = cycle.iter().map(|n| n.0.clone()).collect::<Vec<_>>().join(" -> ");
+            let cycle_path = cycle
+                .iter()
+                .map(|n| n.0.clone())
+                .collect::<Vec<_>>()
+                .join(" -> ");
             println!("       Cycle #{}: {}", i + 1, cycle_path);
         }
     }

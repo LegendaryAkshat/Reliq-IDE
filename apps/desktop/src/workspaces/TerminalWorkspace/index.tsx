@@ -826,7 +826,7 @@ export function TerminalWorkspace() {
   const center = (
     <div className="relative flex h-full min-h-0 items-center justify-center p-4">
       <div className="flex max-h-full flex-col items-center gap-3">
-        <div className="relative overflow-hidden rounded-xl border border-zinc-700/70 bg-black shadow-[0_12px_40px_rgba(0,0,0,0.45)] ring-1 ring-white/[0.05]">
+        <div className="relative overflow-hidden rounded-xl border border-overlay bg-surface-canvas shadow-[0_12px_40px_rgba(0,0,0,0.45)] ring-1 ring-overlay-strong">
           <div
             ref={containerRef}
             className="cursor-text p-1 outline-none [&_.xterm-viewport]:!overflow-hidden [&_.xterm-screen]:overflow-hidden"

@@ -1,7 +1,7 @@
-use std::collections::{HashSet, VecDeque};
-use serde::{Serialize, Deserialize};
-use crate::schema::{GraphNode, GraphEdge, NodeId};
+use crate::schema::{GraphEdge, GraphNode, NodeId};
 use crate::store::GraphStore;
+use serde::{Deserialize, Serialize};
+use std::collections::{HashSet, VecDeque};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TraversalDirection {
@@ -32,13 +32,21 @@ impl TraversalRequest {
 }
 
 pub trait TraversalStrategy {
-    fn traverse(&self, store: &dyn GraphStore, request: &TraversalRequest) -> anyhow::Result<Vec<(GraphEdge, GraphNode)>>;
+    fn traverse(
+        &self,
+        store: &dyn GraphStore,
+        request: &TraversalRequest,
+    ) -> anyhow::Result<Vec<(GraphEdge, GraphNode)>>;
 }
 
 pub struct BfsTraversalStrategy;
 
 impl TraversalStrategy for BfsTraversalStrategy {
-    fn traverse(&self, store: &dyn GraphStore, request: &TraversalRequest) -> anyhow::Result<Vec<(GraphEdge, GraphNode)>> {
+    fn traverse(
+        &self,
+        store: &dyn GraphStore,
+        request: &TraversalRequest,
+    ) -> anyhow::Result<Vec<(GraphEdge, GraphNode)>> {
         let mut visited = HashSet::new();
         let mut queue = VecDeque::new();
         let mut result = Vec::new();
@@ -54,23 +62,28 @@ impl TraversalStrategy for BfsTraversalStrategy {
             let mut neighbors = Vec::new();
 
             // Fetch Outbound neighbors
-            if (request.direction == TraversalDirection::Outbound || request.direction == TraversalDirection::Both)
-                && let Ok(out_neighbors) = store.get_neighbors(&curr_id) {
-                    neighbors.extend(out_neighbors);
-                }
+            if (request.direction == TraversalDirection::Outbound
+                || request.direction == TraversalDirection::Both)
+                && let Ok(out_neighbors) = store.get_neighbors(&curr_id)
+            {
+                neighbors.extend(out_neighbors);
+            }
 
             // Fetch Inbound neighbors
-            if (request.direction == TraversalDirection::Inbound || request.direction == TraversalDirection::Both)
-                && let Ok(in_neighbors) = store.get_inbound_neighbors(&curr_id) {
-                    neighbors.extend(in_neighbors);
-                }
+            if (request.direction == TraversalDirection::Inbound
+                || request.direction == TraversalDirection::Both)
+                && let Ok(in_neighbors) = store.get_inbound_neighbors(&curr_id)
+            {
+                neighbors.extend(in_neighbors);
+            }
 
             for (edge, node) in neighbors {
                 // Apply Edge Type Filter
                 if let Some(ref allowed_types) = request.allowed_edge_types
-                    && !allowed_types.contains(&edge.edge_type) {
-                        continue;
-                    }
+                    && !allowed_types.contains(&edge.edge_type)
+                {
+                    continue;
+                }
 
                 // Apply Node Label Filter
                 if let Some(ref allowed_labels) = request.allowed_node_labels {
@@ -95,10 +108,14 @@ impl TraversalStrategy for BfsTraversalStrategy {
 pub struct DfsTraversalStrategy;
 
 impl TraversalStrategy for DfsTraversalStrategy {
-    fn traverse(&self, store: &dyn GraphStore, request: &TraversalRequest) -> anyhow::Result<Vec<(GraphEdge, GraphNode)>> {
+    fn traverse(
+        &self,
+        store: &dyn GraphStore,
+        request: &TraversalRequest,
+    ) -> anyhow::Result<Vec<(GraphEdge, GraphNode)>> {
         let mut visited = HashSet::new();
         let mut result = Vec::new();
-        
+
         fn dfs(
             curr_id: &NodeId,
             depth: usize,
@@ -114,24 +131,30 @@ impl TraversalStrategy for DfsTraversalStrategy {
             visited.insert(curr_id.clone());
 
             let mut neighbors = Vec::new();
-            if (request.direction == TraversalDirection::Outbound || request.direction == TraversalDirection::Both)
-                && let Ok(out_neighbors) = store.get_neighbors(curr_id) {
-                    neighbors.extend(out_neighbors);
-                }
-            if (request.direction == TraversalDirection::Inbound || request.direction == TraversalDirection::Both)
-                && let Ok(in_neighbors) = store.get_inbound_neighbors(curr_id) {
-                    neighbors.extend(in_neighbors);
-                }
+            if (request.direction == TraversalDirection::Outbound
+                || request.direction == TraversalDirection::Both)
+                && let Ok(out_neighbors) = store.get_neighbors(curr_id)
+            {
+                neighbors.extend(out_neighbors);
+            }
+            if (request.direction == TraversalDirection::Inbound
+                || request.direction == TraversalDirection::Both)
+                && let Ok(in_neighbors) = store.get_inbound_neighbors(curr_id)
+            {
+                neighbors.extend(in_neighbors);
+            }
 
             for (edge, node) in neighbors {
                 if let Some(ref allowed_types) = request.allowed_edge_types
-                    && !allowed_types.contains(&edge.edge_type) {
-                        continue;
-                    }
+                    && !allowed_types.contains(&edge.edge_type)
+                {
+                    continue;
+                }
                 if let Some(ref allowed_labels) = request.allowed_node_labels
-                    && !node.labels.iter().any(|l| allowed_labels.contains(l)) {
-                        continue;
-                    }
+                    && !node.labels.iter().any(|l| allowed_labels.contains(l))
+                {
+                    continue;
+                }
 
                 result.push((edge.clone(), node.clone()));
 
@@ -141,7 +164,14 @@ impl TraversalStrategy for DfsTraversalStrategy {
             }
         }
 
-        dfs(&request.start_node, 0, store, request, &mut visited, &mut result);
+        dfs(
+            &request.start_node,
+            0,
+            store,
+            request,
+            &mut visited,
+            &mut result,
+        );
         Ok(result)
     }
 }
@@ -161,8 +191,8 @@ impl TraversalEngine {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::schema::{GraphEdge, GraphNode, NodeId};
     use crate::sqlite_store::SqliteGraphStore;
-    use crate::schema::{GraphNode, GraphEdge, NodeId};
     use reliq_knowledge::Provenance;
     use std::collections::HashMap;
 
@@ -170,18 +200,57 @@ mod tests {
     fn test_traversals() {
         let store = SqliteGraphStore::open_in_memory().unwrap();
         let prov = Provenance::new_system("test", "test", "test", "123", "manual");
-        
+
         let n1 = NodeId::new("prog1");
         let n2 = NodeId::new("prog2");
         let n3 = NodeId::new("prog3");
 
         let mut session = store.begin_session().unwrap();
-        session.insert_node(&GraphNode::new(n1.clone(), vec!["Program".to_string()], HashMap::new(), prov.clone())).unwrap();
-        session.insert_node(&GraphNode::new(n2.clone(), vec!["Program".to_string()], HashMap::new(), prov.clone())).unwrap();
-        session.insert_node(&GraphNode::new(n3.clone(), vec!["Copybook".to_string()], HashMap::new(), prov.clone())).unwrap();
+        session
+            .insert_node(&GraphNode::new(
+                n1.clone(),
+                vec!["Program".to_string()],
+                HashMap::new(),
+                prov.clone(),
+            ))
+            .unwrap();
+        session
+            .insert_node(&GraphNode::new(
+                n2.clone(),
+                vec!["Program".to_string()],
+                HashMap::new(),
+                prov.clone(),
+            ))
+            .unwrap();
+        session
+            .insert_node(&GraphNode::new(
+                n3.clone(),
+                vec!["Copybook".to_string()],
+                HashMap::new(),
+                prov.clone(),
+            ))
+            .unwrap();
 
-        session.insert_edge(&GraphEdge::new(n1.clone(), n2.clone(), "CALLS".to_string(), HashMap::new(), reliq_knowledge::Confidence::deterministic(), prov.clone())).unwrap();
-        session.insert_edge(&GraphEdge::new(n2.clone(), n3.clone(), "INCLUDES".to_string(), HashMap::new(), reliq_knowledge::Confidence::deterministic(), prov.clone())).unwrap();
+        session
+            .insert_edge(&GraphEdge::new(
+                n1.clone(),
+                n2.clone(),
+                "CALLS".to_string(),
+                HashMap::new(),
+                reliq_knowledge::Confidence::deterministic(),
+                prov.clone(),
+            ))
+            .unwrap();
+        session
+            .insert_edge(&GraphEdge::new(
+                n2.clone(),
+                n3.clone(),
+                "INCLUDES".to_string(),
+                HashMap::new(),
+                reliq_knowledge::Confidence::deterministic(),
+                prov.clone(),
+            ))
+            .unwrap();
         session.commit().unwrap();
 
         // 1. BFS Outbound
@@ -210,4 +279,3 @@ mod tests {
         assert_eq!(res_dfs[0].1.id, n2);
     }
 }
-

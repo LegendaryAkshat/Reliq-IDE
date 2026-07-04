@@ -71,6 +71,7 @@ impl ReusePlanner {
             }
 
             if let Some(fingerprint) = fingerprints.get(node_id) {
+                task.fingerprint = Some(fingerprint.clone());
                 if let Some(artifact_id) = lookup.lookup(fingerprint) {
                     task.mode = ExecutionTaskMode::Reuse { artifact_id };
                     report.tasks_reused += 1;

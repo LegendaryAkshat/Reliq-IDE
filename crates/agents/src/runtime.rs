@@ -151,25 +151,102 @@ impl ExecutionRuntime {
                     }
                 }
                 ExecutionTaskMode::Execute => {
-                    // Execute Stage via StageExecutor
-                    match self
-                        .executor
-                        .execute(node, &mut context, &capability, input)
-                        .await
-                    {
-                        Ok(()) => {
-                            metrics.execution.stages_executed += 1;
-                            diagnostics.push(AgentDiagnostics::default());
+                    let mut attempt = 0;
+                    let max_retries = match self.config.retry_policy {
+                        crate::policies::RetryPolicy::Never => 0,
+                        crate::policies::RetryPolicy::Fixed(n) => n,
+                        crate::policies::RetryPolicy::Exponential(n) => n,
+                        crate::policies::RetryPolicy::Immediate(n) => n,
+                        crate::policies::RetryPolicy::ProviderDefault => 0,
+                    };
+
+                    let mut last_err = None;
+                    let mut timed_out = false;
+
+                    loop {
+                        attempt += 1;
+                        metrics.attempts += 1;
+
+                        let timeout_dur = match self.config.timeout_policy {
+                            crate::policies::TimeoutPolicy::PerTask(d)
+                            | crate::policies::TimeoutPolicy::PerStage(d) => Some(d),
+                            _ => None,
+                        };
+
+                        let exec_future =
+                            self.executor
+                                .execute(node, &mut context, &capability, input);
+
+                        let res = if let Some(dur) = timeout_dur {
+                            match tokio::time::timeout(dur, exec_future).await {
+                                Ok(inner_res) => inner_res,
+                                Err(_) => {
+                                    timed_out = true;
+                                    metrics.timeout_count += 1;
+                                    Err(anyhow::anyhow!("Task timed out after {:?}", dur))
+                                }
+                            }
+                        } else {
+                            exec_future.await
+                        };
+
+                        match res {
+                            Ok(()) => {
+                                if attempt > 1 {
+                                    for hook in &self.hooks {
+                                        let _ =
+                                            hook.on_task_retry_succeeded(&stage_id, attempt).await;
+                                    }
+                                }
+                                metrics.execution.stages_executed += 1;
+                                diagnostics.push(AgentDiagnostics::default());
+                                last_err = None;
+                                break;
+                            }
+                            Err(e) => {
+                                last_err = Some(e);
+                                if attempt > max_retries {
+                                    break;
+                                }
+                                metrics.retry_count += 1;
+                                for hook in &self.hooks {
+                                    let _ = hook.on_task_retrying(&stage_id, attempt).await;
+                                }
+
+                                match self.config.retry_policy {
+                                    crate::policies::RetryPolicy::Exponential(_) => {
+                                        let delay =
+                                            std::time::Duration::from_millis(100 * (1 << attempt));
+                                        metrics.retry_delay += delay;
+                                        tokio::time::sleep(delay).await;
+                                    }
+                                    crate::policies::RetryPolicy::Fixed(_) => {
+                                        let delay = std::time::Duration::from_millis(500);
+                                        metrics.retry_delay += delay;
+                                        tokio::time::sleep(delay).await;
+                                    }
+                                    _ => {}
+                                }
+                            }
                         }
-                        Err(e) => {
-                            println!("Stage {stage_id} failed with error: {e:?}");
-                            return Self::build_result(
-                                ExecutionState::Failed,
-                                context,
-                                metrics,
-                                diagnostics,
-                            );
+                    }
+
+                    if let Some(e) = last_err {
+                        let err_msg = e.to_string();
+                        for hook in &self.hooks {
+                            let _ = hook.on_task_failed(&stage_id, &err_msg).await;
                         }
+                        println!("Stage {stage_id} failed with error: {:?}", e);
+                        return Self::build_result(
+                            if timed_out {
+                                ExecutionState::TimedOut
+                            } else {
+                                ExecutionState::Failed
+                            },
+                            context,
+                            metrics,
+                            diagnostics,
+                        );
                     }
                 }
             }

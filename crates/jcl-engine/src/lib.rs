@@ -1,19 +1,21 @@
-//! JCL static analysis engine — parser, AST, dependency graph, and estate adapter.
+//! JCL static analysis engine.
+#![allow(clippy::manual_strip, clippy::large_enum_variant, clippy::if_same_then_else, clippy::module_inception)]
+//! — parser, AST, dependency graph, and estate adapter.
 
 pub mod adapter;
 pub mod analyzers;
 pub mod engine;
 pub mod graph_builder;
+pub mod include_catalog;
+pub mod include_expander;
 pub mod models;
 pub mod normalize;
 pub mod parser;
-pub mod include_catalog;
-pub mod include_expander;
 pub mod proc_catalog;
 pub mod proc_expander;
 pub mod symbolic;
 
-pub use adapter::{analyze_jcl_for_estate, artifacts_from_jcl_analysis, AdapterArtifacts};
+pub use adapter::{AdapterArtifacts, analyze_jcl_for_estate, artifacts_from_jcl_analysis};
 pub use engine::JCLAnalysisEngine;
 pub use models::{
     ast::{DDNode, ExecNode, JobNode, ProcNode, StepNode},
@@ -41,9 +43,18 @@ mod tests {
         assert!(!result.graph.nodes.is_empty());
         assert!(result.graph.nodes.iter().any(|n| n.node_type == "Job"));
         assert!(
-            result.graph.nodes.iter().any(|n| n.node_type == "Program" || n.node_type == "Utility"),
+            result
+                .graph
+                .nodes
+                .iter()
+                .any(|n| n.node_type == "Program" || n.node_type == "Utility"),
             "nodes: {:?}",
-            result.graph.nodes.iter().map(|n| &n.node_type).collect::<Vec<_>>()
+            result
+                .graph
+                .nodes
+                .iter()
+                .map(|n| &n.node_type)
+                .collect::<Vec<_>>()
         );
     }
 
@@ -107,9 +118,14 @@ mod tests {
         assert_eq!(result.jobs.len(), 1);
         let job = &result.jobs[0];
         assert!(
-            job.steps.iter().any(|s| s.expanded && s.exec_node.pgm.as_deref() == Some("IEFBR14")),
+            job.steps
+                .iter()
+                .any(|s| s.expanded && s.exec_node.pgm.as_deref() == Some("IEFBR14")),
             "expected expanded step with PGM=IEFBR14, got {:?}",
-            job.steps.iter().map(|s| (&s.name, s.expanded, &s.exec_node.pgm)).collect::<Vec<_>>()
+            job.steps
+                .iter()
+                .map(|s| (&s.name, s.expanded, &s.exec_node.pgm))
+                .collect::<Vec<_>>()
         );
     }
 

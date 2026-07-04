@@ -1,8 +1,8 @@
 use serde::{Deserialize, Serialize};
 
-use reliq_knowledge::{Document, DocumentChunk};
-use reliq_knowledge_graph::schema::{GraphNode, GraphEdge};
 use reliq_evidence_engine::EvidenceBundle;
+use reliq_knowledge::{Document, DocumentChunk};
+use reliq_knowledge_graph::schema::{GraphEdge, GraphNode};
 
 use crate::manifest::RetrievalManifest;
 use crate::metrics::RetrievalMetrics;

@@ -4,7 +4,7 @@ use std::path::Path;
 
 use reliq_cache_db::CacheDb;
 use reliq_workspace::IndexResult;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use crate::cobol::{analyze_cobol_viewer, build_cobol_graph_payload};
 use crate::html::build_viewer_html;
@@ -87,8 +87,8 @@ pub fn build_viewer_response(
     }
 
     if JCL_EXTS.contains(&ext.as_str()) {
-        if !force_refresh {
-            if let Some(hit) = db.get_viewer_cache(&full_path, "jcl") {
+        if !force_refresh
+            && let Some(hit) = db.get_viewer_cache(&full_path, "jcl") {
                 let layout = hit.layout.unwrap_or(json!({}));
                 if jcl_cache_has_graph(&layout) {
                     let nodes = value_array(layout.get("nodes"));
@@ -115,7 +115,6 @@ pub fn build_viewer_response(
                     });
                 }
             }
-        }
 
         let (_result, related, nodes, edges, panels, summary_html) =
             analyze_jcl_viewer(content, &full_path, root, index);
@@ -139,8 +138,8 @@ pub fn build_viewer_response(
     }
 
     if COBOL_EXTS.contains(&ext.as_str()) {
-        if !force_refresh {
-            if let Some(hit) = db.get_viewer_cache(&full_path, "cobol") {
+        if !force_refresh
+            && let Some(hit) = db.get_viewer_cache(&full_path, "cobol") {
                 let layout = hit.layout.unwrap_or(json!({}));
                 if cobol_cache_has_graph(&layout) {
                     let graph = build_cobol_graph_payload(&layout, theme);
@@ -154,7 +153,6 @@ pub fn build_viewer_response(
                     });
                 }
             }
-        }
 
         let (_result, layout, summary_html) = analyze_cobol_viewer(content, &full_path, root);
         db.put_viewer_cache(

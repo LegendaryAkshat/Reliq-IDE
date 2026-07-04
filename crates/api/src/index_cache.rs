@@ -3,10 +3,10 @@
 use reliq_cache_db::CacheDb;
 use reliq_config::hardware_limits;
 use reliq_workspace::{
-    index_codebase, invalidate_project_estate, project_ignore_dirs, set_project_index, IndexResult,
-    WorkspaceError, WorkspaceService,
+    IndexResult, WorkspaceError, WorkspaceService, index_codebase, invalidate_project_estate,
+    project_ignore_dirs, set_project_index,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 pub fn ensure_index_cached(
     service: &WorkspaceService,
@@ -62,7 +62,9 @@ pub fn handle_reindex(
     let index = service
         .reindex(project_id, Some(ignore.clone()))
         .map_err(|e| e.to_string())?;
-    let root = service.resolve_project(project_id).map_err(|e| e.to_string())?;
+    let root = service
+        .resolve_project(project_id)
+        .map_err(|e| e.to_string())?;
     CacheDb::new(&root).save_index(&index, ignore_opt);
     set_project_index(project_id, index.clone(), ignore);
     invalidate_project_estate(project_id);

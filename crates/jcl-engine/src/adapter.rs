@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use reliq_workspace::{entity_id, DependencyEdge, EstateEntity};
+use reliq_workspace::{DependencyEdge, EstateEntity, entity_id};
 
 use crate::engine::JCLAnalysisEngine;
 use crate::models::graph::JCLGraph;
@@ -45,7 +45,9 @@ fn graph_node_name(node: &crate::models::graph::GraphNode) -> String {
         .to_uppercase()
 }
 
-fn properties_to_map(props: &HashMap<String, serde_json::Value>) -> HashMap<String, serde_json::Value> {
+fn properties_to_map(
+    props: &HashMap<String, serde_json::Value>,
+) -> HashMap<String, serde_json::Value> {
     props.clone()
 }
 
@@ -77,12 +79,20 @@ pub fn artifacts_from_jcl_analysis(path: &Path, result: &AnalysisResult) -> Adap
     }
 
     let id_remap = remap_graph(&result.graph, &p.to_string_lossy(), &mut artifacts);
-    build_edges(&result.graph, &p.to_string_lossy(), &id_remap, &mut artifacts);
+    build_edges(
+        &result.graph,
+        &p.to_string_lossy(),
+        &id_remap,
+        &mut artifacts,
+    );
     artifacts
 }
 
 /// Analyze a JCL file and produce estate adapter artifacts.
-pub fn analyze_jcl_for_estate(path: &Path, engine: Option<&mut JCLAnalysisEngine>) -> AdapterArtifacts {
+pub fn analyze_jcl_for_estate(
+    path: &Path,
+    engine: Option<&mut JCLAnalysisEngine>,
+) -> AdapterArtifacts {
     let p = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
     let ext = p
         .extension()
@@ -115,7 +125,12 @@ pub fn analyze_jcl_for_estate(path: &Path, engine: Option<&mut JCLAnalysisEngine
     }
 
     let id_remap = remap_graph(&result.graph, &p.to_string_lossy(), &mut artifacts);
-    build_edges(&result.graph, &p.to_string_lossy(), &id_remap, &mut artifacts);
+    build_edges(
+        &result.graph,
+        &p.to_string_lossy(),
+        &id_remap,
+        &mut artifacts,
+    );
 
     artifacts
 }

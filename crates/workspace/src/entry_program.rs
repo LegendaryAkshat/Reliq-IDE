@@ -1,4 +1,4 @@
-use crate::{store, EstateSnapshot};
+use crate::{EstateSnapshot, store};
 
 /// Pick the best entry program from the estate (mirrors `estate_engine.entry_program`).
 pub fn pick_entry_program(store: &EstateSnapshot) -> Option<String> {

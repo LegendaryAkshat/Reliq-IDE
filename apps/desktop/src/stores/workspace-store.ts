@@ -30,7 +30,8 @@ export type WorkspaceId =
   | "connection"
   | "dashboard"
   | "entrypoints"
-  | "knowledge";
+  | "knowledge"
+  | "execution-memory";
 
 export type BackgroundVariant =
   | "editor"

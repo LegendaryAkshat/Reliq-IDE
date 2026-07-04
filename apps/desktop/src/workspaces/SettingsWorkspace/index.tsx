@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Loader2 } from "lucide-react";
 
 import { api } from "@/api/client";
@@ -12,7 +12,7 @@ import { THEME_OPTIONS, type AppTheme } from "@/lib/theme";
 import { useSettingsStore } from "@/stores/settingsStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
-const TABS = ["General", "Appearance", "Editor", "Terminal", "AI", "Connections"] as const;
+const TABS = ["General", "Appearance", "Editor", "Terminal", "AI", "Memory", "Connections"] as const;
 
 export function SettingsWorkspace() {
   const [tab, setTab] = useState<(typeof TABS)[number]>("General");
@@ -23,6 +23,7 @@ export function SettingsWorkspace() {
   const setDemoMode = useSettingsStore((s) => s.setDemoMode);
   const theme = useSettingsStore((s) => s.theme);
   const setTheme = useSettingsStore((s) => s.setTheme);
+  const qc = useQueryClient();
 
   const { data: inventory } = useQuery({
     queryKey: ["kb-inventory", projectId],
@@ -34,6 +35,12 @@ export function SettingsWorkspace() {
     queryKey: ["terminal-status"],
     queryFn: () => api.terminalStatus(),
     enabled: tab === "Terminal",
+  });
+
+  const { data: memorySettings } = useQuery({
+    queryKey: ["memory-settings", projectId],
+    queryFn: () => api.memorySettings(projectId!),
+    enabled: !!projectId && tab === "Memory",
   });
 
   const left = (
@@ -189,6 +196,42 @@ export function SettingsWorkspace() {
             }
           }
         />
+      )}
+      {tab === "Memory" && (
+        <div className="space-y-5 text-sm">
+          <label className="block">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-cx-muted">
+              Execution memory database
+            </span>
+            <input
+              readOnly
+              className="input-premium mt-2 font-mono text-xs"
+              value={memorySettings?.db_path ?? "Open a project to view the memory database path."}
+            />
+          </label>
+          <label className="flex items-center gap-3">
+            <input
+              type="checkbox"
+              checked={memorySettings?.reuse_enabled ?? true}
+              readOnly
+              className="h-4 w-4 rounded border-overlay-strong bg-overlay-subtle accent-interactive"
+            />
+            <span className="text-cx-text">Artifact reuse enabled</span>
+          </label>
+          <button
+            type="button"
+            className="rounded-lg border border-overlay px-3 py-2 text-xs font-medium text-cx-text hover:bg-overlay-hover"
+            disabled={!projectId}
+            onClick={async () => {
+              if (!projectId) return;
+              await api.memoryClearReuse(projectId);
+              await qc.invalidateQueries({ queryKey: ["memory-status", projectId] });
+              await qc.invalidateQueries({ queryKey: ["memory-metrics", projectId] });
+            }}
+          >
+            Clear reuse cache
+          </button>
+        </div>
       )}
       {tab === "Connections" && (
         <p className="text-sm text-cx-muted">Manage mainframe connections in the Connection Manager workspace.</p>

@@ -138,8 +138,8 @@ export function resolveDependencyAccent(kind: string): string {
 
 export function getJclEdgeColors() {
   return {
-    edgeInput: readCssVar("--graph-edge-input", "#0ea5e9"),
-    edgeInputLabel: readCssVar("--graph-edge-input-label", "#38bdf8"),
+    edgeInput: readCssVar("--graph-edge-input", "#818cf8"),
+    edgeInputLabel: readCssVar("--graph-edge-input-label", "#a5b4fc"),
     edgeOutput: readCssVar("--graph-edge-output", "#eab308"),
     edgeOutputLabel: readCssVar("--graph-edge-output-label", "#fbbf24"),
     edgeExec: readCssVar("--graph-edge-exec", "#22c55e"),
@@ -153,7 +153,7 @@ export function getDependencyEdgeColors() {
     uses: readCssVar("--graph-edge-uses", "#ca8a04"),
     reads: readCssVar("--graph-edge-reads", "#9333ea"),
     writes: readCssVar("--graph-edge-writes", "#dc2626"),
-    executes: readCssVar("--color-interactive", "#0ea5e9"),
+    executes: readCssVar("--color-interactive", "#818cf8"),
     includes: readCssVar("--graph-edge-includes", "#737373"),
     other: readCssVar("--graph-edge-flow", "#52525b"),
   };

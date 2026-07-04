@@ -72,7 +72,10 @@ pub fn build_viewer_html(content: &str, file_name: &str, _ext: &str, theme: &str
     let mut rows = Vec::new();
     for (i, line) in content.lines().enumerate() {
         let lineno = i + 1;
-        let escaped = line.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
+        let escaped = line
+            .replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;");
         rows.push(format!(
             "<tr data-line=\"{lineno}\" id=\"line-{lineno}\">\
              <td class=\"ln\" title=\"Go to line {lineno}\">{lineno}</td>\

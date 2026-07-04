@@ -6,15 +6,17 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 use reliq_graph::{business_score, expand_query_terms, search_business_logic};
-use reliq_workspace::{entity_id, EstateSnapshot, IndexResult, WorkspaceResponse};
+use reliq_workspace::{EstateSnapshot, IndexResult, WorkspaceResponse, entity_id};
 use serde::{Deserialize, Serialize};
 
 use crate::browse_context::{enrich_question_for_focus, focus_search_terms};
-use crate::config::{is_chat_configured, is_embeddings_configured, max_context_chunks, max_regex_matches};
+use crate::config::{
+    is_chat_configured, is_embeddings_configured, max_context_chunks, max_regex_matches,
+};
 use crate::graph_retriever::GraphRetriever;
 use crate::project_overview::{
-    build_project_overview, format_overview_answer, is_overview_query, program_purpose_hint,
-    ProjectOverview,
+    ProjectOverview, build_project_overview, format_overview_answer, is_overview_query,
+    program_purpose_hint,
 };
 use crate::regex_search::{regex_search_index, suggest_regex_from_question};
 use crate::vector_store::load_vector_store;
@@ -22,8 +24,24 @@ use crate::vector_store::load_vector_store;
 const RRF_K: f32 = 60.0;
 
 const REGEX_STOP_TERMS: &[&str] = &[
-    "project", "codebase", "about", "tell", "this", "that", "what", "describe", "overview", "estate",
-    "workspace", "application", "entire", "whole", "something", "does", "summarize", "summary",
+    "project",
+    "codebase",
+    "about",
+    "tell",
+    "this",
+    "that",
+    "what",
+    "describe",
+    "overview",
+    "estate",
+    "workspace",
+    "application",
+    "entire",
+    "whole",
+    "something",
+    "does",
+    "summarize",
+    "summary",
 ];
 
 fn is_regex_stop_term(term: &str) -> bool {
@@ -77,13 +95,11 @@ pub(crate) struct ProgramHitGroup {
     source_types: HashSet<String>,
 }
 
-static WEAK_CONDITION_RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)^[A-Z0-9][A-Z0-9-]*\s*=\s*").unwrap()
-});
+static WEAK_CONDITION_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)^[A-Z0-9][A-Z0-9-]*\s*=\s*").unwrap());
 
-static PROGRAM_TOKEN_RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"\b[A-Z][A-Z0-9]{3,}\b").unwrap()
-});
+static PROGRAM_TOKEN_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\b[A-Z][A-Z0-9]{3,}\b").unwrap());
 
 #[derive(Debug, Clone)]
 pub struct RetrievalHit {
@@ -108,10 +124,7 @@ pub fn rag_modes_available() -> HashMap<String, bool> {
     HashMap::from([
         ("graph".into(), true),
         ("vector_lexical".into(), true),
-        (
-            "vector_semantic".into(),
-            is_embeddings_configured(),
-        ),
+        ("vector_semantic".into(), is_embeddings_configured()),
         ("llm_chat".into(), is_chat_configured()),
     ])
 }
@@ -186,10 +199,7 @@ pub fn retrieve_all(
     let mut bl_ids = Vec::new();
     if let Some(results) = bl.get("results").and_then(|v| v.as_array()) {
         for (rank, hit) in results.iter().enumerate() {
-            let program = hit
-                .get("program")
-                .and_then(|v| v.as_str())
-                .unwrap_or("");
+            let program = hit.get("program").and_then(|v| v.as_str()).unwrap_or("");
             let name = if program.is_empty() {
                 hit.get("business_rule")
                     .and_then(|v| v.as_str())
@@ -213,8 +223,7 @@ pub fn retrieve_all(
             let location = evidence
                 .and_then(|e| e.get("location").and_then(|v| v.as_str()))
                 .unwrap_or("");
-            let loc_key = location
-                .replace(['/', '\\', ':'], "_");
+            let loc_key = location.replace(['/', '\\', ':'], "_");
             let id = format!("business:{name}:{kind}:{loc_key}");
             bl_ids.push(id.clone());
             hit_map.insert(
@@ -248,28 +257,29 @@ pub fn retrieve_all(
     let graph = GraphRetriever::new(store);
     let mut seed = focus.and_then(|f| graph.seed_from_focus(f));
     if seed.is_none()
-        && let Some(f) = focus {
-            let stem = f
-                .get("program_name")
-                .cloned()
-                .or_else(|| {
-                    f.get("name").map(|n| {
-                        Path::new(n)
-                            .file_stem()
-                            .and_then(|s| s.to_str())
-                            .unwrap_or(n.as_str())
-                            .to_uppercase()
-                    })
+        && let Some(f) = focus
+    {
+        let stem = f
+            .get("program_name")
+            .cloned()
+            .or_else(|| {
+                f.get("name").map(|n| {
+                    Path::new(n)
+                        .file_stem()
+                        .and_then(|s| s.to_str())
+                        .unwrap_or(n.as_str())
+                        .to_uppercase()
                 })
-                .unwrap_or_default();
-            for kind in ["program", "copybook", "jcl_job"] {
-                let candidate = entity_id(kind, &stem);
-                if store.entities.contains_key(&candidate) {
-                    seed = Some(candidate);
-                    break;
-                }
+            })
+            .unwrap_or_default();
+        for kind in ["program", "copybook", "jcl_job"] {
+            let candidate = entity_id(kind, &stem);
+            if store.entities.contains_key(&candidate) {
+                seed = Some(candidate);
+                break;
             }
         }
+    }
     let graph_ctx = graph.retrieve(&enriched, seed.as_deref());
     let mut graph_ids = Vec::new();
     for ent in graph_ctx.matched_entities.iter().take(12) {
@@ -318,10 +328,11 @@ pub fn retrieve_all(
     }
     if let Some(f) = focus
         && let Some(name) = f.get("name")
-            && let Some(stem) = name.split('.').next()
-                && stem.len() >= 3 {
-                    regex_terms.push(stem.to_string());
-                }
+        && let Some(stem) = name.split('.').next()
+        && stem.len() >= 3
+    {
+        regex_terms.push(stem.to_string());
+    }
     let mut regex_ids = Vec::new();
     for tok in regex_terms.iter().take(8) {
         let regex_result = regex_search_index(index, &regex::escape(tok), max_regex_matches());
@@ -363,7 +374,9 @@ pub fn retrieve_all(
         used_semantic =
             allow_semantic && is_embeddings_configured() && vector.has_semantic_embeddings();
         let search_q = format!("{} {}", enriched, focus_search_terms(focus));
-        if let Ok(vhits) = vector.search_with_options(search_q.trim(), max_context_chunks(), allow_semantic) {
+        if let Ok(vhits) =
+            vector.search_with_options(search_q.trim(), max_context_chunks(), allow_semantic)
+        {
             let source_type = if used_semantic {
                 "vector"
             } else {
@@ -500,14 +513,14 @@ fn program_from_hit(hit: &RetrievalHit) -> String {
     }
     if let Some((prog, _)) = hit.citation.split_once(':')
         && prog.len() >= 4
-            && prog
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
-            && !prog.contains('\\')
-            && !prog.contains('/')
-        {
-            return prog.to_uppercase();
-        }
+        && prog
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+        && !prog.contains('\\')
+        && !prog.contains('/')
+    {
+        return prog.to_uppercase();
+    }
     if let Some(p) = program_from_path(&hit.citation) {
         return p;
     }
@@ -517,9 +530,7 @@ fn program_from_hit(hit: &RetrievalHit) -> String {
     let label = hit.label.trim();
     if label.len() >= 4
         && label.len() <= 12
-        && label
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '_')
+        && label.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
         && !label.contains('\\')
         && !label.contains('/')
     {
@@ -679,9 +690,7 @@ pub fn format_domain_answer(
     if groups.is_empty() {
         return String::new();
     }
-    let mut lines = vec![format!(
-        "Programs related to \"{topic}\" ({mode_label}):"
-    )];
+    let mut lines = vec![format!("Programs related to \"{topic}\" ({mode_label}):")];
     for (i, g) in groups.iter().enumerate() {
         let purpose = program_purpose_hint(&g.program);
         lines.push(format!(
@@ -696,7 +705,10 @@ pub fn format_domain_answer(
             if ev.snippet.is_empty() {
                 lines.push(format!("   • {cite}"));
             } else {
-                lines.push(format!("   • {} ({cite})", ev.snippet.chars().take(100).collect::<String>()));
+                lines.push(format!(
+                    "   • {} ({cite})",
+                    ev.snippet.chars().take(100).collect::<String>()
+                ));
             }
         }
     }
@@ -777,7 +789,8 @@ mod tests {
                 source_type: "business_logic".into(),
             },
         ];
-        let groups = collapse_hits_by_program(&EstateSnapshot::empty(Path::new(".")), &hits, "interest");
+        let groups =
+            collapse_hits_by_program(&EstateSnapshot::empty(Path::new(".")), &hits, "interest");
         assert_eq!(groups.len(), 1);
         assert_eq!(groups[0].program, "CBACT04C");
         assert!(groups[0].evidences.len() <= 2);

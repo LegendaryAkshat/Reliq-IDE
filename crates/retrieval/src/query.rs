@@ -1,7 +1,7 @@
-use serde::{Deserialize, Serialize};
 use reliq_knowledge::{DocumentId, SnapshotId};
 use reliq_knowledge_graph::schema::NodeId;
 use reliq_knowledge_graph::traversal::TraversalRequest;
+use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum RetrievalIntent {

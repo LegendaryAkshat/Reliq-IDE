@@ -5,7 +5,9 @@ use std::sync::OnceLock;
 
 use std::collections::HashMap;
 
-pub use crate::settings::{get_openai_api_key, is_chat_configured, is_embeddings_configured, load_ai_settings};
+pub use crate::settings::{
+    get_openai_api_key, is_chat_configured, is_embeddings_configured, load_ai_settings,
+};
 
 pub const EMBEDDING_MODEL: &str = "text-embedding-3-small";
 pub const CHAT_MODEL: &str = "gpt-4o-mini";
@@ -42,7 +44,10 @@ pub fn get_neo4j_config() -> HashMap<String, String> {
     let mut cfg = HashMap::new();
     cfg.insert(
         "uri".into(),
-        std::env::var("NEO4J_URI").unwrap_or_default().trim().to_string(),
+        std::env::var("NEO4J_URI")
+            .unwrap_or_default()
+            .trim()
+            .to_string(),
     );
     cfg.insert(
         "user".into(),

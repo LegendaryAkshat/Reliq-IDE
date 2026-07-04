@@ -87,6 +87,7 @@ reliq-graph-algorithms = { path = "crates/graph-algorithms" }
 reliq-evidence-engine = { path = "crates/evidence-engine" }
 reliq-retrieval = { path = "crates/retrieval" }
 reliq-planner = { path = "crates/planner" }
+reliq-agents = { path = "crates/agents" }
 reliq-memory = { path = "crates/memory" }
 dotenvy = "0.15"
 anyhow = "1"

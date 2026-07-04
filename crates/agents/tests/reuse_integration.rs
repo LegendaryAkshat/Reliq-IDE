@@ -76,6 +76,7 @@ fn planned(node: &str, capability: AgentCapability, mode: ExecutionTaskMode) -> 
         },
         capability,
         mode,
+        fingerprint: None,
     }
 }
 
@@ -92,6 +93,7 @@ async fn executes_some_nodes_and_reuses_others() {
             plan_hash: "deadbeef".into(),
             manifest_json: "{}".into(),
             created_at: chrono::Utc::now().to_rfc3339(),
+            execution_fingerprints: vec![],
         })
         .unwrap();
 

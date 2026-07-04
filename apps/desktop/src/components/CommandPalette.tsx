@@ -31,6 +31,7 @@ const WORKSPACE_COMMANDS: { id: WorkspaceId; label: string }[] = [
   { id: "dataset", label: "Dataset Explorer" },
 
   { id: "investigation", label: "AI Investigation" },
+  { id: "execution-memory", label: "Execution Memory" },
   { id: "entrypoints", label: "Entry Points" },
   { id: "knowledge", label: "Knowledge Base" },
   { id: "search", label: "Global Search" },
@@ -141,7 +142,7 @@ export function CommandPalette() {
 
     <div
 
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 pt-[10vh] animate-fade-in backdrop-blur-md"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-modal-scrim pt-[10vh] animate-fade-in backdrop-blur-md"
 
       onClick={() => setOpen(false)}
 
@@ -151,7 +152,7 @@ export function CommandPalette() {
 
       <div
 
-        className="w-full max-w-2xl overflow-hidden rounded-2xl border border-overlay-strong bg-surface-card/95 shadow-elevation-4 backdrop-blur-xl animate-slide-up"
+        className="w-full max-w-2xl overflow-hidden rounded-2xl border border-interactive/20 bg-surface-card/95 shadow-elevation-4 backdrop-blur-xl animate-slide-up before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:h-px before:bg-gradient-to-r before:from-transparent before:via-interactive/40 before:to-transparent relative"
 
         onClick={(e) => e.stopPropagation()}
 

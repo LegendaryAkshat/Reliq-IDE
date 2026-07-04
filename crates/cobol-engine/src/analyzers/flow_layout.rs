@@ -2,13 +2,11 @@
 
 use std::collections::{HashMap, HashSet};
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use crate::models::ast::{ParagraphNode, ProgramNode};
 
-use super::control_flow::{
-    collect_thru_endpoints, compute_falls_through, paragraph_index,
-};
+use super::control_flow::{collect_thru_endpoints, compute_falls_through, paragraph_index};
 
 #[derive(Debug, Default)]
 pub struct FlowLayoutHints {
@@ -104,12 +102,14 @@ pub fn perform_lane(
     to: &str,
     condition: &str,
 ) -> i32 {
-    if !condition.is_empty() {
-        if let Some(&lane) = lanes.get(&(from.to_string(), to.to_string(), Some(condition.to_string())))
-        {
+    if !condition.is_empty()
+        && let Some(&lane) = lanes.get(&(
+            from.to_string(),
+            to.to_string(),
+            Some(condition.to_string()),
+        )) {
             return lane;
         }
-    }
     lanes
         .get(&(from.to_string(), to.to_string(), None))
         .copied()
@@ -176,8 +176,14 @@ pub fn collect_perform_blocks(
             if !seen_ranges.insert(key) {
                 continue;
             }
-            let t_idx = src_index.get(&perf.target.to_uppercase()).copied().unwrap_or(usize::MAX);
-            let e_idx = src_index.get(&thru.to_uppercase()).copied().unwrap_or(usize::MAX);
+            let t_idx = src_index
+                .get(&perf.target.to_uppercase())
+                .copied()
+                .unwrap_or(usize::MAX);
+            let e_idx = src_index
+                .get(&thru.to_uppercase())
+                .copied()
+                .unwrap_or(usize::MAX);
             if t_idx == usize::MAX || e_idx == usize::MAX {
                 continue;
             }
@@ -239,7 +245,10 @@ pub fn classify_paragraph_shape(
         return "terminator";
     }
     let name_up = para.name.to_uppercase();
-    if ["9999", "9998", "ABEND", "ERR-"].iter().any(|kw| name_up.contains(kw)) {
+    if ["9999", "9998", "ABEND", "ERR-"]
+        .iter()
+        .any(|kw| name_up.contains(kw))
+    {
         return "terminator";
     }
     let thru_perfs: Vec<_> = para
@@ -272,11 +281,10 @@ pub fn classify_resource_shape(rtype: &str) -> &'static str {
 pub fn collect_block_starts(block_groups: &[Value]) -> HashSet<String> {
     let mut starts = HashSet::new();
     for grp in block_groups {
-        if let Some(arr) = grp.get("paragraphs").and_then(|v| v.as_array()) {
-            if let Some(first) = arr.first().and_then(|v| v.as_str()) {
+        if let Some(arr) = grp.get("paragraphs").and_then(|v| v.as_array())
+            && let Some(first) = arr.first().and_then(|v| v.as_str()) {
                 starts.insert(first.to_string());
             }
-        }
     }
     starts
 }
@@ -301,7 +309,10 @@ pub fn find_dispatcher(program: &ProgramNode) -> Option<String> {
     None
 }
 
-fn build_thru_block_meta(program: &ProgramNode, hidden: &HashSet<String>) -> (HashMap<String, String>, Vec<Value>) {
+fn build_thru_block_meta(
+    program: &ProgramNode,
+    hidden: &HashSet<String>,
+) -> (HashMap<String, String>, Vec<Value>) {
     let (_, blocks) = collect_perform_blocks(program, hidden);
     let mut para_block = HashMap::new();
     let mut groups = Vec::new();
@@ -353,7 +364,10 @@ pub fn plan_vertical_positions(
             } else {
                 let mut y = prev_y + para_h + block_gap;
                 let prev_sec = para_to_section.get(prev).map(String::as_str).unwrap_or("");
-                let cur_sec = para_to_section.get(&para.name).map(String::as_str).unwrap_or("");
+                let cur_sec = para_to_section
+                    .get(&para.name)
+                    .map(String::as_str)
+                    .unwrap_or("");
                 if !cur_sec.is_empty() && !prev_sec.is_empty() && cur_sec != prev_sec {
                     y += section_gap;
                 }

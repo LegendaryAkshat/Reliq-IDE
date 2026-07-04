@@ -71,6 +71,7 @@ fn task(name: &str, cap: AgentCapability) -> PlannedTask {
         },
         capability: cap,
         mode: ExecutionTaskMode::Execute,
+        fingerprint: None,
     }
 }
 

@@ -1,9 +1,13 @@
 //! Dataset API routes — reads from live mainframe FTP when a terminal session is active.
 
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
-pub fn handle_datasets_route(parts: &[&str], method: &str, body: Option<Value>) -> Result<Value, String> {
+pub fn handle_datasets_route(
+    parts: &[&str],
+    method: &str,
+    body: Option<Value>,
+) -> Result<Value, String> {
     if parts.len() == 2 {
         return list_datasets(body);
     }
@@ -50,7 +54,10 @@ fn list_datasets(body: Option<Value>) -> Result<Value, String> {
     let mut datasets = Vec::new();
     for pat in patterns {
         for name in ftp.list_datasets(&pat)? {
-            if datasets.iter().any(|d: &Value| d["name"].as_str() == Some(&name)) {
+            if datasets
+                .iter()
+                .any(|d: &Value| d["name"].as_str() == Some(&name))
+            {
                 continue;
             }
             datasets.push(json!({

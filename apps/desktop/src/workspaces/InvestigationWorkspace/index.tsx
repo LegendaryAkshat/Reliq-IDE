@@ -96,6 +96,11 @@ export function InvestigationWorkspace() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
+  const [agentReuse, setAgentReuse] = useState<{
+    tasks_reused: number;
+    cache_hits: number;
+    execution_id: string;
+  } | null>(null);
   const [pendingTool, setPendingTool] = useState<string | null>(null);
   const [navSearch, setNavSearch] = useState("");
   const navScrollRef = useRef<HTMLDivElement>(null);
@@ -285,8 +290,49 @@ export function InvestigationWorkspace() {
           }
         }
       }
+      try {
+        const agentResult = await api.agentsExecute(projectId, {
+          capability: "explain",
+          query: userMsg,
+          input: focus ?? {},
+        });
+        if (agentResult.completed) {
+          setAgentReuse({
+            tasks_reused: agentResult.reuse.tasks_reused,
+            cache_hits: agentResult.metrics.cache_hits,
+            execution_id: agentResult.execution_id,
+          });
+        }
+      } catch {
+        /* agent execute is best-effort alongside chat */
+      }
     } catch (e) {
-      setMessages([...nextHistory, { role: "assistant", content: `Error: ${e instanceof Error ? e.message : "Unknown"}` }]);
+      try {
+        const fallback = await api.chat(
+          projectId,
+          userMsg,
+          messages.map((m) => ({ role: m.role, content: m.content })),
+          focus,
+        );
+        setMessages([
+          ...nextHistory,
+          {
+            role: "assistant",
+            content: fallback.answer,
+            answerBlocks: fallback.answer_blocks,
+            answerHeader: fallback.answer_blocks?.length
+              ? domainAnswerHeader(userMsg, fallback.rag_mode)
+              : undefined,
+          },
+        ]);
+        if (fallback.sources?.length) setLastChatSources(fallback.sources);
+        else if (fallback.answer_blocks?.length) setLastChatSources(blocksToSources(fallback.answer_blocks));
+      } catch {
+        setMessages([
+          ...nextHistory,
+          { role: "assistant", content: `Error: ${e instanceof Error ? e.message : "Unknown"}` },
+        ]);
+      }
     } finally {
       setLoading(false);
     }
@@ -451,12 +497,26 @@ export function InvestigationWorkspace() {
 
   const center = (
     <div className="flex h-full flex-col">
-      <div className="border-b border-overlay bg-overlay-subtle px-4 py-2 text-xs text-cx-muted">
+      <div className="border-b border-overlay bg-surface-panel/90 px-4 py-2 text-xs text-cx-muted backdrop-blur-sm">
         <span className="font-medium text-cx-text">{ragLabel}</span>
         {!health?.ai_configured && (
           <span className="ml-2 text-cx-muted">— evidence-ranked retrieval with citations</span>
         )}
       </div>
+      {agentReuse && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-cx-ai/25 bg-cx-ai-muted px-4 py-2 text-xs">
+          <span className="text-cx-text">
+            Execution reuse: {agentReuse.tasks_reused} task(s) reused, {agentReuse.cache_hits} cache hit(s)
+          </span>
+          <button
+            type="button"
+            onClick={() => setActiveWorkspace("execution-memory")}
+            className="font-medium text-cx-ai hover:underline"
+          >
+            Open Execution Memory
+          </button>
+        </div>
+      )}
       <div className="flex-1 overflow-auto p-6 space-y-4">
         {messages.length === 0 && (
           <div className="flex flex-col items-center justify-center py-16 text-center">
@@ -470,8 +530,8 @@ export function InvestigationWorkspace() {
             className={cn(
               "max-w-[85%] rounded-2xl px-4 py-3 text-sm leading-relaxed animate-slide-up",
               m.role === "user"
-                ? "ml-auto bg-interactive/12 border border-interactive/20 text-cx-text"
-                : "mr-8 bg-surface-card border border-overlay text-cx-text/90",
+                ? "ml-auto bg-interactive-muted border border-interactive/25 text-cx-text shadow-elevation-1"
+                : "mr-8 bg-surface-card border border-overlay text-cx-text/90 shadow-elevation-1",
             )}
           >
             {m.role === "assistant" && m.answerBlocks?.length ? (
@@ -493,7 +553,7 @@ export function InvestigationWorkspace() {
           </div>
         )}
       </div>
-      <div className="border-t border-overlay bg-surface-panel/80 p-4 flex gap-2 backdrop-blur-md">
+      <div className="border-t border-overlay bg-surface-panel/90 p-4 flex gap-2 backdrop-blur-xl glass-panel">
         <input
           value={input}
           onChange={(e) => setInput(e.target.value)}
@@ -525,7 +585,7 @@ export function InvestigationWorkspace() {
             <li key={t.step} className="relative flex items-center gap-3 py-2 text-xs">
               <span className={cn(
                 "relative z-10 h-3.5 w-3.5 rounded-full border-2",
-                t.done ? "border-interactive bg-interactive shadow-[0_0_8px_rgba(14,165,233,0.4)]" : "border-overlay-strong bg-surface-panel",
+                t.done ? "border-interactive bg-interactive shadow-[0_0_8px_color-mix(in_srgb,var(--color-interactive)_40%,transparent)]" : "border-overlay-strong bg-surface-panel",
               )} />
               {t.label}
             </li>

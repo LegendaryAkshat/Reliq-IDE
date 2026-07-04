@@ -6,7 +6,10 @@ use rayon::prelude::*;
 
 use reliq_config::hardware_limits;
 
-use crate::{RegisterResponse, WorkspaceResponse, ExtensionStat, TreeResponse, TreeGroup, TreeFile, FileResponse, SaveFileResponse, WorkspaceError, classify_file_preview, FilePreviewKind};
+use crate::{
+    ExtensionStat, FilePreviewKind, FileResponse, RegisterResponse, SaveFileResponse, TreeFile,
+    TreeGroup, TreeResponse, WorkspaceError, WorkspaceResponse, classify_file_preview,
+};
 
 static PROJECTS: OnceLock<RwLock<HashMap<String, ProjectCache>>> = OnceLock::new();
 
@@ -59,14 +62,29 @@ pub struct ProjectCache {
 }
 
 const DEFAULT_IGNORE_DIRS: &[&str] = &[
-    ".git", ".cursor", ".vscode", ".idea", "__pycache__", "node_modules",
-    ".venv", "venv", "env", "dist", "build", ".mypy_cache", ".pytest_cache",
-    ".tox", "target", "bin", "obj", ".streamlit"
+    ".git",
+    ".cursor",
+    ".vscode",
+    ".idea",
+    "__pycache__",
+    "node_modules",
+    ".venv",
+    "venv",
+    "env",
+    "dist",
+    "build",
+    ".mypy_cache",
+    ".pytest_cache",
+    ".tox",
+    "target",
+    "bin",
+    "obj",
+    ".streamlit",
 ];
 
 const COBOL_PRIORITY: &[&str] = &[
-    "cbl", "cob", "cobol", "cpy", "sqb", "sqi", "sql", "jcl", "prc", "proc",
-    "sh", "run", "bat", "py", "bms", "ddl", "dcl", "dbd", "psb", "csd", "mac", "asm"
+    "cbl", "cob", "cobol", "cpy", "sqb", "sqi", "sql", "jcl", "prc", "proc", "sh", "run", "bat",
+    "py", "bms", "ddl", "dcl", "dbd", "psb", "csd", "mac", "asm",
 ];
 
 fn get_extension_label(ext: &str) -> &'static str {
@@ -139,7 +157,11 @@ fn get_extension_label(ext: &str) -> &'static str {
 fn display_name(ext: &str) -> String {
     let label = get_extension_label(ext);
     let label_str = if label.is_empty() {
-        if ext.is_empty() { "No Extension".to_string() } else { format!(".{}", ext) }
+        if ext.is_empty() {
+            "No Extension".to_string()
+        } else {
+            format!(".{}", ext)
+        }
     } else {
         label.to_string()
     };
@@ -190,7 +212,9 @@ fn scan_one_dir(directory: &Path, root: &Path, ignore: &HashSet<String>) -> Scan
     };
 
     for entry in read_dir.flatten() {
-        let Ok(file_type) = entry.file_type() else { continue };
+        let Ok(file_type) = entry.file_type() else {
+            continue;
+        };
         let path = entry.path();
         if file_type.is_dir() {
             let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
@@ -200,7 +224,9 @@ fn scan_one_dir(directory: &Path, root: &Path, ignore: &HashSet<String>) -> Scan
                 pending_dirs.push(path);
             }
         } else if file_type.is_file() {
-            let Ok(metadata) = entry.metadata() else { continue };
+            let Ok(metadata) = entry.metadata() else {
+                continue;
+            };
             let name = path
                 .file_name()
                 .and_then(|n| n.to_str())
@@ -308,40 +334,46 @@ pub fn project_ignore_dirs(project_id: &str) -> Vec<String> {
 
 pub fn set_project_index(project_id: &str, index: IndexResult, ignore_dirs: Vec<String>) {
     if let Ok(mut map) = get_projects().write()
-        && let Some(cache) = map.get_mut(project_id) {
-            cache.index = Some(index);
-            cache.ignore_dirs = ignore_dirs;
-        }
+        && let Some(cache) = map.get_mut(project_id)
+    {
+        cache.index = Some(index);
+        cache.ignore_dirs = ignore_dirs;
+    }
 }
 
 pub fn invalidate_project_estate(project_id: &str) {
     if let Ok(mut map) = get_projects().write()
-        && let Some(cache) = map.get_mut(project_id) {
-            cache.estate = None;
-        }
+        && let Some(cache) = map.get_mut(project_id)
+    {
+        cache.estate = None;
+    }
 }
 
 fn safe_path(root: &Path, rel: &str) -> Result<PathBuf, WorkspaceError> {
     let rel_clean = rel.replace('\\', "/");
     let rel_clean = rel_clean.trim_start_matches('/');
     let full_path = root.join(rel_clean);
-    
+
     let root_canon = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
     let full_canon = if full_path.exists() {
         full_path.canonicalize().unwrap_or(full_path.clone())
     } else {
         if let Some(parent) = full_path.parent() {
-            let parent_canon = parent.canonicalize().unwrap_or_else(|_| parent.to_path_buf());
+            let parent_canon = parent
+                .canonicalize()
+                .unwrap_or_else(|_| parent.to_path_buf());
             parent_canon.join(full_path.file_name().unwrap_or_default())
         } else {
             full_path.clone()
         }
     };
-    
+
     if full_canon.starts_with(&root_canon) {
         Ok(full_canon)
     } else {
-        Err(WorkspaceError::OperationFailed("Path traversal detected".to_string()))
+        Err(WorkspaceError::OperationFailed(
+            "Path traversal detected".to_string(),
+        ))
     }
 }
 
@@ -365,13 +397,16 @@ impl WorkspaceService {
     pub fn resolve_project(&self, project_id: &str) -> Result<PathBuf, WorkspaceError> {
         // 1. Check in-memory
         {
-            let map = get_projects().read().map_err(|e| WorkspaceError::OperationFailed(e.to_string()))?;
+            let map = get_projects()
+                .read()
+                .map_err(|e| WorkspaceError::OperationFailed(e.to_string()))?;
             if let Some(cache) = map.get(project_id)
-                && cache.root.is_dir() {
-                    return Ok(cache.root.clone());
-                }
+                && cache.root.is_dir()
+            {
+                return Ok(cache.root.clone());
+            }
         }
-        
+
         // 2. Load global registry from Documents/.reliq
         let mut reg_candidates = vec![reliq_config::registry_path()];
         let current_dir = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
@@ -389,26 +424,43 @@ impl WorkspaceService {
         for reg_path in reg_candidates {
             if reg_path.is_file()
                 && let Ok(content) = std::fs::read_to_string(&reg_path)
-                    && let Ok(data) = serde_json::from_str::<HashMap<String, String>>(&content)
-                        && let Some(p) = data.get(project_id) {
-                            let path = PathBuf::from(p);
-                            if path.is_dir() {
-                                let mut map = get_projects().write().map_err(|e| WorkspaceError::OperationFailed(e.to_string()))?;
-                                map.insert(project_id.to_string(), ProjectCache {
-                                    root: path.clone(),
-                                    name: path.file_name().and_then(|n| n.to_str()).unwrap_or("").to_string(),
-                                    index: None,
-                                    estate: None,
-                                    ignore_dirs: Vec::new(),
-                                });
-                                return Ok(path);
-                            }
-                        }
+                && let Ok(data) = serde_json::from_str::<HashMap<String, String>>(&content)
+                && let Some(p) = data.get(project_id)
+            {
+                let path = PathBuf::from(p);
+                if path.is_dir() {
+                    let mut map = get_projects()
+                        .write()
+                        .map_err(|e| WorkspaceError::OperationFailed(e.to_string()))?;
+                    map.insert(
+                        project_id.to_string(),
+                        ProjectCache {
+                            root: path.clone(),
+                            name: path
+                                .file_name()
+                                .and_then(|n| n.to_str())
+                                .unwrap_or("")
+                                .to_string(),
+                            index: None,
+                            estate: None,
+                            ignore_dirs: Vec::new(),
+                        },
+                    );
+                    return Ok(path);
+                }
+            }
         }
-        
-        Err(WorkspaceError::OperationFailed(format!("Unknown project_id: {}. Register first.", project_id)))
+
+        Err(WorkspaceError::OperationFailed(format!(
+            "Unknown project_id: {}. Register first.",
+            project_id
+        )))
     }
-    pub fn register_project(&self, root_path: PathBuf, name: String) -> Result<RegisterResponse, WorkspaceError> {
+    pub fn register_project(
+        &self,
+        root_path: PathBuf,
+        name: String,
+    ) -> Result<RegisterResponse, WorkspaceError> {
         let root_path = reliq_config::normalize_register_path(root_path);
         let _ = reliq_config::ensure_dir(&reliq_config::reliq_documents_dir());
         if !root_path.exists() {
@@ -417,56 +469,75 @@ impl WorkspaceService {
             let jcl_dir = root_path.join("JCL");
             let _ = std::fs::create_dir_all(&cobol_dir);
             let _ = std::fs::create_dir_all(&jcl_dir);
-            
+
             let hello_cbl = "       IDENTIFICATION DIVISION.\n       PROGRAM-ID. HELLO.\n       PROCEDURE DIVISION.\n           DISPLAY 'HELLO WORLD'.\n           STOP RUN.\n";
             let customer_cbl = "       IDENTIFICATION DIVISION.\n       PROGRAM-ID. CUSTOMER.\n       DATA DIVISION.\n       WORKING-STORAGE SECTION.\n       01 WS-NAME PIC X(20) VALUE 'JOHN DOE'.\n       PROCEDURE DIVISION.\n           DISPLAY 'CUSTOMER: ' WS-NAME.\n           STOP RUN.\n";
             let compile_jcl = "//COBCOMP JOB (ACCT),CLASS=A,MSGCLASS=X\n//COBOL   EXEC PGM=IGYCRCTL\n//SYSPRINT DD SYSOUT=*\n//SYSIN    DD *\n    DISPLAY 'COMPILING...'\n/*\n";
-            
+
             let _ = std::fs::write(cobol_dir.join("HELLO.cbl"), hello_cbl);
             let _ = std::fs::write(cobol_dir.join("CUSTOMER.cbl"), customer_cbl);
             let _ = std::fs::write(jcl_dir.join("COMPILE.jcl"), compile_jcl);
         }
-        
-        let resolved_path = root_path.canonicalize().map_err(|e| WorkspaceError::OperationFailed(format!("Invalid path: {e}")))?;
+
+        let resolved_path = root_path
+            .canonicalize()
+            .map_err(|e| WorkspaceError::OperationFailed(format!("Invalid path: {e}")))?;
         if !resolved_path.is_dir() {
-            return Err(WorkspaceError::OperationFailed(format!("Not a directory: {:?}", resolved_path)));
+            return Err(WorkspaceError::OperationFailed(format!(
+                "Not a directory: {:?}",
+                resolved_path
+            )));
         }
-        let pid = uuid::Uuid::new_v5(&uuid::Uuid::NAMESPACE_URL, resolved_path.to_string_lossy().as_bytes()).to_string();
+        let pid = uuid::Uuid::new_v5(
+            &uuid::Uuid::NAMESPACE_URL,
+            resolved_path.to_string_lossy().as_bytes(),
+        )
+        .to_string();
         let project_name = if name.is_empty() {
-            resolved_path.file_name().and_then(|n| n.to_str()).unwrap_or("").to_string()
+            resolved_path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("")
+                .to_string()
         } else {
             name
         };
-        
+
         // Update in-memory map
         {
-            let mut map = get_projects().write().map_err(|e| WorkspaceError::OperationFailed(e.to_string()))?;
-            map.insert(pid.clone(), ProjectCache {
-                root: resolved_path.clone(),
-                name: project_name.clone(),
-                index: None,
-                estate: None,
-                ignore_dirs: Vec::new(),
-            });
+            let mut map = get_projects()
+                .write()
+                .map_err(|e| WorkspaceError::OperationFailed(e.to_string()))?;
+            map.insert(
+                pid.clone(),
+                ProjectCache {
+                    root: resolved_path.clone(),
+                    name: project_name.clone(),
+                    index: None,
+                    estate: None,
+                    ignore_dirs: Vec::new(),
+                },
+            );
         }
-        
+
         // Persist to global registry under Documents/.reliq
         let reg_path = reliq_config::registry_path();
         if let Some(parent) = reg_path.parent() {
             let _ = std::fs::create_dir_all(parent);
         }
-        
+
         let mut existing: HashMap<String, String> = HashMap::new();
         if reg_path.is_file()
             && let Ok(content) = std::fs::read_to_string(&reg_path)
-                && let Ok(parsed) = serde_json::from_str::<HashMap<String, String>>(&content) {
-                    existing = parsed;
-                }
+            && let Ok(parsed) = serde_json::from_str::<HashMap<String, String>>(&content)
+        {
+            existing = parsed;
+        }
         existing.insert(pid.clone(), resolved_path.to_string_lossy().to_string());
         if let Ok(serialized) = serde_json::to_string_pretty(&existing) {
             let _ = std::fs::write(&reg_path, serialized);
         }
-        
+
         Ok(RegisterResponse {
             project_id: pid,
             name: project_name,
@@ -477,11 +548,15 @@ impl WorkspaceService {
 
     pub fn get_workspace(&self, project_id: &str) -> Result<WorkspaceResponse, WorkspaceError> {
         let root = self.resolve_project(project_id)?;
-        
+
         // Get or index codebase
         let index = {
-            let mut map = get_projects().write().map_err(|e| WorkspaceError::OperationFailed(e.to_string()))?;
-            let cache = map.get_mut(project_id).ok_or_else(|| WorkspaceError::OperationFailed("Project not found in cache".to_string()))?;
+            let mut map = get_projects()
+                .write()
+                .map_err(|e| WorkspaceError::OperationFailed(e.to_string()))?;
+            let cache = map.get_mut(project_id).ok_or_else(|| {
+                WorkspaceError::OperationFailed("Project not found in cache".to_string())
+            })?;
             if cache.index.is_none() {
                 return Err(WorkspaceError::OperationFailed(
                     "Index not loaded. Open workspace or reindex first.".to_string(),
@@ -489,20 +564,20 @@ impl WorkspaceService {
             }
             cache.index.clone().unwrap()
         };
-        
+
         // Build sorted extension keys
         let mut ext_keys: Vec<String> = index.by_extension.keys().cloned().collect();
         ext_keys.sort_by(|a, b| {
             let a_priority = COBOL_PRIORITY.iter().position(|&x| x == a);
             let b_priority = COBOL_PRIORITY.iter().position(|&x| x == b);
-            
+
             let a_rank = if a_priority.is_some() { 0 } else { 1 };
             let b_rank = if b_priority.is_some() { 0 } else { 1 };
-            
+
             if a_rank != b_rank {
                 return a_rank.cmp(&b_rank);
             }
-            
+
             if a_rank == 0 {
                 let a_pos = a_priority.unwrap();
                 let b_pos = b_priority.unwrap();
@@ -510,28 +585,31 @@ impl WorkspaceService {
                     return a_pos.cmp(&b_pos);
                 }
             }
-            
+
             let a_count = index.by_extension.get(a).map(|v| v.len()).unwrap_or(0);
             let b_count = index.by_extension.get(b).map(|v| v.len()).unwrap_or(0);
-            
+
             if a_count != b_count {
                 return b_count.cmp(&a_count); // Descending count
             }
-            
+
             a.cmp(b)
         });
-        
-        let extensions: Vec<ExtensionStat> = ext_keys.into_iter().map(|ext| {
-            let count = index.by_extension.get(&ext).map(|v| v.len()).unwrap_or(0);
-            ExtensionStat {
-                label: display_name(&ext),
-                ext,
-                count,
-            }
-        }).collect();
-        
+
+        let extensions: Vec<ExtensionStat> = ext_keys
+            .into_iter()
+            .map(|ext| {
+                let count = index.by_extension.get(&ext).map(|v| v.len()).unwrap_or(0);
+                ExtensionStat {
+                    label: display_name(&ext),
+                    ext,
+                    count,
+                }
+            })
+            .collect();
+
         let cache_stats = HashMap::new();
-        
+
         Ok(WorkspaceResponse {
             project_id: project_id.to_string(),
             root_path: root.to_string_lossy().to_string(),
@@ -543,13 +621,21 @@ impl WorkspaceService {
         })
     }
 
-    pub fn get_tree(&self, project_id: &str, ext: Option<String>) -> Result<TreeResponse, WorkspaceError> {
+    pub fn get_tree(
+        &self,
+        project_id: &str,
+        ext: Option<String>,
+    ) -> Result<TreeResponse, WorkspaceError> {
         let _root = self.resolve_project(project_id)?;
-        
+
         // Get or index codebase
         let index = {
-            let mut map = get_projects().write().map_err(|e| WorkspaceError::OperationFailed(e.to_string()))?;
-            let cache = map.get_mut(project_id).ok_or_else(|| WorkspaceError::OperationFailed("Project not found in cache".to_string()))?;
+            let mut map = get_projects()
+                .write()
+                .map_err(|e| WorkspaceError::OperationFailed(e.to_string()))?;
+            let cache = map.get_mut(project_id).ok_or_else(|| {
+                WorkspaceError::OperationFailed("Project not found in cache".to_string())
+            })?;
             if cache.index.is_none() {
                 return Err(WorkspaceError::OperationFailed(
                     "Index not loaded. Open workspace or reindex first.".to_string(),
@@ -557,26 +643,26 @@ impl WorkspaceService {
             }
             cache.index.clone().unwrap()
         };
-        
+
         // Sort and select keys
         let mut ext_keys: Vec<String> = if let Some(ref e) = ext {
             vec![e.clone()]
         } else {
             index.by_extension.keys().cloned().collect()
         };
-        
+
         if ext.is_none() {
             ext_keys.sort_by(|a, b| {
                 let a_priority = COBOL_PRIORITY.iter().position(|&x| x == a);
                 let b_priority = COBOL_PRIORITY.iter().position(|&x| x == b);
-                
+
                 let a_rank = if a_priority.is_some() { 0 } else { 1 };
                 let b_rank = if b_priority.is_some() { 0 } else { 1 };
-                
+
                 if a_rank != b_rank {
                     return a_rank.cmp(&b_rank);
                 }
-                
+
                 if a_rank == 0 {
                     let a_pos = a_priority.unwrap();
                     let b_pos = b_priority.unwrap();
@@ -584,28 +670,31 @@ impl WorkspaceService {
                         return a_pos.cmp(&b_pos);
                     }
                 }
-                
+
                 let a_count = index.by_extension.get(a).map(|v| v.len()).unwrap_or(0);
                 let b_count = index.by_extension.get(b).map(|v| v.len()).unwrap_or(0);
-                
+
                 if a_count != b_count {
                     return b_count.cmp(&a_count);
                 }
-                
+
                 a.cmp(b)
             });
         }
-        
+
         let mut groups = Vec::new();
         for key in ext_keys {
             if let Some(entries) = index.by_extension.get(&key) {
-                let files: Vec<TreeFile> = entries.iter().map(|e| TreeFile {
-                    name: e.name.clone(),
-                    path: e.relative_path.clone(),
-                    size_bytes: e.size_bytes,
-                    modified_ts: e.modified_ts,
-                }).collect();
-                
+                let files: Vec<TreeFile> = entries
+                    .iter()
+                    .map(|e| TreeFile {
+                        name: e.name.clone(),
+                        path: e.relative_path.clone(),
+                        size_bytes: e.size_bytes,
+                        modified_ts: e.modified_ts,
+                    })
+                    .collect();
+
                 groups.push(TreeGroup {
                     label: display_name(&key),
                     ext: key,
@@ -613,19 +702,26 @@ impl WorkspaceService {
                 });
             }
         }
-        
+
         Ok(TreeResponse { groups })
     }
 
-    pub fn get_file(&self, project_id: &str, file_path: &str) -> Result<FileResponse, WorkspaceError> {
+    pub fn get_file(
+        &self,
+        project_id: &str,
+        file_path: &str,
+    ) -> Result<FileResponse, WorkspaceError> {
         let root = self.resolve_project(project_id)?;
         let full = safe_path(&root, file_path)?;
-        
+
         if !full.is_file() {
-            return Err(WorkspaceError::OperationFailed(format!("File not found: {file_path}")));
+            return Err(WorkspaceError::OperationFailed(format!(
+                "File not found: {file_path}"
+            )));
         }
-        
-        let meta = std::fs::metadata(&full).map_err(|e| WorkspaceError::OperationFailed(format!("Failed to read file: {e}")))?;
+
+        let meta = std::fs::metadata(&full)
+            .map_err(|e| WorkspaceError::OperationFailed(format!("Failed to read file: {e}")))?;
         let size_bytes = meta.len();
         let limit = max_file_bytes();
         let truncated = size_bytes > limit;
@@ -633,12 +729,17 @@ impl WorkspaceService {
 
         let data = if truncated {
             use std::io::Read;
-            let mut f = std::fs::File::open(&full).map_err(|e| WorkspaceError::OperationFailed(format!("Failed to read file: {e}")))?;
+            let mut f = std::fs::File::open(&full).map_err(|e| {
+                WorkspaceError::OperationFailed(format!("Failed to read file: {e}"))
+            })?;
             let mut buf = vec![0u8; read_len];
-            f.read_exact(&mut buf).map_err(|e| WorkspaceError::OperationFailed(format!("Failed to read file: {e}")))?;
+            f.read_exact(&mut buf).map_err(|e| {
+                WorkspaceError::OperationFailed(format!("Failed to read file: {e}"))
+            })?;
             buf
         } else {
-            std::fs::read(&full).map_err(|e| WorkspaceError::OperationFailed(format!("Failed to read file: {e}")))?
+            std::fs::read(&full)
+                .map_err(|e| WorkspaceError::OperationFailed(format!("Failed to read file: {e}")))?
         };
 
         let extension = full
@@ -649,50 +750,55 @@ impl WorkspaceService {
 
         let classified = classify_file_preview(&data, &extension);
 
-        let (content, encoding, line_count, preview, mime_type, content_base64) = match classified.kind {
-            FilePreviewKind::Image => (
-                String::new(),
-                "base64".to_string(),
-                0,
-                classified.kind.as_str().to_string(),
-                classified.mime_type,
-                classified.content_base64,
-            ),
-            FilePreviewKind::Binary => (
-                String::new(),
-                "binary".to_string(),
-                0,
-                classified.kind.as_str().to_string(),
-                None,
-                None,
-            ),
-            FilePreviewKind::Text => {
-                let mut text = String::from_utf8_lossy(&data).to_string();
-                if truncated {
-                    text.push_str(&reliq_config::file_truncation_notice(limit));
-                }
-                let normalized: String = text
-                    .replace("\r\n", "\n")
-                    .replace('\r', "\n")
-                    .split('\n')
-                    .map(|line| line.trim_end())
-                    .collect::<Vec<&str>>()
-                    .join("\n");
-                let line_count = normalized.split('\n').count();
-                (
-                    normalized,
-                    "utf-8".to_string(),
-                    line_count,
+        let (content, encoding, line_count, preview, mime_type, content_base64) =
+            match classified.kind {
+                FilePreviewKind::Image => (
+                    String::new(),
+                    "base64".to_string(),
+                    0,
+                    classified.kind.as_str().to_string(),
+                    classified.mime_type,
+                    classified.content_base64,
+                ),
+                FilePreviewKind::Binary => (
+                    String::new(),
+                    "binary".to_string(),
+                    0,
                     classified.kind.as_str().to_string(),
                     None,
                     None,
-                )
-            }
-        };
+                ),
+                FilePreviewKind::Text => {
+                    let mut text = String::from_utf8_lossy(&data).to_string();
+                    if truncated {
+                        text.push_str(&reliq_config::file_truncation_notice(limit));
+                    }
+                    let normalized: String = text
+                        .replace("\r\n", "\n")
+                        .replace('\r', "\n")
+                        .split('\n')
+                        .map(|line| line.trim_end())
+                        .collect::<Vec<&str>>()
+                        .join("\n");
+                    let line_count = normalized.split('\n').count();
+                    (
+                        normalized,
+                        "utf-8".to_string(),
+                        line_count,
+                        classified.kind.as_str().to_string(),
+                        None,
+                        None,
+                    )
+                }
+            };
 
         Ok(FileResponse {
             path: file_path.to_string(),
-            name: full.file_name().and_then(|n| n.to_str()).unwrap_or("").to_string(),
+            name: full
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("")
+                .to_string(),
             extension: extension.clone(),
             label: get_extension_label(&extension).to_string(),
             content,
@@ -705,24 +811,32 @@ impl WorkspaceService {
         })
     }
 
-    pub fn save_file(&self, project_id: &str, file_path: &str, content: &str) -> Result<SaveFileResponse, WorkspaceError> {
+    pub fn save_file(
+        &self,
+        project_id: &str,
+        file_path: &str,
+        content: &str,
+    ) -> Result<SaveFileResponse, WorkspaceError> {
         let root = self.resolve_project(project_id)?;
         let full = safe_path(&root, file_path)?;
-        
+
         if let Some(parent) = full.parent() {
             let _ = std::fs::create_dir_all(parent);
         }
-        
-        std::fs::write(&full, content).map_err(|e| WorkspaceError::OperationFailed(format!("Failed to write file: {e}")))?;
-        
+
+        std::fs::write(&full, content)
+            .map_err(|e| WorkspaceError::OperationFailed(format!("Failed to write file: {e}")))?;
+
         // Invalidate the index cache
         {
-            let mut map = get_projects().write().map_err(|e| WorkspaceError::OperationFailed(e.to_string()))?;
+            let mut map = get_projects()
+                .write()
+                .map_err(|e| WorkspaceError::OperationFailed(e.to_string()))?;
             if let Some(cache) = map.get_mut(project_id) {
                 cache.index = None;
             }
         }
-        
+
         let line_count = content.split('\n').count();
         Ok(SaveFileResponse {
             path: file_path.to_string(),
@@ -731,8 +845,14 @@ impl WorkspaceService {
         })
     }
 
-    pub fn cache_estate(&self, project_id: &str, snap: crate::EstateSnapshot) -> Result<(), WorkspaceError> {
-        let mut map = get_projects().write().map_err(|e| WorkspaceError::OperationFailed(e.to_string()))?;
+    pub fn cache_estate(
+        &self,
+        project_id: &str,
+        snap: crate::EstateSnapshot,
+    ) -> Result<(), WorkspaceError> {
+        let mut map = get_projects()
+            .write()
+            .map_err(|e| WorkspaceError::OperationFailed(e.to_string()))?;
         if let Some(cache) = map.get_mut(project_id) {
             cache.estate = Some(snap);
         }
@@ -741,10 +861,12 @@ impl WorkspaceService {
 
     pub fn ensure_index(&self, project_id: &str) -> Result<IndexResult, WorkspaceError> {
         let _root = self.resolve_project(project_id)?;
-        let map = get_projects().read().map_err(|e| WorkspaceError::OperationFailed(e.to_string()))?;
-        let cache = map
-            .get(project_id)
-            .ok_or_else(|| WorkspaceError::OperationFailed("Project not found in cache".to_string()))?;
+        let map = get_projects()
+            .read()
+            .map_err(|e| WorkspaceError::OperationFailed(e.to_string()))?;
+        let cache = map.get(project_id).ok_or_else(|| {
+            WorkspaceError::OperationFailed("Project not found in cache".to_string())
+        })?;
         cache
             .index
             .clone()
@@ -764,18 +886,25 @@ impl WorkspaceService {
         Some(snap)
     }
 
-    pub fn build_estate(&self, project_id: &str, force: bool) -> Result<crate::EstateSnapshot, WorkspaceError> {
+    pub fn build_estate(
+        &self,
+        project_id: &str,
+        force: bool,
+    ) -> Result<crate::EstateSnapshot, WorkspaceError> {
         let _ = force;
         self.get_estate(project_id)
     }
 
     pub fn get_estate(&self, project_id: &str) -> Result<crate::EstateSnapshot, WorkspaceError> {
         {
-            let map = get_projects().read().map_err(|e| WorkspaceError::OperationFailed(e.to_string()))?;
+            let map = get_projects()
+                .read()
+                .map_err(|e| WorkspaceError::OperationFailed(e.to_string()))?;
             if let Some(cache) = map.get(project_id)
-                && let Some(ref est) = cache.estate {
-                    return Ok(est.clone());
-                }
+                && let Some(ref est) = cache.estate
+            {
+                return Ok(est.clone());
+            }
         }
 
         let root = self.resolve_project(project_id)?;
@@ -852,9 +981,10 @@ impl WorkspaceService {
         ));
 
         if !store.entities.contains_key(&eid)
-            && let Some(ent) = crate::store::find_entity_by_name(&store, &name) {
-                eid = ent.id.clone();
-            }
+            && let Some(ent) = crate::store::find_entity_by_name(&store, &name)
+        {
+            eid = ent.id.clone();
+        }
 
         if !store.entities.contains_key(&eid) {
             return Ok(serde_json::json!({
@@ -889,7 +1019,11 @@ impl WorkspaceService {
         }))
     }
 
-    pub fn persist_estate(&self, project_id: &str, snap: &crate::EstateSnapshot) -> Result<(), WorkspaceError> {
+    pub fn persist_estate(
+        &self,
+        project_id: &str,
+        snap: &crate::EstateSnapshot,
+    ) -> Result<(), WorkspaceError> {
         let root = self.resolve_project(project_id)?;
         let db_path = reliq_config::project_data_dir(&root).join("estate_knowledge.json");
         if let Some(parent) = db_path.parent() {
@@ -899,7 +1033,9 @@ impl WorkspaceService {
             std::fs::write(&db_path, serialized)
                 .map_err(|e| WorkspaceError::OperationFailed(e.to_string()))?;
         }
-        let mut map = get_projects().write().map_err(|e| WorkspaceError::OperationFailed(e.to_string()))?;
+        let mut map = get_projects()
+            .write()
+            .map_err(|e| WorkspaceError::OperationFailed(e.to_string()))?;
         if let Some(cache) = map.get_mut(project_id) {
             cache.estate = Some(snap.clone());
         }

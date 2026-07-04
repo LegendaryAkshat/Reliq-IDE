@@ -1,6 +1,6 @@
 //! COBOL graph payload for React Flow clients.
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 fn cobol_ui_theme(theme: &str) -> Value {
     if theme == "light" {
@@ -109,7 +109,11 @@ fn build_swimlanes(layout: &Value) -> Vec<Value> {
 pub fn build_cobol_graph_payload(layout: &Value, theme: &str) -> Value {
     let dark_ui = cobol_ui_theme("dark");
     let light_ui = cobol_ui_theme("light");
-    let ui = if theme == "light" { &light_ui } else { &dark_ui };
+    let ui = if theme == "light" {
+        &light_ui
+    } else {
+        &dark_ui
+    };
 
     let sub_map_para = |shape: &str, ptype: &str| -> &'static str {
         match shape {
@@ -130,14 +134,25 @@ pub fn build_cobol_graph_payload(layout: &Value, theme: &str) -> Value {
     let mut nodes = Vec::new();
     if let Some(paras) = layout.get("para_nodes").and_then(|v| v.as_array()) {
         for p in paras {
-            let shape = p.get("shape").and_then(|v| v.as_str()).or(p.get("type").and_then(|v| v.as_str())).unwrap_or("process");
-            let ptype = p.get("type").and_then(|v| v.as_str()).unwrap_or("paragraph");
+            let shape = p
+                .get("shape")
+                .and_then(|v| v.as_str())
+                .or(p.get("type").and_then(|v| v.as_str()))
+                .unwrap_or("process");
+            let ptype = p
+                .get("type")
+                .and_then(|v| v.as_str())
+                .unwrap_or("paragraph");
             let detail = p
                 .get("tag")
                 .and_then(|v| v.as_str())
                 .filter(|s| !s.is_empty())
                 .map(String::from)
-                .or_else(|| p.get("section").and_then(|v| v.as_str()).map(|s| format!("§ {s}")))
+                .or_else(|| {
+                    p.get("section")
+                        .and_then(|v| v.as_str())
+                        .map(|s| format!("§ {s}"))
+                })
                 .or_else(|| p.get("line").map(|l| format!("line {l}")));
             nodes.push(json!({
                 "id": format!("para:{}", p["name"].as_str().unwrap_or("")),
@@ -160,7 +175,10 @@ pub fn build_cobol_graph_payload(layout: &Value, theme: &str) -> Value {
     if let Some(res_list) = layout.get("res_nodes").and_then(|v| v.as_array()) {
         for r in res_list {
             let rtype = r.get("type").and_then(|v| v.as_str()).unwrap_or("file");
-            let shape = r.get("shape").and_then(|v| v.as_str()).unwrap_or("cylinder");
+            let shape = r
+                .get("shape")
+                .and_then(|v| v.as_str())
+                .unwrap_or("cylinder");
             nodes.push(json!({
                 "id": r["id"],
                 "cat": "res",

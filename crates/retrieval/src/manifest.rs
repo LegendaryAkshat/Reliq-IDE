@@ -1,9 +1,9 @@
-use serde::{Deserialize, Serialize};
 use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
 
-use crate::ids::{RetrieverId, FusionId, PipelineVersion, SchemaVersion};
-use crate::plan::{RetrievalPlan, RetrievalFilterKind};
+use crate::ids::{FusionId, PipelineVersion, RetrieverId, SchemaVersion};
 use crate::metrics::{OrchestrationMetrics, RetrievalStage};
+use crate::plan::{RetrievalFilterKind, RetrievalPlan};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ExecutionStep {

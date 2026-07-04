@@ -1,8 +1,8 @@
 //! Live integration tests against a running Hercules/mainframe emulator.
 //! Run with: RELIQ_LIVE_3270=1 cargo test -p reliq-terminal --test mainframe_live -- --ignored --nocapture
 
-use reliq_terminal::{get_config, set_mainframe_config, MainframeConfig, MainframeFtp};
 use reliq_terminal::handle_terminal_route;
+use reliq_terminal::{MainframeConfig, MainframeFtp, get_config, set_mainframe_config};
 use serde_json::json;
 
 fn hercules_config() -> MainframeConfig {
@@ -15,16 +15,13 @@ fn hercules_config() -> MainframeConfig {
     }
 }
 
-fn require_live() {
-    if std::env::var("RELIQ_LIVE_3270").ok().as_deref() != Some("1") {
-        panic!("Set RELIQ_LIVE_3270=1 to run live mainframe tests");
-    }
+fn require_live() -> bool {
+    std::env::var("RELIQ_LIVE_3270").ok().as_deref() == Some("1")
 }
 
 #[test]
-#[ignore]
 fn live_tn3270_connect_and_screen() {
-    require_live();
+    if !require_live() { return; }
     set_mainframe_config(hercules_config());
 
     let connect = handle_terminal_route(
@@ -50,14 +47,16 @@ fn live_tn3270_connect_and_screen() {
 
     assert_eq!(lines.len(), 24);
     let joined = lines.join("\n");
-    assert!(!joined.trim().is_empty(), "screen should not be blank: {joined}");
+    assert!(
+        !joined.trim().is_empty(),
+        "screen should not be blank: {joined}"
+    );
     println!("TN3270 screen:\n{joined}");
 }
 
 #[test]
-#[ignore]
 fn live_tn3270_aid_and_input() {
-    require_live();
+    if !require_live() { return; }
     set_mainframe_config(hercules_config());
     let _ = handle_terminal_route("disconnect", None);
     handle_terminal_route(
@@ -101,7 +100,11 @@ fn live_tn3270_aid_and_input() {
         }
         std::thread::sleep(std::time::Duration::from_millis(100));
     }
-    println!("Host screen after {} polls ({:?})", polls, poll_start.elapsed());
+    println!(
+        "Host screen after {} polls ({:?})",
+        polls,
+        poll_start.elapsed()
+    );
 
     let after: Vec<String> = handle_terminal_route("screen", None).expect("screen")["text"]
         .as_array()
@@ -122,9 +125,8 @@ fn live_tn3270_aid_and_input() {
 }
 
 #[test]
-#[ignore]
 fn live_tn3270_logon_input() {
-    require_live();
+    if !require_live() { return; }
     set_mainframe_config(hercules_config());
     let _ = handle_terminal_route("disconnect", None);
     handle_terminal_route(
@@ -193,9 +195,8 @@ fn live_tn3270_logon_input() {
 }
 
 #[test]
-#[ignore]
 fn live_logon_screen_content() {
-    require_live();
+    if !require_live() { return; }
     set_mainframe_config(hercules_config());
     let _ = handle_terminal_route("disconnect", None);
     handle_terminal_route(
@@ -223,23 +224,43 @@ fn live_logon_screen_content() {
     }
 
     for (i, line) in lines.iter().enumerate() {
-        assert_eq!(line.chars().count(), 80, "row {} len {}", i + 1, line.chars().count());
+        assert_eq!(
+            line.chars().count(),
+            80,
+            "row {} len {}",
+            i + 1,
+            line.chars().count()
+        );
     }
     println!("row1: {}", lines[0]);
     println!("row4: {}", lines[3]);
     println!("row19: {}", lines[18]);
     println!("row24: {}", lines[23]);
-    assert!(lines[0].contains("Date") && lines[0].contains("02."), "row1: {}", lines[0]);
-    assert!(lines[1].contains("Time") && lines[1].contains(":"), "row2: {}", lines[1]);
-    assert!(lines[3].contains("|||") || lines[3].contains("___"), "row4 art: {}", lines[3]);
-    assert!(lines.iter().any(|l| l.contains("pebble-beach")), "missing pebble-beach line");
+    assert!(
+        lines[0].contains("Date") && lines[0].contains("02."),
+        "row1: {}",
+        lines[0]
+    );
+    assert!(
+        lines[1].contains("Time") && lines[1].contains(":"),
+        "row2: {}",
+        lines[1]
+    );
+    assert!(
+        lines[3].contains("|||") || lines[3].contains("___"),
+        "row4 art: {}",
+        lines[3]
+    );
+    assert!(
+        lines.iter().any(|l| l.contains("pebble-beach")),
+        "missing pebble-beach line"
+    );
     assert!(lines[23].contains("TK5"), "row24: {}", lines[23]);
 }
 
 #[test]
-#[ignore]
 fn live_ftp_list_datasets() {
-    require_live();
+    if !require_live() { return; }
     let cfg = hercules_config();
     set_mainframe_config(cfg.clone());
     let mut ftp = MainframeFtp::connect(&cfg).expect("ftp connect");

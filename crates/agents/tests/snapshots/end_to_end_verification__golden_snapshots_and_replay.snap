@@ -1,12 +1,12 @@
 ---
 source: crates/agents/tests/end_to_end_verification.rs
-assertion_line: 413
+assertion_line: 425
 expression: manifest1
 ---
 {
   "plan_hash": {
     "algorithm": "Sha256",
-    "digest": "7d2b10f63f43b2a79bbe3b52cef67831942bef6db9c7941e2eda571c59d002b0"
+    "digest": "a0e23e0c45ff29b16e6487394a4dcf15a2a5db189df7281223317324d374da75"
   },
   "execution_id": "00000000-0000-0000-0000-000000000000",
   "traces": [

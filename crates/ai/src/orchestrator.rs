@@ -3,31 +3,29 @@ use std::path::Path;
 use std::sync::LazyLock;
 
 use regex::Regex;
-use reliq_workspace::{entities_by_kind, EstateQueryEngine, EstateSnapshot, IndexResult, WorkspaceResponse};
+use reliq_workspace::{
+    EstateQueryEngine, EstateSnapshot, IndexResult, WorkspaceResponse, entities_by_kind,
+};
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use crate::answer_sanitize::sanitize_llm_answer;
 use crate::browse_context::{build_focus_context, enrich_question_for_focus};
 use crate::config::is_chat_configured;
-use crate::providers;
 use crate::project_overview::{format_overview_answer, is_overview_query};
-use crate::retrieval::{
-    domain_search, retrieve_all, AnswerBlock, RetrievalHit,
-};
+use crate::providers;
+use crate::retrieval::{AnswerBlock, RetrievalHit, domain_search, retrieve_all};
 
 const SYSTEM_PROMPT: &str = "You are a mainframe codebase expert assistant for COBOL, JCL, DB2, CICS estates.\n\
 Answer using ONLY the provided context from vector search, knowledge graph, regex search, and deterministic queries.\n\
 Cite specific program names, copybooks, tables, file paths, and line references from context.\n\
 Be concise and structured. Never ask the user to provide source files — the retrieval layer already searched the codebase.";
 
-static IMPACT_QUERY_RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)\b(impact|dependenc(?:y|ies)|depends?)\b").unwrap()
-});
+static IMPACT_QUERY_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)\b(impact|dependenc(?:y|ies)|depends?)\b").unwrap());
 
-static GREETING_RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)^\s*(hello|hi|hey|howdy)\b").unwrap()
-});
+static GREETING_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)^\s*(hello|hi|hey|howdy)\b").unwrap());
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ChatSource {
@@ -136,26 +134,30 @@ fn keyword_boost_lines(message: &str, store: &EstateSnapshot) -> (Vec<String>, V
         }
     }
     if (lower.contains("entry") || lower.contains("start"))
-        && let Some(count) = inv.get("entry_points") {
-            lines.push(format!("Entry points: {count}"));
-        }
+        && let Some(count) = inv.get("entry_points")
+    {
+        lines.push(format!("Entry points: {count}"));
+    }
     if IMPACT_QUERY_RE.is_match(&lower) {
         for word in message.split_whitespace() {
-            let upper = word.trim_matches(|c: char| !c.is_ascii_alphanumeric()).to_uppercase();
+            let upper = word
+                .trim_matches(|c: char| !c.is_ascii_alphanumeric())
+                .to_uppercase();
             if upper.len() >= 4
-                && let Some(ent) = store.entities.values().find(|e| e.name == upper) {
-                    let impact = qe.impact_of_entity(&ent.kind, &ent.name);
-                    if let Some(summary) = impact.get("summary") {
-                        lines.push(summary.to_string());
-                        sources.push(ChatSource {
-                            kind: "graph".into(),
-                            label: ent.name.clone(),
-                            detail: format!("{} ({})", ent.kind, ent.id),
-                            score: None,
-                        });
-                        break;
-                    }
+                && let Some(ent) = store.entities.values().find(|e| e.name == upper)
+            {
+                let impact = qe.impact_of_entity(&ent.kind, &ent.name);
+                if let Some(summary) = impact.get("summary") {
+                    lines.push(summary.to_string());
+                    sources.push(ChatSource {
+                        kind: "graph".into(),
+                        label: ent.name.clone(),
+                        detail: format!("{} ({})", ent.kind, ent.id),
+                        score: None,
+                    });
+                    break;
                 }
+            }
         }
     }
     (lines, sources)
@@ -172,9 +174,10 @@ pub fn chat(
 ) -> ChatResponse {
     if is_chat_configured()
         && let (Some(st), Some(root), Some(index)) = (store, root, index)
-            && let Ok(resp) = rag_ask(message, history, focus, st, root, index, workspace) {
-                return resp;
-            }
+        && let Ok(resp) = rag_ask(message, history, focus, st, root, index, workspace)
+    {
+        return resp;
+    }
     deterministic_chat(message, history, focus, workspace, store, root, index)
 }
 
@@ -189,20 +192,21 @@ pub fn chat_stream(
 ) -> ChatStreamResult {
     if is_chat_configured()
         && let (Some(st), Some(root), Some(index)) = (store, root, index)
-            && let Ok(rag) = build_rag_context(message, focus, st, root, index, workspace) {
-                let messages = rag_messages(history, &rag);
-                if let Ok((tokens, answer)) = providers::stream_chat(&messages) {
-                    let answer = sanitize_llm_answer(&answer);
-                    return ChatStreamResult {
-                        tokens,
-                        answer,
-                        sources: rag.sources,
-                        context_preview: Some(rag.context.chars().take(3000).collect()),
-                        rag_mode: Some(rag.rag_mode),
-                        answer_blocks: None,
-                    };
-                }
-            }
+        && let Ok(rag) = build_rag_context(message, focus, st, root, index, workspace)
+    {
+        let messages = rag_messages(history, &rag);
+        if let Ok((tokens, answer)) = providers::stream_chat(&messages) {
+            let answer = sanitize_llm_answer(&answer);
+            return ChatStreamResult {
+                tokens,
+                answer,
+                sources: rag.sources,
+                context_preview: Some(rag.context.chars().take(3000).collect()),
+                rag_mode: Some(rag.rag_mode),
+                answer_blocks: None,
+            };
+        }
+    }
     let resp = deterministic_chat(message, history, focus, workspace, store, root, index);
     let tokens: Vec<String> = resp
         .answer
@@ -395,16 +399,20 @@ fn deterministic_chat(
     }
 
     if let Some(f) = focus
-        && let Some(path) = f.get("path") {
-            extra_lines.push(format!("Currently open file: {path}"));
-        }
+        && let Some(path) = f.get("path")
+    {
+        extra_lines.push(format!("Currently open file: {path}"));
+    }
 
     let answer = if GREETING_RE.is_match(message) {
         "Hello! I'm the RELIQ analysis assistant running on the native Rust backend.".to_string()
     } else if extra_lines.is_empty() {
         "Build the knowledge base for this project to enable graph RAG answers.".to_string()
     } else {
-        format!("Based on the estate knowledge graph:\n{}", extra_lines.join("\n"))
+        format!(
+            "Based on the estate knowledge graph:\n{}",
+            extra_lines.join("\n")
+        )
     };
 
     ChatResponse {

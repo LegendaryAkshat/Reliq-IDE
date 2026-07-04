@@ -1,12 +1,12 @@
 //! Dataset management module for RELIQ.
 
 mod error;
-mod service;
 mod routes;
+mod service;
 
 pub use error::DatasetsError;
-pub use service::DatasetsService;
 pub use routes::handle_datasets_route;
+pub use service::DatasetsService;
 
 /// Creates a new datasets service instance.
 pub fn create_service() -> DatasetsService {

@@ -145,9 +145,7 @@ fn graph_node_to_entity(
             .get("type")
             .cloned()
             .unwrap_or_else(|| serde_json::Value::String("CONDITION".to_string()));
-        props
-            .entry("rule_type".to_string())
-            .or_insert(rule_type);
+        props.entry("rule_type".to_string()).or_insert(rule_type);
         props
             .entry("expression".to_string())
             .or_insert_with(|| serde_json::Value::String(String::new()));
@@ -192,9 +190,7 @@ pub fn analyze_cobol_for_estate(
     path: &Path,
     engine: Option<&COBOLAnalysisEngine>,
 ) -> AdapterArtifacts {
-    let p = path
-        .canonicalize()
-        .unwrap_or_else(|_| path.to_path_buf());
+    let p = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
     let ext = p
         .extension()
         .and_then(|e| e.to_str())
@@ -274,7 +270,10 @@ pub fn analyze_cobol_for_estate(
 
     for summary in &result.summaries {
         for rule in &summary.business_rules {
-            let rid = entity_id("business_rule", &format!("{}.{}" , summary.program, rule.rule_id));
+            let rid = entity_id(
+                "business_rule",
+                &format!("{}.{}", summary.program, rule.rule_id),
+            );
             artifacts.entities.push(EstateEntity {
                 id: rid.clone(),
                 kind: "business_rule".to_string(),
@@ -282,11 +281,17 @@ pub fn analyze_cobol_for_estate(
                 properties: HashMap::from([
                     ("program".to_string(), serde_json::json!(summary.program)),
                     ("paragraph".to_string(), serde_json::json!(rule.paragraph)),
-                    ("description".to_string(), serde_json::json!(rule.description)),
+                    (
+                        "description".to_string(),
+                        serde_json::json!(rule.description),
+                    ),
                     ("expression".to_string(), serde_json::json!(rule.expression)),
                     ("variables".to_string(), serde_json::json!(rule.variables)),
                     ("rule_type".to_string(), serde_json::json!(rule.rule_type)),
-                    ("confidence".to_string(), serde_json::json!(INFERRED_CONFIDENCE)),
+                    (
+                        "confidence".to_string(),
+                        serde_json::json!(INFERRED_CONFIDENCE),
+                    ),
                     (
                         "source_method".to_string(),
                         serde_json::json!("rule_extractor"),
@@ -304,7 +309,10 @@ pub fn analyze_cobol_for_estate(
                     source_file: artifacts.source_file.clone(),
                     line: None,
                     properties: HashMap::from([
-                        ("confidence".to_string(), serde_json::json!(INFERRED_CONFIDENCE)),
+                        (
+                            "confidence".to_string(),
+                            serde_json::json!(INFERRED_CONFIDENCE),
+                        ),
                         (
                             "source_method".to_string(),
                             serde_json::json!("rule_extractor"),
@@ -336,8 +344,14 @@ fn add_copybook_entity(artifacts: &mut AdapterArtifacts, cb: &CopybookNode) {
             name: cb.name.to_uppercase(),
             source_files: vec![artifacts.source_file.clone()],
             properties: HashMap::from([
-                ("defined_in".to_string(), serde_json::json!(artifacts.source_file)),
-                ("confidence".to_string(), serde_json::json!(PARSER_CONFIDENCE)),
+                (
+                    "defined_in".to_string(),
+                    serde_json::json!(artifacts.source_file),
+                ),
+                (
+                    "confidence".to_string(),
+                    serde_json::json!(PARSER_CONFIDENCE),
+                ),
             ]),
         });
     }
@@ -352,8 +366,14 @@ fn add_copybook_from_copy(artifacts: &mut AdapterArtifacts, name: &str) {
             name: name.to_uppercase(),
             source_files: vec![artifacts.source_file.clone()],
             properties: HashMap::from([
-                ("defined_in".to_string(), serde_json::json!(artifacts.source_file)),
-                ("confidence".to_string(), serde_json::json!(PARSER_CONFIDENCE)),
+                (
+                    "defined_in".to_string(),
+                    serde_json::json!(artifacts.source_file),
+                ),
+                (
+                    "confidence".to_string(),
+                    serde_json::json!(PARSER_CONFIDENCE),
+                ),
             ]),
         });
     }

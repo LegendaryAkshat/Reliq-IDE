@@ -1,16 +1,19 @@
-pub mod ids;
-pub mod source;
-pub mod provenance;
-pub mod document;
-pub mod snapshot;
-pub mod errors;
 pub mod confidence;
+pub mod document;
+pub mod errors;
+pub mod ids;
+pub mod provenance;
+pub mod snapshot;
+pub mod source;
 
 // Re-exports
-pub use ids::{DocumentId, ChunkId, EntityId, RuleId, InvestigationId, SnapshotId, EmbeddingId, RequirementId, BusinessRuleId, TicketId, IncidentId, AnnotationId};
-pub use source::SourceType;
-pub use provenance::{Provenance, HumanValidation, ValidationStatus};
-pub use document::{Document, DocumentChunk};
-pub use snapshot::KnowledgeSnapshot;
-pub use errors::KnowledgeError;
 pub use confidence::Confidence;
+pub use document::{Document, DocumentChunk};
+pub use errors::KnowledgeError;
+pub use ids::{
+    AnnotationId, BusinessRuleId, ChunkId, DocumentId, EmbeddingId, EntityId, IncidentId,
+    InvestigationId, RequirementId, RuleId, SnapshotId, TicketId,
+};
+pub use provenance::{HumanValidation, Provenance, ValidationStatus};
+pub use snapshot::KnowledgeSnapshot;
+pub use source::SourceType;

@@ -15,6 +15,7 @@ import { KnowledgeBaseWorkspace } from "./KnowledgeBaseWorkspace";
 import { ConnectionManagerWorkspace } from "./ConnectionManager";
 import { SettingsWorkspace } from "./SettingsWorkspace";
 import { DiagnosticsWorkspace } from "./DiagnosticsWorkspace";
+import { ExecutionMemoryWorkspace } from "./ExecutionMemoryWorkspace";
 
 export function ActiveWorkspace() {
   const ws = useWorkspaceStore((s) => s.activeWorkspace);
@@ -52,6 +53,8 @@ export function ActiveWorkspace() {
       return <EntryPointsWorkspace />;
     case "knowledge":
       return <KnowledgeBaseWorkspace />;
+    case "execution-memory":
+      return <ExecutionMemoryWorkspace />;
     default:
       return <EditorWorkspace />;
   }

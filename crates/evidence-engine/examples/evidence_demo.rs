@@ -1,8 +1,8 @@
-use std::sync::Arc;
 use chrono::Utc;
+use reliq_evidence_engine::*;
 use reliq_knowledge::{Confidence, Provenance};
 use reliq_knowledge_graph::schema::NodeId;
-use reliq_evidence_engine::*;
+use std::sync::Arc;
 
 struct MockRequirementProvider;
 
@@ -16,18 +16,27 @@ impl EvidenceProvider for MockRequirementProvider {
         true
     }
 
-    async fn fetch_evidence(&self, _query: &EvidenceQuery) -> anyhow::Result<Vec<CandidateEvidence>> {
-        let prov = Provenance::new_system("confluence_adapter", "confluence", "Requirement CONF-128", "abc-789", "crawler");
-        Ok(vec![
-            CandidateEvidence {
-                evidence_type: EvidenceType::Requirement,
-                description: "Requirement CONF-128: ATM withdrawal daily limit is 18 years limit checks".to_string(),
-                confidence: Confidence::new(0.98, "crawler", "Authoritative business policy doc"),
-                provenance: prov,
-                reference: EvidenceReference::External("http://wiki.bank.com/CONF-128".to_string()),
-                authority_kind: AuthorityKind::Requirement,
-            }
-        ])
+    async fn fetch_evidence(
+        &self,
+        _query: &EvidenceQuery,
+    ) -> anyhow::Result<Vec<CandidateEvidence>> {
+        let prov = Provenance::new_system(
+            "confluence_adapter",
+            "confluence",
+            "Requirement CONF-128",
+            "abc-789",
+            "crawler",
+        );
+        Ok(vec![CandidateEvidence {
+            evidence_type: EvidenceType::Requirement,
+            description:
+                "Requirement CONF-128: ATM withdrawal daily limit is 18 years limit checks"
+                    .to_string(),
+            confidence: Confidence::new(0.98, "crawler", "Authoritative business policy doc"),
+            provenance: prov,
+            reference: EvidenceReference::External("http://wiki.bank.com/CONF-128".to_string()),
+            authority_kind: AuthorityKind::Requirement,
+        }])
     }
 }
 
@@ -43,8 +52,17 @@ impl EvidenceProvider for MockCodeProvider {
         true
     }
 
-    async fn fetch_evidence(&self, _query: &EvidenceQuery) -> anyhow::Result<Vec<CandidateEvidence>> {
-        let prov = Provenance::new_system("ast_parser", "cobol-engine", "COBOL Program ATMWITDL", "def-456", "parsing");
+    async fn fetch_evidence(
+        &self,
+        _query: &EvidenceQuery,
+    ) -> anyhow::Result<Vec<CandidateEvidence>> {
+        let prov = Provenance::new_system(
+            "ast_parser",
+            "cobol-engine",
+            "COBOL Program ATMWITDL",
+            "def-456",
+            "parsing",
+        );
         Ok(vec![
             CandidateEvidence {
                 evidence_type: EvidenceType::Program,
@@ -86,11 +104,27 @@ impl EvidenceProvider for MockSupportingProvider {
         true
     }
 
-    async fn fetch_evidence(&self, _query: &EvidenceQuery) -> anyhow::Result<Vec<CandidateEvidence>> {
-        let prov_jira = Provenance::new_system("jira_adapter", "jira", "Jira ATM-441", "ghi-123", "crawler");
-        let prov_sme = Provenance::new_system("sme_portal", "sme_notes", "SME Annotation", "jkl-456", "manual");
-        let prov_git = Provenance::new_system("git_crawler", "git_log", "Git Commit", "mno-789", "git_extraction");
-        
+    async fn fetch_evidence(
+        &self,
+        _query: &EvidenceQuery,
+    ) -> anyhow::Result<Vec<CandidateEvidence>> {
+        let prov_jira =
+            Provenance::new_system("jira_adapter", "jira", "Jira ATM-441", "ghi-123", "crawler");
+        let prov_sme = Provenance::new_system(
+            "sme_portal",
+            "sme_notes",
+            "SME Annotation",
+            "jkl-456",
+            "manual",
+        );
+        let prov_git = Provenance::new_system(
+            "git_crawler",
+            "git_log",
+            "Git Commit",
+            "mno-789",
+            "git_extraction",
+        );
+
         Ok(vec![
             CandidateEvidence {
                 evidence_type: EvidenceType::Ticket,
@@ -115,7 +149,7 @@ impl EvidenceProvider for MockSupportingProvider {
                 provenance: prov_git,
                 reference: EvidenceReference::External("git://commit/abc1234".to_string()),
                 authority_kind: AuthorityKind::Git,
-            }
+            },
         ])
     }
 }
@@ -150,7 +184,7 @@ async fn main() -> anyhow::Result<()> {
     // 3. Run Pipeline: Collect -> Validate -> Rank -> Package Explanation -> Bundle
     let candidates = collector.collect(&query).await?;
     let (audited, conflicts, assumptions, unanswered) = EvidenceValidator::audit(candidates);
-    
+
     let policy = RankingPolicy::default();
     let ranked = EvidenceRanker::rank(audited, &policy);
 
@@ -158,7 +192,10 @@ async fn main() -> anyhow::Result<()> {
     let mut supporting_items = Vec::new();
     for item in &ranked {
         match item.link.evidence_type {
-            EvidenceType::Requirement | EvidenceType::Program | EvidenceType::Copybook | EvidenceType::Db2Table => {
+            EvidenceType::Requirement
+            | EvidenceType::Program
+            | EvidenceType::Copybook
+            | EvidenceType::Db2Table => {
                 primary_items.push(item.clone());
             }
             _ => {
@@ -174,19 +211,29 @@ async fn main() -> anyhow::Result<()> {
         schema_version: "1.0.0".to_string(),
         generated_at: Utc::now(),
         query: query.clone(),
-        findings: vec![
-            Finding {
-                id: FindingId::new(),
-                title: "ATM Daily Limit Check".to_string(),
-                description: "The system enforces ATM daily withdrawal limits with an age limit discrepancy.".to_string(),
-            }
-        ],
+        findings: vec![Finding {
+            id: FindingId::new(),
+            title: "ATM Daily Limit Check".to_string(),
+            description:
+                "The system enforces ATM daily withdrawal limits with an age limit discrepancy."
+                    .to_string(),
+        }],
         evidence: ranked,
         conflicts: conflicts.clone(),
         assumptions,
         unanswered_questions: unanswered,
-        provenance: Provenance::new_system("evidence_pipeline", "evidence-engine", "Evidence Bundle", "1.0", "generation"),
-        confidence: Confidence::new(0.97, "pipeline_calculation", "Weighted score calculation of resolved elements"),
+        provenance: Provenance::new_system(
+            "evidence_pipeline",
+            "evidence-engine",
+            "Evidence Bundle",
+            "1.0",
+            "generation",
+        ),
+        confidence: Confidence::new(
+            0.97,
+            "pipeline_calculation",
+            "Weighted score calculation of resolved elements",
+        ),
     };
 
     // 5. Output

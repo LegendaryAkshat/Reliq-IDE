@@ -13,7 +13,7 @@ import { PanelScrollArea } from "@/design-system/PanelScrollArea";
 
 import { ShellPanels } from "@/design-system/ShellPanels";
 
-import { StatusBadge } from "@/design-system/StatusBadge";
+import { StatusChip } from "@/design-system/StatusChip";
 
 import { PageHeader } from "@/design-system/PageHeader";
 
@@ -256,7 +256,7 @@ export function ProgramExplorerWorkspace() {
         }
         breadcrumbs={breadcrumbs}
         actions={
-          <StatusBadge
+          <StatusChip
             status={riskStatus(dependencyRisk)}
             label={`${dependencyRisk} dependency risk`}
           />
@@ -341,7 +341,7 @@ export function ProgramExplorerWorkspace() {
             {" · "}
             Fan-out: <span className="font-medium text-cx-text">{String(intel?.fan_out ?? 0)}</span>
           </p>
-          <StatusBadge status={riskStatus(dependencyRisk)} label={`${dependencyRisk} dependency risk`} />
+          <StatusChip status={riskStatus(dependencyRisk)} label={`${dependencyRisk} dependency risk`} />
         </div>
       </AICard>
 

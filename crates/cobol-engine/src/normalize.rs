@@ -21,7 +21,12 @@ fn split_areas(raw: &str) -> (char, String, String, String) {
     if SEQ_PREFIX.is_match(line) {
         let code = SEQ_PREFIX.replacen(line, 1, "");
         let code = SEQ_SUFFIX.replace(&code, "");
-        return (' ', String::new(), String::new(), code.trim_end().to_string());
+        return (
+            ' ',
+            String::new(),
+            String::new(),
+            code.trim_end().to_string(),
+        );
     }
 
     if line.len() < 7 {
@@ -50,7 +55,12 @@ fn split_areas(raw: &str) -> (char, String, String, String) {
     } else {
         ""
     };
-    (indicator, area_a.to_string(), area_b.to_string(), code.trim().to_string())
+    (
+        indicator,
+        area_a.to_string(),
+        area_b.to_string(),
+        code.trim().to_string(),
+    )
 }
 
 /// Normalize COBOL source into logical lines with source traceability.
@@ -81,26 +91,28 @@ pub fn normalize_source(
         while i + 1 < raw_lines.len() {
             let nxt = raw_lines[i + 1];
             let (nxt_ind, nxt_a, nxt_b, nxt_code) = split_areas(nxt);
-            if nxt_ind == '-'
+            if (nxt_ind == '-'
                 || (nxt_ind == ' ' || nxt_ind == 'D')
                     && nxt_a.is_empty()
                     && !nxt_b.is_empty()
-                    && !DIVISION.is_match(&nxt_code)
-            {
-                if nxt_ind == '-' {
+                    && !DIVISION.is_match(&nxt_code))
+                && nxt_ind == '-' {
                     i += 1;
                     cont_lines.push(i + 1);
                     let (_, _, cont_b, cont_full) = split_areas(nxt);
                     merged_code = format!(
                         "{} {}",
                         merged_code.trim_end(),
-                        if cont_b.is_empty() { &cont_full } else { &cont_b }
+                        if cont_b.is_empty() {
+                            &cont_full
+                        } else {
+                            &cont_b
+                        }
                     );
                     merged_raw.push('\n');
                     merged_raw.push_str(nxt);
                     continue;
                 }
-            }
             break;
         }
 

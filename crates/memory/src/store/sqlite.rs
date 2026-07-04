@@ -20,13 +20,23 @@ use crate::traits::{
     ExecutionRepository, FactId, FactStatus, KnowledgeRepository, MemoryError, MemoryStore,
     MigrationRunner, Result, RunRecord, ScientificObservationId, VerifiedFact,
 };
+use reliq_core::versions::ExecutionFingerprintId;
+
+use crate::{ArtifactSummary, MemoryDbStatus, RunSummary};
 
 /// Embedded migrations, applied in ascending version order.
-const MIGRATIONS: &[(u32, &str, &str)] = &[(
-    1,
-    "001_initial",
-    include_str!("../../migrations/001_initial.sql"),
-)];
+const MIGRATIONS: &[(u32, &str, &str)] = &[
+    (
+        1,
+        "001_initial",
+        include_str!("../../migrations/001_initial.sql"),
+    ),
+    (
+        2,
+        "002_execution_fingerprints",
+        include_str!("../../migrations/002_execution_fingerprints.sql"),
+    ),
+];
 
 /// A SQLite-backed memory store implementing all persistence traits.
 #[derive(Clone)]
@@ -92,6 +102,115 @@ impl SqliteMemoryStore {
         let mut hasher = Sha256::new();
         hasher.update(sql.as_bytes());
         hex::encode(hasher.finalize())
+    }
+
+    /// Returns aggregate database status.
+    ///
+    /// # Errors
+    /// Returns an error if status queries fail.
+    pub fn db_status(&self, db_path: Option<&std::path::Path>) -> Result<MemoryDbStatus> {
+        let conn = self.conn.lock().expect("memory store mutex poisoned");
+        let migration_version = self.current_version()?;
+        let run_count = count_table(&conn, "runs")?;
+        let artifact_count = count_table(&conn, "artifacts")?;
+        let fact_count = count_table(&conn, "facts")?;
+        let reuse_entry_count = count_table(&conn, "artifact_reuse")?;
+
+        let mut facts_by_status = std::collections::BTreeMap::new();
+        {
+            let mut stmt = conn
+                .prepare("SELECT status, COUNT(*) FROM facts GROUP BY status")
+                .map_err(|e| map_sqlite_err("facts_by_status", e))?;
+            let rows = stmt
+                .query_map([], |row| {
+                    Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
+                })
+                .map_err(|e| map_sqlite_err("facts_by_status", e))?;
+            for row in rows {
+                let (status, count) = row.map_err(|e| map_sqlite_err("facts_by_status row", e))?;
+                facts_by_status.insert(status, usize::try_from(count).unwrap_or(0));
+            }
+        }
+
+        Ok(MemoryDbStatus {
+            ready: true,
+            db_path: db_path
+                .map(|p| p.display().to_string())
+                .unwrap_or_else(|| ":memory:".to_string()),
+            migration_version,
+            run_count,
+            artifact_count,
+            fact_count,
+            reuse_entry_count,
+            facts_by_status,
+        })
+    }
+
+    /// Lists recent execution runs newest-first.
+    pub fn list_runs(&self, limit: usize) -> Result<Vec<RunSummary>> {
+        let conn = self.conn.lock().expect("memory store mutex poisoned");
+        let mut stmt = conn
+            .prepare(
+                "SELECT execution_id, plan_hash, created_at FROM runs
+                 ORDER BY created_at DESC LIMIT ?1",
+            )
+            .map_err(|e| map_sqlite_err("list_runs", e))?;
+        let rows = stmt
+            .query_map(
+                rusqlite::params![i64::try_from(limit).unwrap_or(i64::MAX)],
+                |row| {
+                    Ok(RunSummary {
+                        execution_id: row.get(0)?,
+                        plan_hash: row.get(1)?,
+                        created_at: row.get(2)?,
+                    })
+                },
+            )
+            .map_err(|e| map_sqlite_err("list_runs", e))?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row.map_err(|e| map_sqlite_err("list_runs row", e))?);
+        }
+        Ok(out)
+    }
+
+    /// Lists execution artifacts newest-first with optional search filter.
+    pub fn list_artifacts(
+        &self,
+        limit: usize,
+        search: Option<&str>,
+    ) -> Result<Vec<ArtifactSummary>> {
+        let conn = self.conn.lock().expect("memory store mutex poisoned");
+        let pattern = search.map(|s| format!("%{s}%"));
+        let mut stmt = conn
+            .prepare(
+                "SELECT artifact_id, execution_id, artifact_type, content_hash, created_at
+                 FROM artifacts
+                 WHERE (?2 IS NULL OR artifact_type LIKE ?2 OR content_hash LIKE ?2 OR artifact_id LIKE ?2)
+                 ORDER BY created_at DESC LIMIT ?1",
+            )
+            .map_err(|e| map_sqlite_err("list_artifacts", e))?;
+        let rows = stmt
+            .query_map(
+                rusqlite::params![i64::try_from(limit).unwrap_or(i64::MAX), pattern.as_deref()],
+                map_artifact_row,
+            )
+            .map_err(|e| map_sqlite_err("list_artifacts", e))?;
+
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row.map_err(|e| map_sqlite_err("list_artifacts row", e))?);
+        }
+        Ok(out)
+    }
+
+    /// Deletes reuse mappings so fingerprints miss until artifacts are re-executed.
+    pub fn clear_reuse_cache(&self) -> Result<u64> {
+        let conn = self.conn.lock().expect("memory store mutex poisoned");
+        let deleted = conn
+            .execute("DELETE FROM artifact_reuse", [])
+            .map_err(|e| map_sqlite_err("clear_reuse_cache", e))?;
+        Ok(deleted as u64)
     }
 }
 
@@ -195,6 +314,16 @@ impl ExecutionRepository for SqliteMemoryStore {
             ],
         )
         .map_err(|e| map_sqlite_err("insert_run", e))?;
+
+        for (fp_id, fp_json) in &run.execution_fingerprints {
+            conn.execute(
+                "INSERT OR IGNORE INTO execution_fingerprints (fingerprint_id, fingerprint_json, created_at)
+                 VALUES (?1, ?2, ?3)",
+                rusqlite::params![fp_id.to_string(), fp_json, run.created_at],
+            )
+            .map_err(|e| map_sqlite_err("insert execution fingerprint", e))?;
+        }
+
         Ok(())
     }
 
@@ -210,6 +339,7 @@ impl ExecutionRepository for SqliteMemoryStore {
                     plan_hash: row.get(1)?,
                     manifest_json: row.get(2)?,
                     created_at: row.get(3)?,
+                    execution_fingerprints: vec![],
                 })
             },
         )
@@ -219,7 +349,8 @@ impl ExecutionRepository for SqliteMemoryStore {
 
 impl ArtifactRepository for SqliteMemoryStore {
     fn store(&self, artifact: &ImmutableArtifact) -> Result<()> {
-        let full = to_json(artifact)?;
+        let full = serde_json::to_string(artifact)
+            .map_err(|e| MemoryError::Serialization(e.to_string()))?;
         let conn = self.conn.lock().expect("memory store mutex poisoned");
         conn.execute(
             "INSERT INTO artifacts
@@ -235,6 +366,15 @@ impl ArtifactRepository for SqliteMemoryStore {
             ],
         )
         .map_err(|e| map_sqlite_err("store artifact", e))?;
+
+        if let Some(fp_id) = &artifact.manifest.execution_fingerprint {
+            conn.execute(
+                "INSERT INTO artifact_reuse (artifact_id, fingerprint_id) VALUES (?1, ?2)",
+                rusqlite::params![artifact.manifest.artifact_id.to_string(), fp_id.to_string()],
+            )
+            .map_err(|e| map_sqlite_err("insert artifact reuse", e))?;
+        }
+
         Ok(())
     }
 
@@ -247,7 +387,21 @@ impl ArtifactRepository for SqliteMemoryStore {
                 |row| row.get(0),
             )
             .map_err(|e| map_sqlite_err(&format!("get artifact {id}"), e))?;
-        from_json(&json)
+        serde_json::from_str(&json).map_err(|e| MemoryError::Serialization(e.to_string()))
+    }
+
+    fn lookup_fingerprint(
+        &self,
+        fingerprint_id: &ExecutionFingerprintId,
+    ) -> Result<Option<ArtifactId>> {
+        let conn = self.conn.lock().expect("memory store mutex poisoned");
+        let id_str = fingerprint_id.to_string();
+        let query = "SELECT artifact_id FROM artifact_reuse WHERE fingerprint_id = ?1 LIMIT 1";
+        let res = conn
+            .query_row(query, rusqlite::params![id_str], |row| row.get(0))
+            .ok()
+            .and_then(|id_str: String| std::str::FromStr::from_str(&id_str).ok());
+        Ok(res)
     }
 }
 
@@ -382,6 +536,24 @@ impl CitationRepository for SqliteMemoryStore {
     }
 }
 
+fn map_artifact_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<ArtifactSummary> {
+    Ok(ArtifactSummary {
+        artifact_id: row.get(0)?,
+        execution_id: row.get(1)?,
+        artifact_type: row.get(2)?,
+        content_hash: row.get(3)?,
+        created_at: row.get(4)?,
+    })
+}
+
+fn count_table(conn: &Connection, table: &str) -> Result<usize> {
+    let sql = format!("SELECT COUNT(*) FROM {table}");
+    let count: i64 = conn
+        .query_row(&sql, [], |row| row.get(0))
+        .map_err(|e| map_sqlite_err(&format!("count {table}"), e))?;
+    Ok(usize::try_from(count).unwrap_or(0))
+}
+
 fn parse_uuid_col<T: std::str::FromStr>(
     row: &rusqlite::Row<'_>,
     idx: usize,
@@ -492,4 +664,18 @@ fn hydrate_fact(conn: &Connection, mut fact: VerifiedFact) -> Result<VerifiedFac
         .filter_map(|s| s.parse::<ScientificObservationId>().ok())
         .collect();
     Ok(fact)
+}
+
+impl reliq_planner::traits::ReuseLookup for SqliteMemoryStore {
+    fn lookup(
+        &self,
+        fingerprint: &reliq_planner::fingerprint::ExecutionFingerprint,
+    ) -> Option<ArtifactId> {
+        let conn = self.conn.lock().expect("memory store mutex poisoned");
+        let id_str = fingerprint.to_id().to_string();
+        let query = "SELECT artifact_id FROM artifact_reuse WHERE fingerprint_id = ?1 LIMIT 1";
+        conn.query_row(query, rusqlite::params![id_str], |row| row.get(0))
+            .ok()
+            .and_then(|id_str: String| std::str::FromStr::from_str(&id_str).ok())
+    }
 }

@@ -23,7 +23,7 @@ import { SectionLabel } from "@/design-system/SectionLabel";
 
 import { cn } from "@/lib/utils";
 
-import { StatusBadge } from "@/design-system/StatusBadge";
+import { StatusChip } from "@/design-system/StatusChip";
 
 import { showToast } from "@/lib/toast";
 
@@ -167,7 +167,7 @@ export function DatasetExplorerWorkspace() {
           <div className="flex min-w-0 items-center gap-2">
             <span className="truncate font-mono text-sm font-medium">{selected.name}</span>
             {previewKind && (
-              <StatusBadge
+              <StatusChip
                 status={previewKind === "binary" ? "warning" : "healthy"}
                 label={previewKindLabel(previewKind)}
                 animated={false}

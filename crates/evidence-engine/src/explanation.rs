@@ -8,11 +8,7 @@ pub struct EvidenceExplanation {
 }
 
 impl EvidenceExplanation {
-    pub fn explain(
-        evidence: &RankedEvidence,
-        is_first: bool,
-        conflicts: &[Conflict],
-    ) -> Self {
+    pub fn explain(evidence: &RankedEvidence, is_first: bool, conflicts: &[Conflict]) -> Self {
         let relevance = format!(
             "This evidence is relevant because it specifies details for {:?} via reference: {:?}",
             evidence.link.evidence_type, evidence.link.reference
@@ -34,7 +30,8 @@ impl EvidenceExplanation {
             )
         };
 
-        let mut status_rationale = "Status is verified with no conflicts or stale provenance detected.".to_string();
+        let mut status_rationale =
+            "Status is verified with no conflicts or stale provenance detected.".to_string();
 
         for conflict in conflicts {
             if evidence.link.description.contains("18 years")

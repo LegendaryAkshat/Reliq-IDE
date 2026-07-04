@@ -20,7 +20,9 @@ pub enum ExecutionEventType {
 
     // Failure events
     ProviderFailed(String),
-    RetryScheduled(usize),
+    TaskRetrying(usize),
+    TaskRetrySucceeded(usize),
+    TaskFailed(String),
     ExecutionCancelled,
     ExecutionTimedOut,
     HookFailed(String),
@@ -65,6 +67,23 @@ pub trait ExecutionHook: Send + Sync {
         Ok(())
     }
     async fn after_execution(&self) -> Result<(), anyhow::Error> {
+        Ok(())
+    }
+    async fn on_task_retrying(
+        &self,
+        _stage: &StageId,
+        _attempt: usize,
+    ) -> Result<(), anyhow::Error> {
+        Ok(())
+    }
+    async fn on_task_retry_succeeded(
+        &self,
+        _stage: &StageId,
+        _attempt: usize,
+    ) -> Result<(), anyhow::Error> {
+        Ok(())
+    }
+    async fn on_task_failed(&self, _stage: &StageId, _error: &str) -> Result<(), anyhow::Error> {
         Ok(())
     }
 }

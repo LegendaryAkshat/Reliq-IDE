@@ -28,7 +28,9 @@ pub struct DsnInfo {
 const CONTROL_DD: &[&str] = &["SYSIN", "SYSTSIN", "SYSPUNCH", "SYSUT1", "SYSUT2"];
 const LOG_DD: &[&str] = &["SYSPRINT", "SYSTSPRT", "SYSOUT"];
 const DUMP_DD: &[&str] = &["SYSUDUMP", "SYSABEND", "CEEDUMP"];
-const LIBRARY_DD: &[&str] = &["STEPLIB", "JOBLIB", "APFELIB", "SYSLIB", "SYSLMOD", "SYSLIN"];
+const LIBRARY_DD: &[&str] = &[
+    "STEPLIB", "JOBLIB", "APFELIB", "SYSLIB", "SYSLMOD", "SYSLIN",
+];
 
 pub fn normalize_dsn(dsn: &str) -> String {
     let mut d = dsn.trim().to_uppercase();
@@ -52,8 +54,8 @@ pub fn parse_dsn(dsn: Option<&str>) -> Option<DsnInfo> {
     let mut gdg_gen: Option<String> = None;
     let mut base = normalized.clone();
 
-    if let Some(idx) = normalized.rfind('(') {
-        if normalized.ends_with(')') {
+    if let Some(idx) = normalized.rfind('(')
+        && normalized.ends_with(')') {
             let inner = &normalized[idx + 1..normalized.len() - 1];
             let digits_only = inner.trim_start_matches(['+', '-']);
             if !digits_only.is_empty() && digits_only.chars().all(|c| c.is_ascii_digit()) {
@@ -69,13 +71,12 @@ pub fn parse_dsn(dsn: Option<&str>) -> Option<DsnInfo> {
                 base = normalized[..idx].trim_end_matches('.').to_string();
             }
         }
-    }
 
     let mut member: Option<String> = None;
     let mut is_pds_member = false;
-    if !is_gdg {
-        if let Some(idx) = base.rfind('(') {
-            if base.ends_with(')') {
+    if !is_gdg
+        && let Some(idx) = base.rfind('(')
+            && base.ends_with(')') {
                 let inner = &base[idx + 1..base.len() - 1];
                 let digits_only = inner.trim_start_matches(['+', '-']);
                 if !digits_only.is_empty() && !digits_only.chars().all(|c| c.is_ascii_digit()) {
@@ -84,8 +85,6 @@ pub fn parse_dsn(dsn: Option<&str>) -> Option<DsnInfo> {
                     base = base[..idx].trim_end_matches('.').to_string();
                 }
             }
-        }
-    }
 
     Some(DsnInfo {
         raw: raw.to_string(),
@@ -118,7 +117,8 @@ pub fn is_delete_disposition(disp: Option<&str>) -> bool {
     if status == "OLD" && parts.len() == 2 && parts[1].eq_ignore_ascii_case("DELETE") {
         return false;
     }
-    (status == "MOD" || status == "OLD") && parts[1..].iter().any(|p| p.eq_ignore_ascii_case("DELETE"))
+    (status == "MOD" || status == "OLD")
+        && parts[1..].iter().any(|p| p.eq_ignore_ascii_case("DELETE"))
 }
 
 fn is_load_library(dsn: &str) -> bool {
@@ -127,10 +127,7 @@ fn is_load_library(dsn: &str) -> bool {
         None => return false,
     };
     let u = info.base_name;
-    u.contains("LOADLIB")
-        || u.contains("LINKLIB")
-        || u.ends_with(".LOAD")
-        || u.contains("SDSNLOAD")
+    u.contains("LOADLIB") || u.contains("LINKLIB") || u.ends_with(".LOAD") || u.contains("SDSNLOAD")
 }
 
 pub fn classify_dd(dd: &DDNode, _step: Option<&StepNode>) -> DdType {

@@ -1,5 +1,4 @@
-use std::path::PathBuf;
-use reliq_document_ingestion::{LocalFilesAdapter, DocumentAdapter};
+use reliq_document_ingestion::{DocumentAdapter, LocalFilesAdapter};
 use reliq_document_processing::chunk_document;
 
 #[tokio::main]
@@ -43,11 +42,14 @@ This policy regulates the maximum daily cash withdrawal limits allowed at automa
     for doc_path in doc_paths {
         println!("\nIngesting: {}", doc_path);
         let doc = adapter.fetch_document(&doc_path).await?;
-        
+
         println!("  Document Title: {}", doc.title);
         println!("  Document ID: {}", doc.id);
         println!("  Source Type: {}", doc.source_type);
-        println!("  Metadata: {}", serde_json::to_string_pretty(&doc.metadata)?);
+        println!(
+            "  Metadata: {}",
+            serde_json::to_string_pretty(&doc.metadata)?
+        );
         println!("  Provenance System: {}", doc.provenance.source_system);
         println!("  Provenance Method: {}", doc.provenance.method);
         println!("  Checksum: {}", doc.provenance.checksum);

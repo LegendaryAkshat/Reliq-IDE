@@ -15,11 +15,7 @@ fn step_summary_from_node(step: &StepNode) -> StepSummary {
         step: step.name.clone(),
         launcher: step.exec_node.pgm.clone(),
         program: step.exec_node.pgm.clone(),
-        proc: step
-            .exec_node
-            .proc
-            .clone()
-            .or(step.original_proc.clone()),
+        proc: step.exec_node.proc.clone().or(step.original_proc.clone()),
         psb: None,
         db2_plan: None,
         utility: None,

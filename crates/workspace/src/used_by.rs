@@ -4,9 +4,11 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
-use crate::{dependencies_of, dependents_of, entity_id, EstateEntity, EstateSnapshot, FileEntry, IndexResult};
+use crate::{
+    EstateEntity, EstateSnapshot, FileEntry, IndexResult, dependencies_of, dependents_of, entity_id,
+};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UsedByEntry {
@@ -67,9 +69,10 @@ fn resolve_entity_id(store: &EstateSnapshot, entity_kind: &str, name: &str) -> O
 fn parent_job_for_step(store: &EstateSnapshot, step: &EstateEntity) -> Option<EstateEntity> {
     for edge in dependencies_of(store, &step.id) {
         if let Some(parent) = store.entities.get(&edge.from_id)
-            && parent.kind == "jcl_job" {
-                return Some(parent.clone());
-            }
+            && parent.kind == "jcl_job"
+        {
+            return Some(parent.clone());
+        }
     }
     None
 }
@@ -92,8 +95,16 @@ fn path_from_source_file(root: &Path, source_file: &str) -> Option<String> {
 
 fn infer_user_from_source(source_file: &str) -> Option<(String, String)> {
     let path = Path::new(source_file);
-    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
-    let name = path.file_stem().and_then(|s| s.to_str()).unwrap_or("").to_uppercase();
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_lowercase();
+    let name = path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("")
+        .to_uppercase();
     if name.is_empty() {
         return None;
     }
@@ -115,10 +126,12 @@ fn resolve_user(
         if acceptable.contains(&ent.kind.as_str()) {
             return Some((ent.name.clone(), ent.kind.clone()));
         }
-        if ent.kind == "jcl_step" && acceptable.contains(&"jcl_job")
-            && let Some(job) = parent_job_for_step(store, ent) {
-                return Some((job.name, job.kind));
-            }
+        if ent.kind == "jcl_step"
+            && acceptable.contains(&"jcl_job")
+            && let Some(job) = parent_job_for_step(store, ent)
+        {
+            return Some((job.name, job.kind));
+        }
     }
     infer_user_from_source(source_file).filter(|(_, kind)| acceptable.contains(&kind.as_str()))
 }
@@ -159,17 +172,19 @@ fn procedure_reference_lines(content: &str, proc_name: &str) -> Vec<usize> {
 
         let mut matched = false;
         if let Some(cap) = JCL_PROC_EQ.captures(line)
-            && cap[1].to_uppercase() == target {
-                lines.push(idx + 1);
-                matched = true;
-            }
+            && cap[1].to_uppercase() == target
+        {
+            lines.push(idx + 1);
+            matched = true;
+        }
         if matched || upper.contains("PGM=") {
             continue;
         }
         if let Some(cap) = JCL_EXEC_POS.captures(line)
-            && cap[1].to_uppercase() == target {
-                lines.push(idx + 1);
-            }
+            && cap[1].to_uppercase() == target
+        {
+            lines.push(idx + 1);
+        }
     }
     lines
 }
@@ -242,7 +257,10 @@ fn scan_index_for_procedure(
         }
 
         entries.push(UsedByEntry {
-            name: file.name.trim_end_matches(&format!(".{}", file.extension)).to_uppercase(),
+            name: file
+                .name
+                .trim_end_matches(&format!(".{}", file.extension))
+                .to_uppercase(),
             kind: "jcl_job".to_string(),
             path: Some(file.relative_path.replace('\\', "/")),
             rel_type: "EXEC PROC".to_string(),
@@ -590,13 +608,7 @@ mod tests {
         std::fs::write(root.join("copybooks/ACCTREC.cpy"), "       01 ACCT-REC.\n").unwrap();
 
         let index = sample_index(&root.to_string_lossy());
-        let users = collect_file_used_by(
-            None,
-            Some(&index),
-            root,
-            "copybooks/ACCTREC.cpy",
-            "cpy",
-        );
+        let users = collect_file_used_by(None, Some(&index), root, "copybooks/ACCTREC.cpy", "cpy");
         assert_eq!(users.len(), 1);
         assert_eq!(users[0].name, "PAYMENT");
         assert_eq!(users[0].rel_type, "COPY");
@@ -621,13 +633,7 @@ mod tests {
         .unwrap();
 
         let index = sample_index(&root.to_string_lossy());
-        let users = collect_file_used_by(
-            None,
-            Some(&index),
-            root,
-            "procs/MYPROC.prc",
-            "prc",
-        );
+        let users = collect_file_used_by(None, Some(&index), root, "procs/MYPROC.prc", "prc");
         assert_eq!(users.len(), 1);
         assert_eq!(users[0].name, "TESTJOB2");
         assert_eq!(users[0].rel_type, "EXEC PROC");

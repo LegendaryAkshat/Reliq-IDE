@@ -7,7 +7,7 @@ import { AICard } from "@/design-system/AICard";
 import { PanelScrollArea } from "@/design-system/PanelScrollArea";
 import { ShellPanels } from "@/design-system/ShellPanels";
 import { PanelSection } from "@/design-system/WorkspaceBackground";
-import { ProgressRing, StatusBadge } from "@/design-system/StatusBadge";
+import { ProgressRing } from "@/design-system/StatusBadge";
 import { StatusChip } from "@/design-system/StatusChip";
 import { Button } from "@/design-system/Button";
 import { BottomPanelTabs } from "@/shell/BottomPanel";
@@ -69,7 +69,7 @@ function Pipeline({
 
   return (
     <div className="relative border-b border-overlay bg-surface-raised/40 px-6 py-3">
-      <div className="absolute left-10 right-10 top-1/2 h-px bg-gradient-to-r from-transparent via-white/10 to-transparent" />
+      <div className="absolute left-10 right-10 top-1/2 h-px bg-gradient-to-r from-transparent via-overlay-strong to-transparent" />
       <div className="relative flex items-center justify-between gap-2 overflow-x-auto">
         {stages.map((s) => {
           const count = counts[s.key] ?? 0;
@@ -187,7 +187,7 @@ export function JobExplorerWorkspace() {
             value={queueSearch}
             onChange={(e) => setQueueSearch(e.target.value)}
             placeholder="Search jobs…"
-            className="input-premium w-full pl-9 text-xs"
+            className="input-premium input-premium--icon-left w-full text-xs"
           />
         </div>
       </div>
@@ -222,7 +222,7 @@ export function JobExplorerWorkspace() {
                     </div>
                   </div>
                   <span className="shrink-0">
-                    <StatusBadge status={String(j.status)} />
+                    <StatusChip status={String(j.status)} />
                   </span>
                 </button>
               ))}
@@ -384,7 +384,7 @@ export function JobExplorerWorkspace() {
       onChange={setBottomTab}
     >
       {bottomTab === "spool" && (
-        <pre className="min-h-0 overflow-y-auto rounded-lg border border-overlay bg-black/40 p-4 font-mono text-xs leading-relaxed text-cx-success/90 whitespace-pre-wrap">
+        <pre className="min-h-0 overflow-y-auto rounded-lg border border-overlay bg-log-panel p-4 font-mono text-xs leading-relaxed text-cx-success/90 whitespace-pre-wrap">
           {spoolData?.full_text ?? "No spool data."}
         </pre>
       )}
@@ -403,7 +403,7 @@ export function JobExplorerWorkspace() {
         </div>
       )}
       {bottomTab === "jes" && (
-        <pre className="min-h-0 overflow-y-auto rounded-lg border border-overlay bg-black/40 p-4 font-mono text-xs text-cx-success/80 whitespace-pre-wrap">
+        <pre className="min-h-0 overflow-y-auto rounded-lg border border-overlay bg-log-panel p-4 font-mono text-xs text-cx-success/80 whitespace-pre-wrap">
           {(spoolData?.sections?.find((s) => s.id === "jes")?.lines ?? []).join("\n") || "No JES output."}
         </pre>
       )}

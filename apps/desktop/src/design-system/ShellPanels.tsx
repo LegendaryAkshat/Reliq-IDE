@@ -122,7 +122,7 @@ export function ShellPanels({
 
                     <PanelResizeHandle className="w-px bg-overlay-muted hover:bg-overlay-muted transition-colors duration-150" />
 
-                    <div className="flex h-full min-h-0 w-[min(380px,32vw)] shrink-0 flex-col overflow-hidden border-l border-overlay bg-surface-panel/60 backdrop-blur-sm shadow-elevation-1 ai-panel">
+                    <div className="flex h-full min-h-0 w-[min(380px,32vw)] shrink-0 flex-col overflow-hidden border-l border-interactive/15 bg-surface-panel/70 backdrop-blur-md shadow-elevation-1 ai-panel">
 
                       <div className="flex min-h-0 flex-1 flex-col">{right}</div>
 

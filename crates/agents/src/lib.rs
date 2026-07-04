@@ -18,11 +18,13 @@
 //! - **ADR-0039**: Synthesis Agents Consume Artifacts, Not Agents - Synthesis agents may consume only immutable execution artifacts produced by upstream execution stages. They may never invoke, reference, or depend on concrete specialist implementations directly.
 //! - **ADR-0040**: Artifact Immutability - Once an artifact has been produced by an execution stage it is immutable. Specialist agents cannot modify existing artifacts; they may only create new artifacts. All produced artifacts must capture structured audit metadata in an `ArtifactManifest`.
 
+#![allow(unused_assignments)]
 pub mod agent;
 pub mod cache;
 pub mod capability_matrix;
 pub mod config;
 pub mod context;
+pub mod coordinator;
 pub mod events;
 pub mod executor;
 pub mod manifest;
@@ -108,19 +110,20 @@ mod tests {
         let mut graph = DependencyGraph::new();
         graph.nodes.insert(NodeId::from("Task1"));
         let schedule = vec![NodeId::from("Task1")];
-        use reliq_planner::task::{ExecutionTask, PlannedTask};
+        use reliq_planner::task::{ExecutionTask, ExecutionTaskMode, PlannedTask};
         use std::collections::BTreeMap;
         let mut tasks = BTreeMap::new();
         tasks.insert(
             NodeId("Task1".to_string()),
             PlannedTask {
-                task_id: NodeId("Task1".to_string()),
+                task_id: NodeId::from("dummy"),
                 task: ExecutionTask {
-                    name: "Task 1".to_string(),
+                    name: "dummy".into(),
                     description: None,
                 },
                 capability: AgentCapability::Explain,
-                mode: reliq_planner::task::ExecutionTaskMode::Execute,
+                mode: ExecutionTaskMode::Execute,
+                fingerprint: None,
             },
         );
         let plan = ExecutionPlan::new(graph, schedule, tasks);

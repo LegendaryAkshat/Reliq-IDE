@@ -17,7 +17,7 @@ export const GUIDE_VIEW_KINDS = [
 
 export const GUIDE_VIEW_MAX_NODES = 80;
 
-export const GUIDE_CLUSTER_THRESHOLD = 60;
+export const GUIDE_CLUSTER_THRESHOLD = 40;
 
 export const EXPERT_CLUSTER_THRESHOLD = 800;
 

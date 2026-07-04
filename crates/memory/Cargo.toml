@@ -9,6 +9,7 @@ license.workspace = true
 reliq-core = { workspace = true }
 reliq-knowledge = { workspace = true }
 reliq-entity-resolution = { workspace = true }
+reliq-planner = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
 thiserror = { workspace = true }

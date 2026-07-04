@@ -26,6 +26,12 @@ pub struct RuntimeMetrics {
     pub artifact_creation: Duration,
     /// Time spent waiting for retries.
     pub retry_delay: Duration,
+    /// Number of retries executed.
+    pub retry_count: usize,
+    /// Number of timeouts hit.
+    pub timeout_count: usize,
+    /// Total task attempts made.
+    pub attempts: usize,
 }
 
 impl RuntimeMetrics {

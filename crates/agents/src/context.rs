@@ -36,6 +36,18 @@ impl ArtifactStore {
             .cloned()
             .collect()
     }
+
+    pub fn iter(&self) -> std::collections::hash_map::Iter<'_, String, ImmutableArtifact> {
+        self.artifacts.iter()
+    }
+
+    pub fn len(&self) -> usize {
+        self.artifacts.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.artifacts.is_empty()
+    }
 }
 
 /// Central state object holding the immutable execution plan and all execution state.
@@ -49,17 +61,10 @@ pub struct ExecutionContext {
 
 impl ExecutionContext {
     pub fn new(plan: ExecutionPlan) -> Self {
-        use reliq_core::artifacts::{HashAlgorithm, PlanHash};
-        use sha2::{Digest, Sha256};
-        let plan_bytes = serde_json::to_vec(&plan).unwrap_or_default();
-        let mut hasher = Sha256::new();
-        hasher.update(&plan_bytes);
-        let mut digest = [0u8; 32];
-        digest.copy_from_slice(&hasher.finalize());
-        let plan_hash = PlanHash {
-            algorithm: HashAlgorithm::Sha256,
-            digest,
-        };
+        use reliq_core::artifacts::PlanHash;
+        use reliq_planner::plan::PlanCanonicalSerializer;
+
+        let plan_hash = PlanHash::compute_with(&plan, &PlanCanonicalSerializer);
 
         let mut manifest = ExecutionManifest::new();
         manifest.plan_hash = Some(plan_hash);

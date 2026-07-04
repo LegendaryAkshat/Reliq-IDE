@@ -1,5 +1,5 @@
-use serde::{Deserialize, Serialize};
 use crate::fusion::FusedResult;
+use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RetrievalRankingPolicy {
@@ -31,9 +31,10 @@ impl RetrievalRanker {
     ) -> Vec<FusedResult> {
         results.sort_by(|a, b| {
             if let Some(ord) = b.score.partial_cmp(&a.score)
-                && ord != std::cmp::Ordering::Equal {
-                    return ord;
-                }
+                && ord != std::cmp::Ordering::Equal
+            {
+                return ord;
+            }
 
             let type_a = a.artifact.type_order_value();
             let type_b = b.artifact.type_order_value();

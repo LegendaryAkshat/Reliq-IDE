@@ -10,8 +10,8 @@ pub use summary::build_graph_summary;
 
 use std::path::Path;
 
-use reliq_cobol_engine::output::AnalysisResult;
 use reliq_cobol_engine::COBOLAnalysisEngine;
+use reliq_cobol_engine::output::AnalysisResult;
 use serde_json::Value;
 
 /// Analyze COBOL source and produce layout + summary for the viewer API.
@@ -52,11 +52,16 @@ fn walkdir_lite(root: &Path, exts: &[&str]) -> Vec<std::path::PathBuf> {
     let mut out = Vec::new();
     let mut stack = vec![root.to_path_buf()];
     while let Some(dir) = stack.pop() {
-        let Ok(read) = std::fs::read_dir(&dir) else { continue };
+        let Ok(read) = std::fs::read_dir(&dir) else {
+            continue;
+        };
         for entry in read.flatten() {
             let path = entry.path();
             if path.is_dir() {
-                if path.file_name().is_some_and(|n| !n.to_string_lossy().starts_with('.')) {
+                if path
+                    .file_name()
+                    .is_some_and(|n| !n.to_string_lossy().starts_with('.'))
+                {
                     stack.push(path);
                 }
             } else if path

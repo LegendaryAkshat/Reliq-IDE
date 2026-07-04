@@ -20,8 +20,9 @@ export function MetricCard({ label, value, trend, trendLabel, icon, className }:
   return (
     <div
       className={cn(
-        "group min-w-0 overflow-hidden rounded-xl border border-overlay bg-surface-card p-4 shadow-elevation-2 transition-all duration-200",
-        "hover:border-overlay-strong",
+        "group relative min-w-0 overflow-hidden rounded-xl border border-overlay bg-surface-card p-4 shadow-elevation-2 transition-all duration-300",
+        "before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:h-px before:bg-gradient-to-r before:from-transparent before:via-interactive/40 before:to-transparent",
+        "hover:border-overlay-strong hover:shadow-elevation-3 hover:-translate-y-0.5",
         className,
       )}
     >

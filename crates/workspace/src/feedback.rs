@@ -10,11 +10,7 @@ pub fn list_feedback(store: &EstateSnapshot) -> Vec<&UserFeedback> {
     store.feedback.iter().collect()
 }
 
-pub fn new_feedback(
-    action: &str,
-    payload: HashMap<String, Value>,
-    note: &str,
-) -> UserFeedback {
+pub fn new_feedback(action: &str, payload: HashMap<String, Value>, note: &str) -> UserFeedback {
     UserFeedback {
         id: Uuid::new_v4().to_string(),
         action: action.to_string(),
@@ -40,9 +36,21 @@ pub fn apply_feedback(store: &mut EstateSnapshot, fb: &UserFeedback) -> HashMap<
 
     match action {
         "add_entity" => {
-            let id = payload.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string();
-            let kind = payload.get("kind").and_then(|v| v.as_str()).unwrap_or("").to_string();
-            let name = payload.get("name").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let id = payload
+                .get("id")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            let kind = payload
+                .get("kind")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            let name = payload
+                .get("name")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
             let mut properties: HashMap<String, Value> = payload
                 .get("properties")
                 .and_then(|v| v.as_object())
@@ -73,7 +81,11 @@ pub fn apply_feedback(store: &mut EstateSnapshot, fb: &UserFeedback) -> HashMap<
             ])
         }
         "remove_entity" => {
-            let eid = payload.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let eid = payload
+                .get("id")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
             store.entities.remove(&eid);
             store.edges.retain(|e| e.from_id != eid && e.to_id != eid);
             HashMap::from([
@@ -82,15 +94,30 @@ pub fn apply_feedback(store: &mut EstateSnapshot, fb: &UserFeedback) -> HashMap<
             ])
         }
         "add_edge" | "assert_edge" => {
-            let from_id = payload.get("from_id").and_then(|v| v.as_str()).unwrap_or("").to_string();
-            let to_id = payload.get("to_id").and_then(|v| v.as_str()).unwrap_or("").to_string();
-            let rel_type = payload.get("rel_type").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let from_id = payload
+                .get("from_id")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            let to_id = payload
+                .get("to_id")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            let rel_type = payload
+                .get("rel_type")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
             let source_file = payload
                 .get("source_file")
                 .and_then(|v| v.as_str())
                 .unwrap_or("")
                 .to_string();
-            let line = payload.get("line").and_then(|v| v.as_u64()).map(|n| n as usize);
+            let line = payload
+                .get("line")
+                .and_then(|v| v.as_u64())
+                .map(|n| n as usize);
             let edge_props: HashMap<String, Value> = payload
                 .get("properties")
                 .and_then(|v| v.as_object())
@@ -112,7 +139,10 @@ pub fn apply_feedback(store: &mut EstateSnapshot, fb: &UserFeedback) -> HashMap<
             ])
         }
         "remove_edge" => {
-            let from_id = payload.get("from_id").and_then(|v| v.as_str()).unwrap_or("");
+            let from_id = payload
+                .get("from_id")
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
             let to_id = payload.get("to_id").and_then(|v| v.as_str()).unwrap_or("");
             let rel_type = payload.get("rel_type").and_then(|v| v.as_str());
             let before = store.edges.len();
@@ -128,21 +158,36 @@ pub fn apply_feedback(store: &mut EstateSnapshot, fb: &UserFeedback) -> HashMap<
             });
             HashMap::from([
                 ("ok".into(), Value::Bool(true)),
-                ("removed".into(), Value::Number((before - store.edges.len()).into())),
+                (
+                    "removed".into(),
+                    Value::Number((before - store.edges.len()).into()),
+                ),
             ])
         }
         "set_property" => {
-            let eid = payload.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string();
-            let key = payload.get("key").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let eid = payload
+                .get("id")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            let key = payload
+                .get("key")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
             let value = payload.get("value").cloned().unwrap_or(Value::Null);
             let Some(ent) = store.entities.get_mut(&eid) else {
                 return HashMap::from([
                     ("ok".into(), Value::Bool(false)),
-                    ("error".into(), Value::String(format!("Entity not found: {eid}"))),
+                    (
+                        "error".into(),
+                        Value::String(format!("Entity not found: {eid}")),
+                    ),
                 ]);
             };
             ent.properties.insert(key, value);
-            ent.properties.insert("user_modified".into(), Value::Bool(true));
+            ent.properties
+                .insert("user_modified".into(), Value::Bool(true));
             HashMap::from([
                 ("ok".into(), Value::Bool(true)),
                 ("entity_id".into(), Value::String(eid)),
@@ -150,7 +195,10 @@ pub fn apply_feedback(store: &mut EstateSnapshot, fb: &UserFeedback) -> HashMap<
         }
         _ => HashMap::from([
             ("ok".into(), Value::Bool(false)),
-            ("error".into(), Value::String(format!("Unknown action: {action}"))),
+            (
+                "error".into(),
+                Value::String(format!("Unknown action: {action}")),
+            ),
         ]),
     }
 }

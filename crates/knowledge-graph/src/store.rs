@@ -1,8 +1,8 @@
 use std::collections::HashMap;
 
-use reliq_knowledge::{Document, DocumentChunk, ChunkId, DocumentId};
+use crate::schema::{CanonicalEntity, EdgeId, EntityAlias, GraphEdge, GraphNode, NodeId};
 use reliq_entity_resolution::KnownEntity;
-use crate::schema::{GraphNode, GraphEdge, NodeId, EdgeId, CanonicalEntity, EntityAlias};
+use reliq_knowledge::{ChunkId, Document, DocumentChunk, DocumentId};
 
 /// The GraphStore trait represents the abstracted connection pool
 /// to the underlying database (SQLite, PostgreSQL, etc.)

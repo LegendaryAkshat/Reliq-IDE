@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
-use crate::provider::CandidateEvidence;
 use crate::ids::{ConflictId, EvidenceId};
+use crate::provider::CandidateEvidence;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum EvidenceStatus {
@@ -91,10 +91,11 @@ impl EvidenceValidator {
             }
 
             if let crate::evidence::EvidenceReference::External(ref s) = candidate.reference
-                && s.is_empty() {
-                    status = EvidenceStatus::Missing;
-                    validation_notes.push("Missing external URI reference".to_string());
-                }
+                && s.is_empty()
+            {
+                status = EvidenceStatus::Missing;
+                validation_notes.push("Missing external URI reference".to_string());
+            }
 
             audited.push(AuditedEvidence {
                 candidate,

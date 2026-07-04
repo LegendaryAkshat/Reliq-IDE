@@ -4,6 +4,7 @@ import {
   Activity,
   ArrowRight,
   BookOpen,
+  Brain,
   Briefcase,
   Code2,
   Database,
@@ -79,6 +80,7 @@ const WORKSPACE_SECTIONS: { label: string; cards: WorkspaceCard[] }[] = [
     label: "Intelligence",
     cards: [
       { id: "investigation", title: "AI Investigation", desc: "Graph-grounded chat", icon: Sparkles, color: "text-interactive" },
+      { id: "execution-memory", title: "Execution Memory", desc: "Reuse metrics and execution artifacts", icon: Brain, color: "text-interactive" },
       { id: "entrypoints", title: "Entry Points", desc: "High-impact program entry", icon: Target, color: "text-cx-muted" },
       { id: "knowledge", title: "Knowledge Base", desc: "Semantic IR and impact", icon: BookOpen, color: "text-cx-muted" },
     ],
@@ -160,7 +162,7 @@ export function WorkspaceDashboard() {
         )}
 
         {entityCount > 0 && !estateBuilding && (
-          <Card padding="lg" elevated className="mb-8 border-interactive/25 bg-interactive/[0.04]">
+          <Card padding="lg" elevated hover className="relative mb-8 overflow-hidden border-interactive/30 bg-gradient-to-br from-interactive/[0.06] via-surface-card to-cx-ai/[0.04]">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
                 <h2 className="text-base font-semibold text-cx-text">Estate ready</h2>
@@ -236,7 +238,7 @@ export function WorkspaceDashboard() {
               {section.cards.map(({ id, title, desc, icon: Icon, color }) => (
                 <Card key={id} hover padding="lg" className="group cursor-pointer text-left" onClick={() => setWs(id)}>
                   <button type="button" className="flex w-full items-start gap-4 text-left" onClick={() => setWs(id)}>
-                    <div className={`rounded-xl border border-white/5 bg-white/[0.03] p-3 ${color} transition-transform group-hover:scale-105`}>
+                    <div className={`rounded-xl border border-overlay bg-overlay-subtle p-3 ${color} transition-transform group-hover:scale-105 group-hover:border-interactive/20 group-hover:shadow-elevation-2`}>
                       <Icon size={22} />
                     </div>
                     <div className="flex-1">

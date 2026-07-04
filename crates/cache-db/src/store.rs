@@ -6,8 +6,8 @@ use reliq_config::hardware_limits;
 use reliq_workspace::{
     DependencyEdge, EstateEntity, EstateSnapshot, FileEntry, FileRecord, IndexResult, UserFeedback,
 };
-use rusqlite::{params, Connection};
-use serde_json::{json, Value};
+use rusqlite::{Connection, params};
+use serde_json::{Value, json};
 
 use crate::fingerprint::{file_sig, index_fingerprint};
 
@@ -171,11 +171,9 @@ impl CacheDb {
 
     pub fn get_meta(&self, key: &str) -> Option<String> {
         let conn = self.conn().ok()?;
-        conn.query_row(
-            "SELECT value FROM meta WHERE key=?1",
-            params![key],
-            |row| row.get(0),
-        )
+        conn.query_row("SELECT value FROM meta WHERE key=?1", params![key], |row| {
+            row.get(0)
+        })
         .ok()
     }
 
@@ -211,8 +209,16 @@ impl CacheDb {
             &serde_json::to_string(&ignore_dirs.unwrap_or(&[])).unwrap_or_else(|_| "[]".into()),
         );
         self.set_meta(&conn, "index_fingerprint", &fp);
-        self.set_meta(&conn, "index_scan_seconds", &result.scan_seconds.to_string());
-        self.set_meta(&conn, "index_skipped_dirs", &result.skipped_dirs.to_string());
+        self.set_meta(
+            &conn,
+            "index_scan_seconds",
+            &result.scan_seconds.to_string(),
+        );
+        self.set_meta(
+            &conn,
+            "index_skipped_dirs",
+            &result.skipped_dirs.to_string(),
+        );
         self.set_meta(&conn, "index_saved_at", &Utc::now().to_rfc3339());
         let _ = conn.execute_batch("COMMIT");
     }
@@ -381,7 +387,9 @@ impl CacheDb {
         payload: Option<&Value>,
     ) {
         let path = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
-        let Ok((mtime, size)) = file_sig(&path) else { return };
+        let Ok((mtime, size)) = file_sig(&path) else {
+            return;
+        };
         let Ok(conn) = self.conn() else { return };
         let _ = conn.execute(
             r#"INSERT INTO file_analysis(
@@ -490,9 +498,10 @@ impl CacheDb {
 
     pub fn load_estate(&self, index_fp: Option<&str>) -> Option<EstateSnapshot> {
         if let Some(fp) = index_fp
-            && self.get_meta("estate_index_fingerprint")?.as_str() != fp {
-                return None;
-            }
+            && self.get_meta("estate_index_fingerprint")?.as_str() != fp
+        {
+            return None;
+        }
         let root = self.get_meta("estate_root")?;
         let conn = self.conn().ok()?;
         let mut entities = HashMap::new();
@@ -504,7 +513,8 @@ impl CacheDb {
                     kind: row.get(1)?,
                     name: row.get(2)?,
                     properties: serde_json::from_str(&row.get::<_, String>(3)?).unwrap_or_default(),
-                    source_files: serde_json::from_str(&row.get::<_, String>(4)?).unwrap_or_default(),
+                    source_files: serde_json::from_str(&row.get::<_, String>(4)?)
+                        .unwrap_or_default(),
                     line_count: row.get::<_, i64>(5)? as usize,
                 })
             })
@@ -525,7 +535,10 @@ impl CacheDb {
                     rel_type: row.get(3)?,
                     source_file: row.get::<_, String>(4).unwrap_or_default(),
                     line: row.get::<_, Option<i64>>(5)?.map(|n| n as usize),
-                    properties: serde_json::from_str(&row.get::<_, String>(6).unwrap_or_else(|_| "{}".into())).unwrap_or_default(),
+                    properties: serde_json::from_str(
+                        &row.get::<_, String>(6).unwrap_or_else(|_| "{}".into()),
+                    )
+                    .unwrap_or_default(),
                     user_asserted: row.get::<_, i64>(7).unwrap_or(0) != 0,
                 })
             })
@@ -548,7 +561,10 @@ impl CacheDb {
                         byte_size: row.get::<_, i64>(4)? as usize,
                         is_entry_point: row.get::<_, i64>(5)? != 0,
                         analyzed: row.get::<_, i64>(6)? != 0,
-                        errors: serde_json::from_str(&row.get::<_, String>(7).unwrap_or_else(|_| "[]".into())).unwrap_or_default(),
+                        errors: serde_json::from_str(
+                            &row.get::<_, String>(7).unwrap_or_else(|_| "[]".into()),
+                        )
+                        .unwrap_or_default(),
                     },
                 ))
             })
@@ -632,7 +648,8 @@ impl CacheDb {
                 params![
                     ch.get("id").and_then(|v| v.as_str()).unwrap_or(""),
                     ch.get("text").and_then(|v| v.as_str()).unwrap_or(""),
-                    serde_json::to_string(&ch.get("metadata").unwrap_or(&json!({}))).unwrap_or_else(|_| "{}".into()),
+                    serde_json::to_string(&ch.get("metadata").unwrap_or(&json!({})))
+                        .unwrap_or_else(|_| "{}".into()),
                     blob,
                 ],
             );
@@ -650,17 +667,22 @@ impl CacheDb {
     ) -> Option<(Vec<Value>, Vec<Vec<f32>>, String)> {
         let conn = self.conn().ok()?;
         let meta: (String, String, i64, String) = conn
-            .query_row("SELECT model,built_at,chunk_count,index_fingerprint FROM vector_meta WHERE id=1", [], |row| {
-                Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
-            })
+            .query_row(
+                "SELECT model,built_at,chunk_count,index_fingerprint FROM vector_meta WHERE id=1",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+            )
             .ok()?;
         if let Some(fp) = index_fp
-            && meta.3 != fp {
-                return None;
-            }
+            && meta.3 != fp
+        {
+            return None;
+        }
         let mut chunks = Vec::new();
         let mut embeddings = Vec::new();
-        let mut stmt = conn.prepare("SELECT id,text,metadata_json,embedding FROM vector_chunks").ok()?;
+        let mut stmt = conn
+            .prepare("SELECT id,text,metadata_json,embedding FROM vector_chunks")
+            .ok()?;
         let rows = stmt
             .query_map([], |row| {
                 let blob: Vec<u8> = row.get(3)?;
@@ -780,15 +802,31 @@ impl CacheDb {
             Ok(c) => c,
             Err(_) => return stats,
         };
-        let count = |sql: &str| -> i64 {
-            conn.query_row(sql, [], |row| row.get(0)).unwrap_or(0)
-        };
-        stats.insert("indexed_files".into(), json!(count("SELECT COUNT(*) FROM indexed_files")));
-        stats.insert("file_analysis".into(), json!(count("SELECT COUNT(*) FROM file_analysis")));
-        stats.insert("estate_entities".into(), json!(count("SELECT COUNT(*) FROM estate_entities")));
-        stats.insert("estate_edges".into(), json!(count("SELECT COUNT(*) FROM estate_edges")));
-        stats.insert("vector_chunks".into(), json!(count("SELECT COUNT(*) FROM vector_chunks")));
-        stats.insert("viewer_cache".into(), json!(count("SELECT COUNT(*) FROM viewer_cache")));
+        let count = |sql: &str| -> i64 { conn.query_row(sql, [], |row| row.get(0)).unwrap_or(0) };
+        stats.insert(
+            "indexed_files".into(),
+            json!(count("SELECT COUNT(*) FROM indexed_files")),
+        );
+        stats.insert(
+            "file_analysis".into(),
+            json!(count("SELECT COUNT(*) FROM file_analysis")),
+        );
+        stats.insert(
+            "estate_entities".into(),
+            json!(count("SELECT COUNT(*) FROM estate_entities")),
+        );
+        stats.insert(
+            "estate_edges".into(),
+            json!(count("SELECT COUNT(*) FROM estate_edges")),
+        );
+        stats.insert(
+            "vector_chunks".into(),
+            json!(count("SELECT COUNT(*) FROM vector_chunks")),
+        );
+        stats.insert(
+            "viewer_cache".into(),
+            json!(count("SELECT COUNT(*) FROM viewer_cache")),
+        );
         stats.insert("jcl_estate_cache".into(), json!(conn
             .query_row("SELECT COUNT(*) FROM jcl_estate_cache WHERE summaries_json IS NOT NULL AND summaries_json != '[]'", [], |row| row.get::<_, i64>(0))
             .unwrap_or(0)));

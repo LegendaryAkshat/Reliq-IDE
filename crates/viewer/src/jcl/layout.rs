@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 
 use reliq_jcl_engine::models::ast::{DDNode, JobNode, ProcNode, StepNode};
 use reliq_jcl_engine::models::output::{AnalysisResult, StepSummary};
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 
 use super::classify::{
     classify_dd, edge_label_for_dd_type, is_delete_disposition, normalize_dsn, parse_dsn,
@@ -47,8 +47,16 @@ pub const SECTIONS: &[(&str, i32)] = &[
 ];
 
 pub const COL_X: [i32; 10] = [
-    COL_INPUT, COL_DB, COL_CONTROL, COL_SQL, COL_STEP, COL_UTILITY, COL_PROGRAM, COL_PSB,
-    COL_OUTPUT, COL_LOG,
+    COL_INPUT,
+    COL_DB,
+    COL_CONTROL,
+    COL_SQL,
+    COL_STEP,
+    COL_UTILITY,
+    COL_PROGRAM,
+    COL_PSB,
+    COL_OUTPUT,
+    COL_LOG,
 ];
 
 pub const SECTION_WIDTHS: [i32; 10] = [
@@ -62,8 +70,7 @@ const PROC_GROUP_HEADER: i32 = 30;
 
 static UTILITIES: &[&str] = &[
     "IEBGENER", "IEBCOPY", "IEBPTPCH", "IEBUPDTE", "IEBISAM", "IEFBR14", "IDCAMS", "SORT",
-    "ICETOOL", "IKJEFT01", "IKJEFT1A", "HEWL", "IEWL", "AMASPZAP", "ADRDSSU", "DITTO",
-    "DFSRRC00",
+    "ICETOOL", "IKJEFT01", "IKJEFT1A", "HEWL", "IEWL", "AMASPZAP", "ADRDSSU", "DITTO", "DFSRRC00",
 ];
 
 // ── Segment types ─────────────────────────────────────────────────────────────
@@ -107,20 +114,25 @@ impl LayoutCtx {
 
     fn add_node(&mut self, mut node: Value) {
         let nid = node["id"].as_str().unwrap_or("").to_string();
-        if let Some(ref gid) = self.current_proc_group {
-            if node.get("procGroupId").is_none() {
-                if let Some(obj) = node.as_object_mut() {
+        if let Some(ref gid) = self.current_proc_group
+            && node.get("procGroupId").is_none()
+                && let Some(obj) = node.as_object_mut() {
                     obj.insert("procGroupId".into(), json!(gid));
                 }
-            }
-        }
         if !self.node_index.contains_key(&nid) {
             self.node_index.insert(nid.clone(), node.clone());
             self.nodes.push(node);
         }
     }
 
-    fn add_edge(&mut self, from_id: &str, to_id: &str, label: &str, dashed: bool, role: Option<&str>) {
+    fn add_edge(
+        &mut self,
+        from_id: &str,
+        to_id: &str,
+        label: &str,
+        dashed: bool,
+        role: Option<&str>,
+    ) {
         let key = (from_id.to_string(), to_id.to_string(), label.to_string());
         if !self.seen_edges.insert(key) {
             return;
@@ -245,7 +257,10 @@ pub fn layout_flow_graph(result: &AnalysisResult) -> (Vec<Value>, Vec<Value>) {
                 let mut inner_prev: Option<String> = None;
 
                 for (si, step) in group_steps.iter().enumerate() {
-                    let idx = steps.iter().position(|s| std::ptr::eq(s, *step)).unwrap_or(si);
+                    let idx = steps
+                        .iter()
+                        .position(|s| std::ptr::eq(s, *step))
+                        .unwrap_or(si);
                     let ss = step_summaries.get(&step.name).copied();
                     inner_prev = layout_one_step(
                         &mut ctx,
@@ -308,7 +323,11 @@ pub fn layout_flow_graph(result: &AnalysisResult) -> (Vec<Value>, Vec<Value>) {
 pub fn compact_graph_sections(nodes: &mut [Value]) -> (Vec<Value>, i32) {
     let mut used: Vec<usize> = nodes
         .iter()
-        .filter_map(|n| n.get("section").and_then(|s| s.as_u64()).map(|u| u as usize))
+        .filter_map(|n| {
+            n.get("section")
+                .and_then(|s| s.as_u64())
+                .map(|u| u as usize)
+        })
         .collect();
     used.sort_unstable();
     used.dedup();
@@ -332,14 +351,15 @@ pub fn compact_graph_sections(nodes: &mut [Value]) -> (Vec<Value>, i32) {
     }
 
     for node in nodes.iter_mut() {
-        if let Some(sec) = node.get("section").and_then(|s| s.as_u64()).map(|u| u as usize) {
-            if let (Some(&nx), Some(&nw)) = (sec_x.get(&sec), sec_w.get(&sec)) {
-                if let Some(obj) = node.as_object_mut() {
+        if let Some(sec) = node
+            .get("section")
+            .and_then(|s| s.as_u64())
+            .map(|u| u as usize)
+            && let (Some(&nx), Some(&nw)) = (sec_x.get(&sec), sec_w.get(&sec))
+                && let Some(obj) = node.as_object_mut() {
                     obj.insert("x".into(), json!(nx));
                     obj.insert("w".into(), json!(nw));
                 }
-            }
-        }
     }
 
     (sections_out, x + 40)
@@ -369,9 +389,7 @@ fn layout_one_step(
         .pgm
         .as_deref()
         .or(ss.and_then(|s| s.launcher.as_deref()));
-    let program = ss
-        .and_then(|s| s.program.as_deref())
-        .or(launcher);
+    let program = ss.and_then(|s| s.program.as_deref()).or(launcher);
     let proc = step
         .original_proc
         .as_deref()
@@ -422,10 +440,22 @@ fn layout_one_step(
 
     if spine_from_prev {
         if let Some(pid) = prev_id {
-            ctx.add_edge(pid, &step_id, &flow_edge_label(idx, cond), false, Some("spine"));
+            ctx.add_edge(
+                pid,
+                &step_id,
+                &flow_edge_label(idx, cond),
+                false,
+                Some("spine"),
+            );
         }
     } else if let Some(pid) = prev_id {
-        ctx.add_edge(pid, &step_id, &flow_edge_label(idx, cond), false, Some("spine"));
+        ctx.add_edge(
+            pid,
+            &step_id,
+            &flow_edge_label(idx, cond),
+            false,
+            Some("spine"),
+        );
     }
 
     if cond.is_some() {
@@ -442,8 +472,8 @@ fn layout_one_step(
     let mut program_id: Option<String> = None;
     let mut exec_anchor = step_id.clone();
 
-    if let Some(proc_name) = proc {
-        if step.exec_node.is_proc_invocation && !step.expanded {
+    if let Some(proc_name) = proc
+        && step.exec_node.is_proc_invocation && !step.expanded {
             let proc_id = format!("PROC:{}.{}", step.name, proc_name.to_uppercase());
             ctx.add_node(json!({
                 "id": proc_id,
@@ -462,7 +492,6 @@ fn layout_one_step(
             utility_id = Some(proc_id.clone());
             exec_anchor = proc_id;
         }
-    }
 
     if let Some(launcher_name) = launcher {
         let exec_id = step_exec_id(&step.name, launcher_name);
@@ -479,7 +508,13 @@ fn layout_one_step(
                 "file": "primary",
                 "section": 5,
             }));
-            ctx.add_edge(&step_id, &exec_id, &exec_edge_label(cond), false, Some("exec"));
+            ctx.add_edge(
+                &step_id,
+                &exec_id,
+                &exec_edge_label(cond),
+                false,
+                Some("exec"),
+            );
             utility_id = Some(exec_id.clone());
             exec_anchor = exec_id;
         } else {
@@ -496,13 +531,19 @@ fn layout_one_step(
                 "externalKey": launcher_name.to_lowercase(),
                 "section": 6,
             }));
-            ctx.add_edge(&step_id, &exec_id, &exec_edge_label(cond), false, Some("exec"));
+            ctx.add_edge(
+                &step_id,
+                &exec_id,
+                &exec_edge_label(cond),
+                false,
+                Some("exec"),
+            );
             program_id = Some(exec_id.clone());
             exec_anchor = exec_id;
         }
 
-        if let Some(prog) = program {
-            if prog.to_uppercase() != launcher_name.to_uppercase() {
+        if let Some(prog) = program
+            && prog.to_uppercase() != launcher_name.to_uppercase() {
                 let app_id = format!("Exec:{}.{}", step.name, prog.to_uppercase());
                 ctx.add_node(json!({
                     "id": app_id,
@@ -525,11 +566,10 @@ fn layout_one_step(
                 program_id = Some(app_id.clone());
                 exec_anchor = app_id;
             }
-        }
     }
 
-    if let Some(ss) = ss {
-        if let Some(ref psb) = ss.psb {
+    if let Some(ss) = ss
+        && let Some(ref psb) = ss.psb {
             let psb_id = format!("PSB:{}.{}", step.name, psb.to_uppercase());
             ctx.add_node(json!({
                 "id": psb_id,
@@ -551,7 +591,6 @@ fn layout_one_step(
             ctx.add_edge(anchor, &psb_id, "USES_PSB", false, None);
             exec_anchor = psb_id;
         }
-    }
 
     for (sec, feeds) in inputs_by_sec.iter_mut() {
         let col = COL_X.get(*sec).copied().unwrap_or(COL_INPUT);
@@ -580,7 +619,13 @@ fn layout_one_step(
             .get("edgeLabel")
             .and_then(|v| v.as_str())
             .unwrap_or("OUTPUT");
-        ctx.add_edge(&exec_anchor, feed["id"].as_str().unwrap_or(""), label, false, None);
+        ctx.add_edge(
+            &exec_anchor,
+            feed["id"].as_str().unwrap_or(""),
+            label,
+            false,
+            None,
+        );
     }
 
     *y = band_top + band_h + STEP_BAND_GAP;
@@ -594,8 +639,8 @@ fn build_layout_segments(steps: &[StepNode]) -> Vec<Segment<'_>> {
     let mut i = 0;
     while i < steps.len() {
         let step = &steps[i];
-        if step.expanded {
-            if let Some(ref original_proc) = step.original_proc {
+        if step.expanded
+            && let Some(ref original_proc) = step.original_proc {
                 let caller = step
                     .name
                     .rsplit_once('.')
@@ -629,11 +674,7 @@ fn build_layout_segments(steps: &[StepNode]) -> Vec<Segment<'_>> {
                 });
                 continue;
             }
-        }
-        if step.exec_node.is_proc_invocation
-            && step.exec_node.proc.is_some()
-            && !step.expanded
-        {
+        if step.exec_node.is_proc_invocation && step.exec_node.proc.is_some() && !step.expanded {
             let proc = step.exec_node.proc.as_ref().unwrap().to_uppercase();
             segments.push(Segment::ProcGroup {
                 id: format!("ProcGroup:{}:{proc}", step.name),
@@ -645,10 +686,7 @@ fn build_layout_segments(steps: &[StepNode]) -> Vec<Segment<'_>> {
             });
             i += 1;
         } else {
-            segments.push(Segment::Step {
-                step,
-                index: i,
-            });
+            segments.push(Segment::Step { step, index: i });
             i += 1;
         }
     }
@@ -841,15 +879,18 @@ fn finalize_proc_groups(ctx: &mut LayoutCtx, segments: &[Segment<'_>]) {
         if let Some(ref fs) = first_step {
             ctx.add_edge(gid, fs, "CONTAINS", false, Some("group"));
         }
-        if let (Some(fs), Some(ls)) = (&first_step, &last_step) {
-            if fs != ls {
+        if let (Some(fs), Some(ls)) = (&first_step, &last_step)
+            && fs != ls {
                 ctx.add_edge(gid, ls, "CONTAINS", false, Some("group"));
             }
-        }
     }
 }
 
-fn wire_cross_step_datasets(job: &JobNode, node_index: &HashMap<String, Value>, ctx: &mut LayoutCtx) {
+fn wire_cross_step_datasets(
+    job: &JobNode,
+    node_index: &HashMap<String, Value>,
+    ctx: &mut LayoutCtx,
+) {
     let mut pass_outputs: HashMap<String, (String, String)> = HashMap::new();
 
     for step in &job.steps {
@@ -871,7 +912,10 @@ fn wire_cross_step_datasets(job: &JobNode, node_index: &HashMap<String, Value>, 
     for step in &job.steps {
         for dd in &step.exec_node.dds {
             let Some(ref dsn) = dd.dsn else { continue };
-            if !matches!(disp_status(dd.disposition.as_deref()), Some("OLD") | Some("SHR")) {
+            if !matches!(
+                disp_status(dd.disposition.as_deref()),
+                Some("OLD") | Some("SHR")
+            ) {
                 continue;
             }
             let norm = normalize_dsn(dsn);
@@ -902,7 +946,7 @@ fn wire_dataset_lifecycle(job: &JobNode, node_index: &HashMap<String, Value>, ct
         .collect();
     let mut by_dsn: HashMap<String, Vec<(usize, String)>> = HashMap::new();
 
-    for (nid, _node) in node_index {
+    for nid in node_index.keys() {
         if !nid.starts_with("Output:") {
             continue;
         }
@@ -916,7 +960,10 @@ fn wire_dataset_lifecycle(job: &JobNode, node_index: &HashMap<String, Value>, ct
             continue;
         }
         let order = step_order.get(step_name).copied().unwrap_or(0);
-        by_dsn.entry(norm.to_string()).or_default().push((order, nid.clone()));
+        by_dsn
+            .entry(norm.to_string())
+            .or_default()
+            .push((order, nid.clone()));
     }
 
     for entries in by_dsn.values_mut() {
@@ -977,11 +1024,10 @@ fn wire_dataset_lifecycle(job: &JobNode, node_index: &HashMap<String, Value>, ct
                 .to_lowercase()
                 .contains("members generated")
         });
-        if let (Some((_, d)), Some((_, c))) = (define_out, change_out) {
-            if d != c {
+        if let (Some((_, d)), Some((_, c))) = (define_out, change_out)
+            && d != c {
                 ctx.add_edge(d, c, "populate", false, Some("spine"));
             }
-        }
     }
 }
 
@@ -996,14 +1042,12 @@ fn attach_child_metadata(nodes: &mut [Value], edges: &[Value]) {
         }
     }
     for node in nodes.iter_mut() {
-        if let Some(nid) = node["id"].as_str() {
-            if let Some(kids) = child_map.get(nid) {
-                if let Some(obj) = node.as_object_mut() {
+        if let Some(nid) = node["id"].as_str()
+            && let Some(kids) = child_map.get(nid)
+                && let Some(obj) = node.as_object_mut() {
                     obj.insert("childIds".into(), json!(kids));
                     obj.insert("hasChildren".into(), json!(true));
                 }
-            }
-        }
     }
 }
 
@@ -1017,12 +1061,11 @@ struct DdGroup<'a> {
 fn group_dd_blocks(dds: &[DDNode]) -> Vec<DdGroup<'_>> {
     let mut groups: Vec<DdGroup<'_>> = Vec::new();
     for dd in dds {
-        if dd.name.to_uppercase() == "DD" {
-            if let Some(last) = groups.last_mut() {
+        if dd.name.to_uppercase() == "DD"
+            && let Some(last) = groups.last_mut() {
                 last.concat.push(dd);
                 continue;
             }
-        }
         groups.push(DdGroup {
             primary: dd,
             concat: Vec::new(),
@@ -1039,10 +1082,7 @@ fn collect_step_io_feeds(step: &StepNode) -> (Vec<Value>, Vec<Value>) {
 
     for group in group_dd_blocks(&step.exec_node.dds) {
         let primary = group.primary;
-        if primary.name.to_uppercase() == "DD"
-            && primary.dsn.is_none()
-            && group.concat.is_empty()
-        {
+        if primary.name.to_uppercase() == "DD" && primary.dsn.is_none() && group.concat.is_empty() {
             continue;
         }
 
@@ -1066,7 +1106,11 @@ fn collect_step_io_feeds(step: &StepNode) -> (Vec<Value>, Vec<Value>) {
                 let Some(side) = side_for_dsn_dd(dd) else {
                     continue;
                 };
-                let norm = dd.dsn.as_deref().map(normalize_dsn).unwrap_or_else(|| label.clone());
+                let norm = dd
+                    .dsn
+                    .as_deref()
+                    .map(normalize_dsn)
+                    .unwrap_or_else(|| label.clone());
                 let key = format!("{side}:{label}:{norm}");
                 if !seen.insert(key) {
                     continue;
@@ -1087,8 +1131,8 @@ fn collect_step_io_feeds(step: &StepNode) -> (Vec<Value>, Vec<Value>) {
                 }
             }
 
-            if let Some(ref instream) = dd.instream {
-                if !instream.lines.is_empty() {
+            if let Some(ref instream) = dd.instream
+                && !instream.lines.is_empty() {
                     let ikey = dd.name.to_uppercase();
                     if !instream_done.insert(ikey.clone()) {
                         continue;
@@ -1114,7 +1158,6 @@ fn collect_step_io_feeds(step: &StepNode) -> (Vec<Value>, Vec<Value>) {
                     }
                     inputs.push(feed);
                 }
-            }
         }
     }
 
@@ -1129,33 +1172,39 @@ fn build_dsn_feed(
     side: &str,
     group_primary: Option<&str>,
 ) -> Value {
-    let norm = dd.dsn.as_deref().map(normalize_dsn).unwrap_or_else(|| dd_label.to_string());
+    let norm = dd
+        .dsn
+        .as_deref()
+        .map(normalize_dsn)
+        .unwrap_or_else(|| dd_label.to_string());
     let mut node_type = feed_visual_type(dd, None);
     let (label, subtitle, h) = format_dd_feed_labels(dd_label, dd, side);
 
     if is_delete_disposition(dd.disposition.as_deref()) {
         node_type = "DeleteOperation".to_string();
-    } else if dd.dsn.as_deref().is_some_and(|d| parse_dsn(Some(d)).is_some_and(|i| i.is_gdg)) {
+    } else if dd
+        .dsn
+        .as_deref()
+        .is_some_and(|d| parse_dsn(Some(d)).is_some_and(|i| i.is_gdg))
+    {
         node_type = "GDG".to_string();
     }
 
     if let Some(gp) = group_primary {
         let gp_u = gp.to_uppercase();
-        if matches!(gp_u.as_str(), "STEPLIB" | "JOBLIB" | "APFELIB" | "SYSPROC") && dd.dsn.is_some() {
+        if matches!(gp_u.as_str(), "STEPLIB" | "JOBLIB" | "APFELIB" | "SYSPROC") && dd.dsn.is_some()
+        {
             node_type = "Library".to_string();
         }
     }
 
     let prefix = if side == "input" { "Input" } else { "Output" };
     let mut edge_label = semantic_edge_label(dd, side);
-    if let Some(info) = parse_dsn(dd.dsn.as_deref()) {
-        if info.is_temp
-            && side == "input"
-            && disp_status(dd.disposition.as_deref()) == Some("OLD")
+    if let Some(info) = parse_dsn(dd.dsn.as_deref())
+        && info.is_temp && side == "input" && disp_status(dd.disposition.as_deref()) == Some("OLD")
         {
             edge_label = "READS (PASS)".to_string();
         }
-    }
 
     let external_key = dd
         .dsn
@@ -1164,7 +1213,10 @@ fn build_dsn_feed(
         .map(|m| m.to_lowercase());
 
     let mut obj = Map::new();
-    obj.insert("id".into(), json!(format!("{prefix}:{step_name}:{dd_label}:{norm}")));
+    obj.insert(
+        "id".into(),
+        json!(format!("{prefix}:{step_name}:{dd_label}:{norm}")),
+    );
     obj.insert("label".into(), json!(label));
     obj.insert("type".into(), json!(node_type));
     obj.insert("w".into(), json!(IO_W));
@@ -1174,7 +1226,11 @@ fn build_dsn_feed(
     obj.insert("subtitle".into(), json!(subtitle));
     obj.insert(
         "tooltip".into(),
-        json!(if dd.dsn.is_some() { norm.clone() } else { subtitle.clone() }),
+        json!(if dd.dsn.is_some() {
+            norm.clone()
+        } else {
+            subtitle.clone()
+        }),
     );
     obj.insert("ddName".into(), json!(dd_label));
     if dd.dsn.is_some() {
@@ -1191,10 +1247,16 @@ fn build_dsn_feed(
 fn build_instream_feed(step_name: &str, dd: &DDNode) -> Value {
     let instream = dd.instream.as_ref().unwrap();
     let block_type = instream_block_type(&dd.name, &instream.lines);
-    let block_label = instream_block_label(&dd.name, &block_type, &instream.lines);
+    let block_label = instream_block_label(&dd.name, block_type, &instream.lines);
     let preview = instream_preview(&instream.lines, 36);
     let h = if block_type == "SQL" { 56 } else { FEED_ROW_H };
-    let tooltip = instream.lines.iter().take(8).cloned().collect::<Vec<_>>().join("\n");
+    let tooltip = instream
+        .lines
+        .iter()
+        .take(8)
+        .cloned()
+        .collect::<Vec<_>>()
+        .join("\n");
 
     json!({
         "id": format!("Input:{}:{}:INSTREAM", step_name, dd.name.to_uppercase()),
@@ -1238,7 +1300,15 @@ fn append_systsin_synthetic_feeds(
             continue;
         }
         let tail = parse_dsn(Some(&dsn))
-            .map(|i| i.base_name.rsplit('.').next().unwrap_or(&i.base_name).chars().take(12).collect::<String>())
+            .map(|i| {
+                i.base_name
+                    .rsplit('.')
+                    .next()
+                    .unwrap_or(&i.base_name)
+                    .chars()
+                    .take(12)
+                    .collect::<String>()
+            })
             .unwrap_or_else(|| norm.clone());
         inputs.push(json!({
             "id": format!("Input:{step_name}:SYSTSIN:{norm}"),
@@ -1263,7 +1333,15 @@ fn append_systsin_synthetic_feeds(
             continue;
         }
         let tail = parse_dsn(Some(&dsn))
-            .map(|i| i.base_name.rsplit('.').next().unwrap_or(&i.base_name).chars().take(12).collect::<String>())
+            .map(|i| {
+                i.base_name
+                    .rsplit('.')
+                    .next()
+                    .unwrap_or(&i.base_name)
+                    .chars()
+                    .take(12)
+                    .collect::<String>()
+            })
             .unwrap_or_else(|| norm.clone());
         outputs.push(json!({
             "id": format!("Output:{step_name}:SYSTSIN:{norm}"),
@@ -1289,7 +1367,9 @@ fn extract_systsin_io(step: &StepNode) -> (Vec<String>, Vec<String>) {
         if dd.name.to_uppercase() != "SYSTSIN" {
             continue;
         }
-        let Some(ref instream) = dd.instream else { continue };
+        let Some(ref instream) = dd.instream else {
+            continue;
+        };
         let lines: Vec<String> = instream
             .lines
             .iter()
@@ -1311,7 +1391,7 @@ fn extract_systsin_io(step: &StepNode) -> (Vec<String>, Vec<String>) {
                 outputs.push(lines[2].clone());
             }
             "REXXDIR" => {
-                let parts: Vec<&str> = lines[0].trim().split_whitespace().collect();
+                let parts: Vec<&str> = lines[0].split_whitespace().collect();
                 if parts.len() >= 2 {
                     inputs.push(parts[1].to_string());
                 }
@@ -1429,7 +1509,10 @@ fn next_step_target(job_name: &str, steps: &[StepNode], idx: usize, end_id: &str
 
 fn edge_kind(label: &str) -> &'static str {
     let u = label.to_uppercase();
-    if matches!(u.as_str(), "INPUT" | "SQL_SOURCE" | "READS" | "LOADS_LIBRARY") {
+    if matches!(
+        u.as_str(),
+        "INPUT" | "SQL_SOURCE" | "READS" | "LOADS_LIBRARY"
+    ) {
         "input"
     } else if matches!(
         u.as_str(),
@@ -1477,11 +1560,7 @@ fn sql_table_hint(lines: &[String]) -> Option<String> {
         .chars()
         .take_while(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '.')
         .collect();
-    if token.is_empty() {
-        None
-    } else {
-        Some(token)
-    }
+    if token.is_empty() { None } else { Some(token) }
 }
 
 fn instream_block_type(_dd_name: &str, lines: &[String]) -> &'static str {
@@ -1494,8 +1573,7 @@ fn instream_block_type(_dd_name: &str, lines: &[String]) -> &'static str {
 
 fn instream_block_label(dd_name: &str, block_type: &str, lines: &[String]) -> String {
     if block_type == "SQL" {
-        sql_table_hint(lines)
-            .unwrap_or_else(|| dd_name.to_uppercase())
+        sql_table_hint(lines).unwrap_or_else(|| dd_name.to_uppercase())
     } else {
         let preview = instream_preview(lines, 22);
         if preview == "(empty)" {
@@ -1588,11 +1666,10 @@ fn feed_visual_type(dd: &DDNode, block_type: Option<&str>) -> String {
     if is_delete_disposition(dd.disposition.as_deref()) {
         return "DeleteOperation".to_string();
     }
-    if let Some(ref dsn) = dd.dsn {
-        if parse_dsn(Some(dsn)).is_some_and(|i| i.is_gdg) {
+    if let Some(ref dsn) = dd.dsn
+        && parse_dsn(Some(dsn)).is_some_and(|i| i.is_gdg) {
             return "GDG".to_string();
         }
-    }
     if dd.is_sysout {
         return "LogOutput".to_string();
     }
@@ -1617,7 +1694,11 @@ fn semantic_edge_label(dd: &DDNode, _side: &str) -> String {
 }
 
 fn format_dd_feed_labels(dd_label: &str, dd: &DDNode, side: &str) -> (String, String, i32) {
-    let norm = dd.dsn.as_deref().map(normalize_dsn).unwrap_or_else(|| dd_label.to_string());
+    let norm = dd
+        .dsn
+        .as_deref()
+        .map(normalize_dsn)
+        .unwrap_or_else(|| dd_label.to_string());
     let label = dd_label.to_string();
     let mut lines: Vec<String> = Vec::new();
     let info = parse_dsn(dd.dsn.as_deref());
@@ -1640,13 +1721,11 @@ fn format_dd_feed_labels(dd_label: &str, dd: &DDNode, side: &str) -> (String, St
     if side == "output" && is_delete_disposition(dd.disposition.as_deref()) {
         lines.push("State: Removed".to_string());
     } else if side == "output"
-        && raw_parts.iter().any(|p| *p == "CATLG")
+        && raw_parts.contains(&"CATLG")
         && raw_parts.first().is_none_or(|p| p.is_empty())
     {
         lines.push("State: Created empty".to_string());
-    } else if side == "output"
-        && info.as_ref().is_some_and(|i| i.is_temp)
-        && disp.contains("PASS")
+    } else if side == "output" && info.as_ref().is_some_and(|i| i.is_temp) && disp.contains("PASS")
     {
         lines.push("PASS → CHANGE".to_string());
     } else if side == "input"

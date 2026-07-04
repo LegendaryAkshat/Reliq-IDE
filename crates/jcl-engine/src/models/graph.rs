@@ -6,7 +6,16 @@ use std::collections::HashMap;
 use super::source::SourceSpan;
 
 pub const NODE_TYPES: &[&str] = &[
-    "Job", "Step", "PROC", "Program", "Dataset", "LoadLibrary", "PSB", "DBD", "Utility", "DD",
+    "Job",
+    "Step",
+    "PROC",
+    "Program",
+    "Dataset",
+    "LoadLibrary",
+    "PSB",
+    "DBD",
+    "Utility",
+    "DD",
 ];
 
 pub const RELATIONSHIP_TYPES: &[&str] = &[

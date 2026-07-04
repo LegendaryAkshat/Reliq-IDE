@@ -33,8 +33,14 @@ pub fn expand_thru_range(
     target: &str,
     thru: &str,
 ) -> Vec<String> {
-    let t_idx = para_index.get(&target.to_uppercase()).copied().unwrap_or(usize::MAX);
-    let e_idx = para_index.get(&thru.to_uppercase()).copied().unwrap_or(usize::MAX);
+    let t_idx = para_index
+        .get(&target.to_uppercase())
+        .copied()
+        .unwrap_or(usize::MAX);
+    let e_idx = para_index
+        .get(&thru.to_uppercase())
+        .copied()
+        .unwrap_or(usize::MAX);
     if t_idx == usize::MAX || e_idx == usize::MAX {
         return if target.is_empty() {
             vec![]
@@ -76,7 +82,10 @@ fn last_control_line(para: &ParagraphNode) -> usize {
     lines.into_iter().max().unwrap_or(0)
 }
 
-pub fn paragraph_blocks_fallthrough(para: &ParagraphNode, thru_endpoints: &HashSet<String>) -> bool {
+pub fn paragraph_blocks_fallthrough(
+    para: &ParagraphNode,
+    thru_endpoints: &HashSet<String>,
+) -> bool {
     let name = para.name.to_uppercase();
     if para.stop_run || para.goback {
         return false;
@@ -111,8 +120,8 @@ pub fn paragraph_blocks_fallthrough(para: &ParagraphNode, thru_endpoints: &HashS
             .map(|p| p.span.line)
             .chain(para.loops.iter().map(|l| l.span.line))
             .collect();
-        if let Some(&max_nc) = non_goto_ctrl.iter().max() {
-            if max_nc >= last_ctrl
+        if let Some(&max_nc) = non_goto_ctrl.iter().max()
+            && max_nc >= last_ctrl
                 && !para
                     .performs
                     .iter()
@@ -122,7 +131,6 @@ pub fn paragraph_blocks_fallthrough(para: &ParagraphNode, thru_endpoints: &HashS
             {
                 return false;
             }
-        }
     }
     true
 }
@@ -156,12 +164,8 @@ pub fn build_thru_sequential_edges(
             if perf.is_goto || perf.thru.is_none() {
                 continue;
             }
-            let chain = expand_thru_range(
-                paragraphs,
-                &idx,
-                &perf.target,
-                perf.thru.as_ref().unwrap(),
-            );
+            let chain =
+                expand_thru_range(paragraphs, &idx, &perf.target, perf.thru.as_ref().unwrap());
             let visible: Vec<_> = chain.into_iter().filter(|n| !hidden.contains(n)).collect();
             for w in visible.windows(2) {
                 let (Some(from), Some(to)) = (w.first(), w.get(1)) else {

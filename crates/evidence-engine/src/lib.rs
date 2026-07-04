@@ -1,35 +1,37 @@
-pub mod ids;
-pub mod evidence;
-pub mod query;
-pub mod provider;
-pub mod collector;
-pub mod validator;
-pub mod ranking;
-pub mod explanation;
 pub mod bundle;
-pub mod provenance;
 pub mod cache;
+pub mod collector;
+pub mod evidence;
+pub mod explanation;
+pub mod ids;
+pub mod provenance;
+pub mod provider;
+pub mod query;
+pub mod ranking;
+pub mod validator;
 
 // Re-exports
-pub use ids::{EvidenceId, BundleId, FindingId, ConflictId};
-pub use evidence::{EvidenceType, AuthorityKind, AuthorityScore, EvidenceReference, EvidenceLink};
-pub use query::EvidenceQuery;
-pub use provider::{CandidateEvidence, EvidenceProvider, EvidenceProviderRegistry};
+pub use bundle::{EvidenceBundle, Finding};
+pub use cache::{BundleCache, EvidenceCache, QueryCache, RankingCache};
 pub use collector::EvidenceCollector;
-pub use validator::{EvidenceStatus, AuditedEvidence, Conflict, Assumption, UnansweredQuestion, EvidenceValidator};
-pub use ranking::{RankingPolicy, RankingExplanation, RankedEvidence, EvidenceRanker};
+pub use evidence::{AuthorityKind, AuthorityScore, EvidenceLink, EvidenceReference, EvidenceType};
 pub use explanation::EvidenceExplanation;
-pub use bundle::{Finding, EvidenceBundle};
-pub use provenance::{ProvenanceNode, ProvenanceGraph};
-pub use cache::{QueryCache, EvidenceCache, BundleCache, RankingCache};
+pub use ids::{BundleId, ConflictId, EvidenceId, FindingId};
+pub use provenance::{ProvenanceGraph, ProvenanceNode};
+pub use provider::{CandidateEvidence, EvidenceProvider, EvidenceProviderRegistry};
+pub use query::EvidenceQuery;
+pub use ranking::{EvidenceRanker, RankedEvidence, RankingExplanation, RankingPolicy};
+pub use validator::{
+    Assumption, AuditedEvidence, Conflict, EvidenceStatus, EvidenceValidator, UnansweredQuestion,
+};
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use chrono::Utc;
-    use std::sync::Arc;
     use reliq_knowledge::{Confidence, Provenance};
     use reliq_knowledge_graph::schema::NodeId;
+    use std::sync::Arc;
 
     struct MockEvidenceProvider;
 
@@ -43,7 +45,10 @@ mod tests {
             true
         }
 
-        async fn fetch_evidence(&self, _query: &EvidenceQuery) -> anyhow::Result<Vec<CandidateEvidence>> {
+        async fn fetch_evidence(
+            &self,
+            _query: &EvidenceQuery,
+        ) -> anyhow::Result<Vec<CandidateEvidence>> {
             let prov = Provenance::new_system("test", "test", "test", "123", "manual");
             Ok(vec![
                 CandidateEvidence {
@@ -77,7 +82,7 @@ mod tests {
                     provenance: prov,
                     reference: EvidenceReference::External("".to_string()),
                     authority_kind: AuthorityKind::Requirement,
-                }
+                },
             ])
         }
     }
@@ -157,11 +162,10 @@ mod tests {
             provenance: Provenance::new_system("test", "test", "test", "123", "manual"),
             confidence: Confidence::deterministic(),
         };
-        
+
         assert!(cache.get(&query).is_none());
         cache.insert(&query, mock_bundle.clone());
         let cached_bundle = cache.get(&query).unwrap();
         assert_eq!(cached_bundle.id, mock_bundle.id);
     }
 }
-

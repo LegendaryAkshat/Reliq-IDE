@@ -14,16 +14,15 @@ pub fn dependents_of<'a>(store: &'a EstateSnapshot, eid: &str) -> Vec<&'a Depend
 }
 
 pub fn entities_by_kind<'a>(store: &'a EstateSnapshot, kind: &str) -> Vec<&'a EstateEntity> {
-    store
-        .entities
-        .values()
-        .filter(|e| e.kind == kind)
-        .collect()
+    store.entities.values().filter(|e| e.kind == kind).collect()
 }
 
 pub fn find_entity_by_name<'a>(store: &'a EstateSnapshot, name: &str) -> Option<&'a EstateEntity> {
     let upper = name.trim().to_uppercase();
-    store.entities.values().find(|e| e.name.to_uppercase() == upper)
+    store
+        .entities
+        .values()
+        .find(|e| e.name.to_uppercase() == upper)
 }
 
 /// Resolve an estate entity by canonical id, then by name (preferring the requested kind).

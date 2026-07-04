@@ -22,6 +22,11 @@ reliq-runtime = { workspace = true }
 reliq-estate-engine = { workspace = true }
 reliq-cache-db = { workspace = true }
 reliq-config = { workspace = true }
+reliq-agents = { workspace = true }
+reliq-memory = { workspace = true }
+reliq-planner = { workspace = true }
+reliq-core = { workspace = true }
+tokio = { workspace = true }
 
 [dev-dependencies]
 tempfile = "3"

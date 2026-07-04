@@ -7,10 +7,10 @@ use regex::Regex;
 
 use crate::copy_catalog::CopyCatalog;
 use crate::models::{
-    ArithmeticStatement, AstRoot, CallStatement, ComputeStatement, Condition88Node,
-    CopyStatement, CopybookNode, ErrorHandlerNode, EvaluateStatement, ExecBlock, FileDefinition,
-    GoToStatement, IfStatement, IoOperation, LoopConstruct, MoveStatement, NormalizedLine,
-    ParagraphNode, PerformTarget, ProgramNode, SectionNode, SourceSpan, VariableNode,
+    ArithmeticStatement, AstRoot, CallStatement, ComputeStatement, Condition88Node, CopyStatement,
+    CopybookNode, ErrorHandlerNode, EvaluateStatement, ExecBlock, FileDefinition, GoToStatement,
+    IfStatement, IoOperation, LoopConstruct, MoveStatement, NormalizedLine, ParagraphNode,
+    PerformTarget, ProgramNode, SectionNode, SourceSpan, VariableNode,
 };
 use crate::normalize::normalize_source;
 
@@ -23,11 +23,37 @@ macro_rules! re {
 
 static PARA_EXCLUDED: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
     [
-        "END-IF", "END-EVALUATE", "END-PERFORM", "END-READ", "END-WRITE", "END-REWRITE",
-        "END-DELETE", "END-COMPUTE", "END-ADD", "END-SUBTRACT", "END-MULTIPLY", "END-DIVIDE",
-        "END-SEARCH", "END-CALL", "END-EXEC", "END-STRING", "END-UNSTRING", "END-SORT",
-        "END-MERGE", "END-START", "END-RECEIVE", "END-RETURN", "END-SEND", "ELSE", "WHEN",
-        "OTHER", "THEN", "NEXT", "SENTENCE", "GOBACK", "EXIT",
+        "END-IF",
+        "END-EVALUATE",
+        "END-PERFORM",
+        "END-READ",
+        "END-WRITE",
+        "END-REWRITE",
+        "END-DELETE",
+        "END-COMPUTE",
+        "END-ADD",
+        "END-SUBTRACT",
+        "END-MULTIPLY",
+        "END-DIVIDE",
+        "END-SEARCH",
+        "END-CALL",
+        "END-EXEC",
+        "END-STRING",
+        "END-UNSTRING",
+        "END-SORT",
+        "END-MERGE",
+        "END-START",
+        "END-RECEIVE",
+        "END-RETURN",
+        "END-SEND",
+        "ELSE",
+        "WHEN",
+        "OTHER",
+        "THEN",
+        "NEXT",
+        "SENTENCE",
+        "GOBACK",
+        "EXIT",
     ]
     .into_iter()
     .collect()
@@ -35,14 +61,81 @@ static PARA_EXCLUDED: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
 
 static COBOL_KWORDS: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
     [
-        "AND", "OR", "NOT", "IS", "ARE", "EQUAL", "GREATER", "LESS", "THAN", "SPACES", "SPACE",
-        "ZEROS", "ZEROES", "ZERO", "HIGH-VALUES", "HIGH-VALUE", "LOW-VALUES", "LOW-VALUE",
-        "QUOTES", "QUOTE", "TRUE", "FALSE", "NUMERIC", "ALPHABETIC", "POSITIVE", "NEGATIVE",
-        "WHEN", "UNTIL", "TIMES", "BY", "FROM", "INTO", "TO", "GIVING", "OF", "IN", "ON", "AT",
-        "AFTER", "BEFORE", "END", "IF", "ELSE", "THEN", "PERFORM", "CALL", "MOVE", "COMPUTE",
-        "ADD", "SUBTRACT", "MULTIPLY", "DIVIDE", "READ", "WRITE", "OPEN", "CLOSE", "STOP", "RUN",
-        "GOBACK", "GO", "EXIT", "EVALUATE", "SEARCH", "SET", "SORT", "MERGE", "CORRESPONDING",
-        "CORR", "ROUNDED", "REMAINDER", "VARYING", "FUNCTION", "REFERENCE", "CONTENT", "VALUE",
+        "AND",
+        "OR",
+        "NOT",
+        "IS",
+        "ARE",
+        "EQUAL",
+        "GREATER",
+        "LESS",
+        "THAN",
+        "SPACES",
+        "SPACE",
+        "ZEROS",
+        "ZEROES",
+        "ZERO",
+        "HIGH-VALUES",
+        "HIGH-VALUE",
+        "LOW-VALUES",
+        "LOW-VALUE",
+        "QUOTES",
+        "QUOTE",
+        "TRUE",
+        "FALSE",
+        "NUMERIC",
+        "ALPHABETIC",
+        "POSITIVE",
+        "NEGATIVE",
+        "WHEN",
+        "UNTIL",
+        "TIMES",
+        "BY",
+        "FROM",
+        "INTO",
+        "TO",
+        "GIVING",
+        "OF",
+        "IN",
+        "ON",
+        "AT",
+        "AFTER",
+        "BEFORE",
+        "END",
+        "IF",
+        "ELSE",
+        "THEN",
+        "PERFORM",
+        "CALL",
+        "MOVE",
+        "COMPUTE",
+        "ADD",
+        "SUBTRACT",
+        "MULTIPLY",
+        "DIVIDE",
+        "READ",
+        "WRITE",
+        "OPEN",
+        "CLOSE",
+        "STOP",
+        "RUN",
+        "GOBACK",
+        "GO",
+        "EXIT",
+        "EVALUATE",
+        "SEARCH",
+        "SET",
+        "SORT",
+        "MERGE",
+        "CORRESPONDING",
+        "CORR",
+        "ROUNDED",
+        "REMAINDER",
+        "VARYING",
+        "FUNCTION",
+        "REFERENCE",
+        "CONTENT",
+        "VALUE",
         "ALL",
     ]
     .into_iter()
@@ -105,7 +198,13 @@ fn get_var_mut<'a>(
     if path.is_empty() {
         return None;
     }
-    let roots = section_vars_mut(sec, working_storage, linkage_section, local_storage, file_section_vars);
+    let roots = section_vars_mut(
+        sec,
+        working_storage,
+        linkage_section,
+        local_storage,
+        file_section_vars,
+    );
     let mut node = roots.get_mut(path[0])?;
     for &idx in &path[1..] {
         node = node.children.get_mut(idx)?;
@@ -124,7 +223,13 @@ fn get_var<'a>(
     if path.is_empty() {
         return None;
     }
-    let roots = section_vars(sec, working_storage, linkage_section, local_storage, file_section_vars);
+    let roots = section_vars(
+        sec,
+        working_storage,
+        linkage_section,
+        local_storage,
+        file_section_vars,
+    );
     let mut node = roots.get(path[0])?;
     for &idx in &path[1..] {
         node = node.children.get(idx)?;
@@ -161,7 +266,9 @@ fn parse_exec_block(lines: &[String], kind: &str, span: SourceSpan) -> ExecBlock
         for cap in re!(r"(?i)\bINCLUDE\s+([A-Z0-9_-]+)").captures_iter(&upper) {
             includes.push(cap.get(1).unwrap().as_str().to_uppercase());
         }
-        for kw in ["SELECT", "INSERT", "UPDATE", "DELETE", "DECLARE", "INCLUDE", "MERGE", "FETCH"] {
+        for kw in [
+            "SELECT", "INSERT", "UPDATE", "DELETE", "DECLARE", "INCLUDE", "MERGE", "FETCH",
+        ] {
             if upper.contains(kw) {
                 command = Some(kw.to_string());
                 break;
@@ -172,7 +279,9 @@ fn parse_exec_block(lines: &[String], kind: &str, span: SourceSpan) -> ExecBlock
         includes.sort();
         includes.dedup();
     } else if kind == "DLI" {
-        if let Some(m) = re!(r"(?i)\b(GN|GNP|GU|GHU|ISRT|REPL|DLET|CHKP|PCBCHK|ROLL|ROLLB)\b").captures(&upper) {
+        if let Some(m) =
+            re!(r"(?i)\b(GN|GNP|GU|GHU|ISRT|REPL|DLET|CHKP|PCBCHK|ROLL|ROLLB)\b").captures(&upper)
+        {
             command = Some(m.get(1).unwrap().as_str().to_uppercase());
         }
         if let Some(m) = re!(r"(?i)\bUSING\s+([A-Z0-9_-]+)").captures(&full) {
@@ -202,34 +311,38 @@ fn parse_exec_block(lines: &[String], kind: &str, span: SourceSpan) -> ExecBlock
 
 fn apply_var_clauses(var: &mut VariableNode, clause_text: &str) {
     let upper = clause_text.to_uppercase();
-    if var.pic.is_none() {
-        if let Some(m) = re!(r"(?i)\bPIC(?:TURE)?\s+(?:IS\s+)?([^\s.]+(?:\([^)]+\))?[^\s.]*)").captures(clause_text) {
+    if var.pic.is_none()
+        && let Some(m) = re!(r"(?i)\bPIC(?:TURE)?\s+(?:IS\s+)?([^\s.]+(?:\([^)]+\))?[^\s.]*)")
+            .captures(clause_text)
+        {
             var.pic = Some(m.get(1).unwrap().as_str().to_string());
         }
-    }
-    if var.value.is_none() {
-        if let Some(m) = re!(r"(?i)\bVALUE\s+(?:IS\s+)?(.+?)\.?\s*$").captures(clause_text) {
-            var.value = Some(m.get(1).unwrap().as_str().trim().trim_matches(['\'', '"']).to_string());
+    if var.value.is_none()
+        && let Some(m) = re!(r"(?i)\bVALUE\s+(?:IS\s+)?(.+?)\.?\s*$").captures(clause_text) {
+            var.value = Some(
+                m.get(1)
+                    .unwrap()
+                    .as_str()
+                    .trim()
+                    .trim_matches(['\'', '"'])
+                    .to_string(),
+            );
         }
-    }
-    if var.redefines.is_none() {
-        if let Some(m) = re!(r"(?i)\bREDEFINES\s+([A-Z0-9_-]+)").captures(&upper) {
+    if var.redefines.is_none()
+        && let Some(m) = re!(r"(?i)\bREDEFINES\s+([A-Z0-9_-]+)").captures(&upper) {
             var.redefines = Some(m.get(1).unwrap().as_str().to_uppercase());
         }
-    }
-    if var.occurs.is_none() {
-        if let Some(m) = re!(r"(?i)\bOCCURS\s+(\d+)(?:\s+TO\s+(\d+))?\s+TIMES?").captures(&upper) {
+    if var.occurs.is_none()
+        && let Some(m) = re!(r"(?i)\bOCCURS\s+(\d+)(?:\s+TO\s+(\d+))?\s+TIMES?").captures(&upper) {
             var.occurs = m.get(1).and_then(|g| g.as_str().parse().ok());
             var.occurs_max = m.get(2).and_then(|g| g.as_str().parse().ok());
         }
-    }
-    if var.occurs_depending.is_none() {
-        if let Some(m) = re!(r"(?i)\bDEPENDING\s+ON\s+([A-Z0-9_-]+)").captures(&upper) {
+    if var.occurs_depending.is_none()
+        && let Some(m) = re!(r"(?i)\bDEPENDING\s+ON\s+([A-Z0-9_-]+)").captures(&upper) {
             var.occurs_depending = Some(m.get(1).unwrap().as_str().to_uppercase());
         }
-    }
-    if var.indexed_by.is_empty() {
-        if let Some(m) = re!(r"(?i)\bINDEXED\s+BY\s+([A-Z0-9_,\s-]+?)\.?\s*$").captures(&upper) {
+    if var.indexed_by.is_empty()
+        && let Some(m) = re!(r"(?i)\bINDEXED\s+BY\s+([A-Z0-9_,\s-]+?)\.?\s*$").captures(&upper) {
             var.indexed_by = m
                 .get(1)
                 .unwrap()
@@ -239,12 +352,10 @@ fn apply_var_clauses(var: &mut VariableNode, clause_text: &str) {
                 .filter(|s| !s.is_empty())
                 .collect();
         }
-    }
-    if var.usage.is_none() {
-        if let Some(m) = re!(r"(?i)\bUSAGE\s+(?:IS\s+)?([A-Z0-9-]+)").captures(&upper) {
+    if var.usage.is_none()
+        && let Some(m) = re!(r"(?i)\bUSAGE\s+(?:IS\s+)?([A-Z0-9-]+)").captures(&upper) {
             var.usage = Some(m.get(1).unwrap().as_str().to_uppercase());
         }
-    }
 }
 
 fn infer_program_type(program: &ProgramNode) -> Option<String> {
@@ -384,11 +495,20 @@ pub fn build_ast_from_normalized(
         }
 
         if let Some(m) = re!(r"(?i)\bAUTHOR\s*\.?\s*(.+)").captures(text) {
-            author = Some(m.get(1).unwrap().as_str().trim().trim_end_matches('.').to_string());
+            author = Some(
+                m.get(1)
+                    .unwrap()
+                    .as_str()
+                    .trim()
+                    .trim_end_matches('.')
+                    .to_string(),
+            );
             continue;
         }
 
-        if let Some(dm) = re!(r"(?i)^(IDENTIFICATION|ENVIRONMENT|DATA|PROCEDURE)\s+DIVISION\b").captures(text.trim()) {
+        if let Some(dm) = re!(r"(?i)^(IDENTIFICATION|ENVIRONMENT|DATA|PROCEDURE)\s+DIVISION\b")
+            .captures(text.trim())
+        {
             current_division = Some(dm.get(1).unwrap().as_str().to_uppercase());
             current_para = None;
             current_data_section = None;
@@ -402,20 +522,24 @@ pub fn build_ast_from_normalized(
             continue;
         }
 
-        if let Some(sm) = re!(r"(?i)^([A-Z0-9][A-Z0-9-]*)\s+SECTION\s*\.?\s*$").captures(text.trim()) {
+        if let Some(sm) =
+            re!(r"(?i)^([A-Z0-9][A-Z0-9-]*)\s+SECTION\s*\.?\s*$").captures(text.trim())
+        {
             let sname = sm.get(1).unwrap().as_str().to_uppercase();
             if current_division.as_deref() == Some("DATA") {
-                current_data_section = Some(if sname.contains("WORKING-STORAGE") || sname == "WORKING-STORAGE" {
-                    "WORKING-STORAGE".to_string()
-                } else if sname.contains("LINKAGE") {
-                    "LINKAGE".to_string()
-                } else if sname.contains("LOCAL-STORAGE") {
-                    "LOCAL-STORAGE".to_string()
-                } else if sname.contains("FILE") {
-                    "FILE".to_string()
-                } else {
-                    sname.clone()
-                });
+                current_data_section = Some(
+                    if sname.contains("WORKING-STORAGE") || sname == "WORKING-STORAGE" {
+                        "WORKING-STORAGE".to_string()
+                    } else if sname.contains("LINKAGE") {
+                        "LINKAGE".to_string()
+                    } else if sname.contains("LOCAL-STORAGE") {
+                        "LOCAL-STORAGE".to_string()
+                    } else if sname.contains("FILE") {
+                        "FILE".to_string()
+                    } else {
+                        sname.clone()
+                    },
+                );
                 pending_var = None;
                 var_stack.clear();
             } else {
@@ -433,23 +557,20 @@ pub fn build_ast_from_normalized(
             continue;
         }
 
-        if re!(r"(?i)\bEND-IF\b").is_match(&upper) {
-            if let Some(&idx) = if_stack.last() {
-                if let Some(para) = current_para.as_mut() {
-                    if idx < para.if_statements.len() {
+        if re!(r"(?i)\bEND-IF\b").is_match(&upper)
+            && let Some(&idx) = if_stack.last() {
+                if let Some(para) = current_para.as_mut()
+                    && idx < para.if_statements.len() {
                         para.if_statements[idx].line_end = span.line;
                     }
-                }
                 if_stack.pop();
             }
-        }
         if re!(r"(?i)\bEND-EVALUATE\b").is_match(&upper) {
             if let Some(&idx) = evaluate_stack.last() {
-                if let Some(para) = current_para.as_mut() {
-                    if idx < para.evaluate_statements.len() {
+                if let Some(para) = current_para.as_mut()
+                    && idx < para.evaluate_statements.len() {
                         para.evaluate_statements[idx].line_end = span.line;
                     }
-                }
                 evaluate_stack.pop();
             }
             current_when = None;
@@ -457,7 +578,9 @@ pub fn build_ast_from_normalized(
 
         if let Some(pm) = re!(r"(?i)^([A-Z0-9][A-Z0-9-]*)\s*\.\s*$").captures(text.trim()) {
             let pname = pm.get(1).unwrap().as_str().to_uppercase();
-            if current_division.as_deref() == Some("PROCEDURE") && !PARA_EXCLUDED.contains(pname.as_str()) {
+            if current_division.as_deref() == Some("PROCEDURE")
+                && !PARA_EXCLUDED.contains(pname.as_str())
+            {
                 if in_procedure_using {
                     in_procedure_using = false;
                     continue;
@@ -465,11 +588,10 @@ pub fn build_ast_from_normalized(
                 if let Some(mut para) = current_para.take() {
                     para.line_end = span.line.saturating_sub(1);
                     paragraphs.push(para);
-                    if let Some(sec) = current_section.as_mut() {
-                        if let Some(last) = paragraphs.last() {
+                    if let Some(sec) = current_section.as_mut()
+                        && let Some(last) = paragraphs.last() {
                             sec.paragraphs.push(last.clone());
                         }
-                    }
                 }
                 current_para = Some(ParagraphNode {
                     name: pname,
@@ -484,20 +606,21 @@ pub fn build_ast_from_normalized(
             }
         }
 
-        if current_division.as_deref() == Some("PROCEDURE") {
-            if let Some(pt_idx) = pending_perform_thru {
-                if let Some(m) = re!(r"(?i)^\s*(?:THRU|THROUGH)\s+([A-Z0-9][A-Z0-9-]*)\s*\.?\s*$").captures(text.trim()) {
-                    if let Some(para) = current_para.as_mut() {
-                        if pt_idx < para.performs.len() {
-                            para.performs[pt_idx].thru = Some(m.get(1).unwrap().as_str().to_uppercase());
+        if current_division.as_deref() == Some("PROCEDURE")
+            && let Some(pt_idx) = pending_perform_thru {
+                if let Some(m) = re!(r"(?i)^\s*(?:THRU|THROUGH)\s+([A-Z0-9][A-Z0-9-]*)\s*\.?\s*$")
+                    .captures(text.trim())
+                {
+                    if let Some(para) = current_para.as_mut()
+                        && pt_idx < para.performs.len() {
+                            para.performs[pt_idx].thru =
+                                Some(m.get(1).unwrap().as_str().to_uppercase());
                         }
-                    }
                     pending_perform_thru = None;
                     continue;
                 }
                 pending_perform_thru = None;
             }
-        }
 
         if let Some(cm) = re!(r#"(?i)\bCOPY\s+(?:'([^']+)'|"([^"]+)"|([A-Z0-9_-]+))(?:\s+OF\s+([A-Z0-9_-]+))?(?:\s+REPLACING\s+(.+?))?\.?"#).captures(&upper) {
             let cname = cm
@@ -522,7 +645,11 @@ pub fn build_ast_from_normalized(
             exec_buffer.push(text.clone());
             if re!(r"(?i)\bEND-EXEC\b").is_match(&upper) {
                 let kind = exec_kind.take().unwrap();
-                let block = parse_exec_block(&exec_buffer, &kind, exec_span.clone().unwrap_or(span.clone()));
+                let block = parse_exec_block(
+                    &exec_buffer,
+                    &kind,
+                    exec_span.clone().unwrap_or(span.clone()),
+                );
                 store_exec(block, &mut current_para, &mut program_exec_blocks);
                 exec_buffer.clear();
                 exec_span = None;
@@ -536,7 +663,11 @@ pub fn build_ast_from_normalized(
             exec_buffer = vec![text.clone()];
             if re!(r"(?i)\bEND-EXEC\b").is_match(&upper) {
                 let kind = exec_kind.take().unwrap();
-                let block = parse_exec_block(&exec_buffer, &kind, exec_span.clone().unwrap_or(span.clone()));
+                let block = parse_exec_block(
+                    &exec_buffer,
+                    &kind,
+                    exec_span.clone().unwrap_or(span.clone()),
+                );
                 store_exec(block, &mut current_para, &mut program_exec_blocks);
                 exec_buffer.clear();
                 exec_span = None;
@@ -545,7 +676,9 @@ pub fn build_ast_from_normalized(
         }
 
         if current_division.as_deref() == Some("DATA") && current_data_section.is_some() {
-            if let Some(lm) = re!(r"(?i)^\s*(\d{1,2})\s+([A-Z0-9][A-Z0-9-]*|FILLER)\s*(.*?)\.?\s*$").captures(text) {
+            if let Some(lm) = re!(r"(?i)^\s*(\d{1,2})\s+([A-Z0-9][A-Z0-9-]*|FILLER)\s*(.*?)\.?\s*$")
+                .captures(text)
+            {
                 let level: u8 = lm.get(1).unwrap().as_str().parse().unwrap_or(0);
                 let vname = lm.get(2).unwrap().as_str().to_uppercase();
                 let clauses = lm.get(3).map(|m| m.as_str().trim()).unwrap_or("");
@@ -555,7 +688,8 @@ pub fn build_ast_from_normalized(
                         .captures(clauses)
                         .or_else(|| re!(r"(?i)\bVALUE\s+(?:IS\s+)?(.+?)\.?\s*$").captures(clauses));
                     let raw_vals = vm.map(|m| m.get(1).unwrap().as_str().trim()).unwrap_or("");
-                    let parts: Vec<&str> = raw_vals.trim_end_matches('.').split_whitespace().collect();
+                    let parts: Vec<&str> =
+                        raw_vals.trim_end_matches('.').split_whitespace().collect();
                     let mut vals = Vec::new();
                     let mut thru_vals = Vec::new();
                     let mut i = 0;
@@ -572,8 +706,15 @@ pub fn build_ast_from_normalized(
                         }
                     }
                     let parent = last_non88_var.as_ref().and_then(|(sec, path)| {
-                        get_var(*sec, path, &working_storage, &linkage_section, &local_storage, &file_section_vars)
-                            .map(|v| v.name.clone())
+                        get_var(
+                            *sec,
+                            path,
+                            &working_storage,
+                            &linkage_section,
+                            &local_storage,
+                            &file_section_vars,
+                        )
+                        .map(|v| v.name.clone())
                     });
                     let cond = Condition88Node {
                         name: vname.clone(),
@@ -684,8 +825,8 @@ pub fn build_ast_from_normalized(
             }
 
             if pending_var.is_some() && !re!(r"(?i)^\s*(\d{1,2})\s+").is_match(text) {
-                if let Some((sec, path)) = pending_var.clone() {
-                    if let Some(v) = get_var_mut(
+                if let Some((sec, path)) = pending_var.clone()
+                    && let Some(v) = get_var_mut(
                         sec,
                         &path,
                         &mut working_storage,
@@ -695,12 +836,14 @@ pub fn build_ast_from_normalized(
                     ) {
                         apply_var_clauses(v, text);
                     }
-                }
                 continue;
             }
         }
 
-        if let Some(callm) = re!(r#"(?i)\bCALL\s+(?:['"]([^'"]+)['"]|([A-Z0-9_-]+))(?:\s+USING\s+(.+))?"#).captures(text) {
+        if let Some(callm) =
+            re!(r#"(?i)\bCALL\s+(?:['"]([^'"]+)['"]|([A-Z0-9_-]+))(?:\s+USING\s+(.+))?"#)
+                .captures(text)
+        {
             let prog = callm
                 .get(1)
                 .or_else(|| callm.get(2))
@@ -747,7 +890,9 @@ pub fn build_ast_from_normalized(
             continue;
         }
 
-        if re!(r"(?i)\bGOBACK\b").is_match(&upper) || re!(r"(?i)\bEXIT\s+PROGRAM\b").is_match(&upper) {
+        if re!(r"(?i)\bGOBACK\b").is_match(&upper)
+            || re!(r"(?i)\bEXIT\s+PROGRAM\b").is_match(&upper)
+        {
             if let Some(para) = current_para.as_mut() {
                 para.goback = true;
             }
@@ -771,13 +916,11 @@ pub fn build_ast_from_normalized(
         }
 
         if !if_stack.is_empty() && re!(r"(?i)^\s*ELSE\b").is_match(text.trim()) {
-            if let Some(para) = current_para.as_mut() {
-                if let Some(&idx) = if_stack.last() {
-                    if idx < para.if_statements.len() {
+            if let Some(para) = current_para.as_mut()
+                && let Some(&idx) = if_stack.last()
+                    && idx < para.if_statements.len() {
                         para.if_statements[idx].has_else = true;
                     }
-                }
-            }
             continue;
         }
 
@@ -801,21 +944,19 @@ pub fn build_ast_from_normalized(
         if let Some(wm) = re!(r"(?i)^\s*WHEN\s+(.+?)\s*$").captures(text.trim()) {
             if !evaluate_stack.is_empty() {
                 current_when = Some(wm.get(1).unwrap().as_str().trim().to_string());
-                if let Some(para) = current_para.as_mut() {
-                    if let Some(&idx) = evaluate_stack.last() {
-                        if idx < para.evaluate_statements.len() {
+                if let Some(para) = current_para.as_mut()
+                    && let Some(&idx) = evaluate_stack.last()
+                        && idx < para.evaluate_statements.len() {
                             para.evaluate_statements[idx]
                                 .when_clauses
                                 .push(current_when.clone().unwrap());
                         }
-                    }
-                }
             }
             continue;
         }
 
-        if re!(r"(?i)\bON\s+SIZE\s+ERROR\b").is_match(&upper) {
-            if let Some(para) = current_para.as_mut() {
+        if re!(r"(?i)\bON\s+SIZE\s+ERROR\b").is_match(&upper)
+            && let Some(para) = current_para.as_mut() {
                 let ctx = if upper.contains("READ") {
                     "READ"
                 } else if upper.contains("WRITE") {
@@ -830,10 +971,9 @@ pub fn build_ast_from_normalized(
                     handler_paragraph: None,
                 });
             }
-        }
 
-        if re!(r"(?i)\bINVALID\s+KEY\b").is_match(&upper) {
-            if let Some(para) = current_para.as_mut() {
+        if re!(r"(?i)\bINVALID\s+KEY\b").is_match(&upper)
+            && let Some(para) = current_para.as_mut() {
                 let ctx = para
                     .io_ops
                     .last()
@@ -846,13 +986,11 @@ pub fn build_ast_from_normalized(
                     handler_paragraph: None,
                 });
             }
-        }
 
         if re!(r"(?i)\bAT\s+END\b").is_match(&upper)
             && !re!(r"(?i)\bAT\s+END\s+PERFORM\b").is_match(&upper)
             && !upper.contains("SEARCH")
-        {
-            if let Some(para) = current_para.as_mut() {
+            && let Some(para) = current_para.as_mut() {
                 para.error_handlers.push(ErrorHandlerNode {
                     handler_type: "AT_END".to_string(),
                     context: "READ".to_string(),
@@ -860,9 +998,11 @@ pub fn build_ast_from_normalized(
                     handler_paragraph: None,
                 });
             }
-        }
 
-        if let Some(iom) = re!(r"(?i)\b(OPEN|CLOSE|READ|WRITE|REWRITE|DELETE|START)\s+([A-Z0-9_-]+)").captures(&upper) {
+        if let Some(iom) =
+            re!(r"(?i)\b(OPEN|CLOSE|READ|WRITE|REWRITE|DELETE|START)\s+([A-Z0-9_-]+)")
+                .captures(&upper)
+        {
             let op = IoOperation {
                 operation: iom.get(1).unwrap().as_str().to_uppercase(),
                 file_name: iom.get(2).unwrap().as_str().to_uppercase(),
@@ -913,7 +1053,11 @@ pub fn build_ast_from_normalized(
             continue;
         }
 
-        if let Some(pf) = re!(r"(?i)\bPERFORM\s+([A-Z0-9][A-Z0-9-]*)(?:\s+(?:THRU|THROUGH)\s+([A-Z0-9][A-Z0-9-]*))?").captures(&upper) {
+        if let Some(pf) = re!(
+            r"(?i)\bPERFORM\s+([A-Z0-9][A-Z0-9-]*)(?:\s+(?:THRU|THROUGH)\s+([A-Z0-9][A-Z0-9-]*))?"
+        )
+        .captures(&upper)
+        {
             let thru_val = pf.get(2).map(|m| m.as_str().to_uppercase());
             if let Some(para) = current_para.as_mut() {
                 let idx = para.performs.len();
@@ -929,7 +1073,10 @@ pub fn build_ast_from_normalized(
             continue;
         }
 
-        if let Some(movm) = re!(r"(?i)\bMOVE\s+(CORRESPONDING\s+)?(.+?)\s+TO\s+(.+?)(?:\s+END-MOVE|\.?\s*)$").captures(text) {
+        if let Some(movm) =
+            re!(r"(?i)\bMOVE\s+(CORRESPONDING\s+)?(.+?)\s+TO\s+(.+?)(?:\s+END-MOVE|\.?\s*)$")
+                .captures(text)
+        {
             if let Some(para) = current_para.as_mut() {
                 para.moves.push(MoveStatement {
                     sources: split_items(movm.get(2).unwrap().as_str()),
@@ -1028,8 +1175,10 @@ pub fn build_ast_from_normalized(
             continue;
         }
 
-        if current_division.as_deref() == Some("ENVIRONMENT") || upper.contains("FILE-CONTROL") {
-            if let Some(sel) = re!(r"(?i)\bSELECT\s+([A-Z0-9_-]+)\s+ASSIGN\s+TO\s+([A-Z0-9_-]+)").captures(&upper) {
+        if (current_division.as_deref() == Some("ENVIRONMENT") || upper.contains("FILE-CONTROL"))
+            && let Some(sel) =
+                re!(r"(?i)\bSELECT\s+([A-Z0-9_-]+)\s+ASSIGN\s+TO\s+([A-Z0-9_-]+)").captures(&upper)
+            {
                 files.push(FileDefinition {
                     name: sel.get(1).unwrap().as_str().to_uppercase(),
                     assign_to: Some(sel.get(2).unwrap().as_str().to_uppercase()),
@@ -1039,12 +1188,14 @@ pub fn build_ast_from_normalized(
                 pending_file = Some(files.len() - 1);
                 continue;
             }
-        }
 
         if current_division.as_deref() == Some("DATA") || pending_file.is_some() {
             if let Some(fd) = re!(r"(?i)\bFD\s+([A-Z0-9_-]+)").captures(&upper) {
                 let fname = fd.get(1).unwrap().as_str().to_uppercase();
-                if let Some(idx) = files.iter().position(|f| f.name == fname || f.fd_name.as_deref() == Some(&fname)) {
+                if let Some(idx) = files
+                    .iter()
+                    .position(|f| f.name == fname || f.fd_name.as_deref() == Some(&fname))
+                {
                     files[idx].fd_name = Some(fname);
                 } else {
                     files.push(FileDefinition {
@@ -1094,7 +1245,10 @@ pub fn build_ast_from_normalized(
 
     if is_copybook || (!has_program_id && !copies.is_empty() && paragraphs.is_empty()) {
         let cb_name = if member_name.is_empty() {
-            copies.first().map(|c| c.name.clone()).unwrap_or_else(|| "COPYBOOK".to_string())
+            copies
+                .first()
+                .map(|c| c.name.clone())
+                .unwrap_or_else(|| "COPYBOOK".to_string())
         } else {
             member_name.to_uppercase()
         };
@@ -1178,8 +1332,8 @@ pub fn parse_cobol_source(
         }
     }
 
-    if let AstRoot::Program(ref prog) = root {
-        if prog.paragraphs.is_empty() && prog.copies.is_empty() && prog.files.is_empty() {
+    if let AstRoot::Program(ref prog) = root
+        && prog.paragraphs.is_empty() && prog.copies.is_empty() && prog.files.is_empty() {
             errors.push(format!(
                 "No COBOL structure detected in {}",
                 if member_name.is_empty() {
@@ -1189,7 +1343,6 @@ pub fn parse_cobol_source(
                 }
             ));
         }
-    }
 
     (root, errors)
 }

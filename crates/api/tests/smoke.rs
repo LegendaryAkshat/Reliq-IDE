@@ -1,3 +1,4 @@
+#![allow(clippy::unnecessary_unwrap)]
 use std::collections::HashMap;
 use std::io::Write;
 use std::thread;
@@ -47,13 +48,7 @@ fn setup_fixture() -> (tempfile::TempDir, String) {
 
 #[test]
 fn health_endpoint_ok() {
-    let resp = dispatch(
-        "GET".into(),
-        "/health".into(),
-        None,
-        None,
-    )
-    .expect("health");
+    let resp = dispatch("GET".into(), "/health".into(), None, None).expect("health");
     assert_eq!(resp["status"], "ok");
 }
 
@@ -217,7 +212,8 @@ fn ai_settings_roundtrip() {
         Some(json!({ "clear_key": true })),
     );
 
-    let get = dispatch("GET".into(), "/v1/settings/ai".into(), None, None).expect("get ai settings");
+    let get =
+        dispatch("GET".into(), "/v1/settings/ai".into(), None, None).expect("get ai settings");
     assert!(get["provider"].is_string());
     if std::env::var("OPENAI_API_KEY").is_err() && std::env::var("OPENAI_KEY").is_err() {
         assert_eq!(get["configured"].as_bool(), Some(false));
@@ -265,10 +261,7 @@ fn chat_stream_without_key_uses_graph_fallback() {
     )
     .expect("chat stream");
     let events = stream["events"].as_array().expect("events");
-    let combined: String = events
-        .iter()
-        .filter_map(|e| e["token"].as_str())
-        .collect();
+    let combined: String = events.iter().filter_map(|e| e["token"].as_str()).collect();
     assert!(
         !combined.contains("OPENAI_KEY") && !combined.contains("OPENAI_API_KEY"),
         "stream should not hard-fail with env message: {combined}"
@@ -427,18 +420,12 @@ fn rag_ensure_respects_embeddings_config() {
 
     if embeddings {
         assert!(
-            matches!(
-                ensure["status"].as_str(),
-                Some("building") | Some("ready")
-            ),
+            matches!(ensure["status"].as_str(), Some("building") | Some("ready")),
             "unexpected ensure status with embeddings: {ensure}"
         );
     } else {
         assert!(
-            matches!(
-                ensure["status"].as_str(),
-                Some("building") | Some("ready")
-            ),
+            matches!(ensure["status"].as_str(), Some("building") | Some("ready")),
             "lexical ensure should run without embeddings, got: {ensure}"
         );
     }
@@ -632,7 +619,8 @@ fn chat_open_ended_returns_retrieval_hits() {
     .expect("chat");
     let answer = chat["answer"].as_str().unwrap_or("");
     assert!(
-        answer.contains("Based on the estate knowledge graph") || answer.contains("Programs related to"),
+        answer.contains("Based on the estate knowledge graph")
+            || answer.contains("Programs related to"),
         "expected retrieval-formatted answer, got: {answer}"
     );
     assert!(
@@ -702,5 +690,8 @@ fn chat_overview_returns_estate_summary_not_regex_noise() {
             && !answer.contains("You may not use this file except in compliance"),
         "should not include regex noise: {answer}"
     );
-    assert!(chat.get("rag_mode").is_some(), "chat should include rag_mode: {chat}");
+    assert!(
+        chat.get("rag_mode").is_some(),
+        "chat should include rag_mode: {chat}"
+    );
 }

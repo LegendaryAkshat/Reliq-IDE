@@ -252,6 +252,9 @@ pub struct RunRecord {
     pub manifest_json: String,
     /// Creation timestamp (RFC 3339).
     pub created_at: String,
+    /// JSON serialized execution fingerprints produced in this run.
+    #[serde(default)]
+    pub execution_fingerprints: Vec<(ExecutionFingerprintId, String)>,
 }
 
 /// Persistence for execution runs.
@@ -264,10 +267,15 @@ pub trait ExecutionRepository: Send + Sync {
 
 /// Persistence for immutable artifacts.
 pub trait ArtifactRepository: Send + Sync {
-    /// Persists a new immutable artifact. Fails if the id already exists.
+    /// Stores an immutable artifact. Fails if the id already exists.
     fn store(&self, artifact: &ImmutableArtifact) -> Result<()>;
-    /// Loads an artifact by id.
+    /// Fetches an immutable artifact by id.
     fn get(&self, id: &ArtifactId) -> Result<ImmutableArtifact>;
+    /// Looks up an artifact by fingerprint ID.
+    fn lookup_fingerprint(
+        &self,
+        fingerprint_id: &ExecutionFingerprintId,
+    ) -> Result<Option<ArtifactId>>;
 }
 
 /// Persistence for facts and their statuses.

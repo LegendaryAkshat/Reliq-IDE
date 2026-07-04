@@ -1,8 +1,8 @@
 use std::collections::HashSet;
 use std::time::Instant;
 
-use reliq_workspace::{entities_by_kind, EstateSnapshot};
-use serde_json::{json, Value};
+use reliq_workspace::{EstateSnapshot, entities_by_kind};
+use serde_json::{Value, json};
 
 use crate::scoring::{confidence_label, entry_score};
 
@@ -19,9 +19,9 @@ pub fn discover_entry_points(store: &EstateSnapshot, max_results: usize) -> Valu
                 .get("program")
                 .or_else(|| ent.properties.get("launcher"))
                 .and_then(|v| v.as_str())
-            {
-                jcl_roots.insert(pgm.to_uppercase());
-            }
+        {
+            jcl_roots.insert(pgm.to_uppercase());
+        }
     }
 
     for ent in entities_by_kind(store, "program") {

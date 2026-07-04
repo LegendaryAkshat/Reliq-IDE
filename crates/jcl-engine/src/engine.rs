@@ -6,7 +6,7 @@ use crate::graph_builder::{build_graph, merge_graphs};
 use crate::include_catalog::IncludeCatalog;
 use crate::models::ast::JobNode;
 use crate::models::output::{AnalysisResult, JobSummary, StepSummary};
-use crate::parser::ast_builder::{parse_jcl_source, AstRoot};
+use crate::parser::ast_builder::{AstRoot, parse_jcl_source};
 use crate::proc_catalog::ProcCatalog;
 use crate::proc_expander::expand_job_procs_or_resolve;
 use crate::symbolic::resolve_proc_symbolics;

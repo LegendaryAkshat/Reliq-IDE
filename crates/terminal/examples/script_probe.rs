@@ -1,6 +1,6 @@
 //! Minimal persistent s3270 probe (requires RELIQ_LIVE_3270=1).
-use reliq_terminal::s3270::PersistentSession;
 use reliq_terminal::require_live_3270;
+use reliq_terminal::s3270::PersistentSession;
 
 fn main() {
     require_live_3270("script_probe");

@@ -79,4 +79,6 @@ pub struct PlannedTask {
     /// How the runtime should treat this task (defaults to `Execute`).
     #[serde(default)]
     pub mode: ExecutionTaskMode,
+    /// The full execution fingerprint that determines this task's output.
+    pub fingerprint: Option<crate::fingerprint::ExecutionFingerprint>,
 }

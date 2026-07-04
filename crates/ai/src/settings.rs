@@ -196,37 +196,39 @@ fn settings_path() -> PathBuf {
 }
 
 fn load_env_override() -> Option<AiSettings> {
-    if let Ok(key) = std::env::var("OPENAI_KEY")
-        .or_else(|_| std::env::var("OPENAI_API_KEY"))
-        && !key.trim().is_empty() {
-            let mut s = AiSettings {
-                provider: AiProvider::OpenAi,
-                api_key: key.trim().to_string(),
-                ..Default::default()
-            };
-            s.apply_provider_defaults();
-            return Some(s);
-        }
+    if let Ok(key) = std::env::var("OPENAI_KEY").or_else(|_| std::env::var("OPENAI_API_KEY"))
+        && !key.trim().is_empty()
+    {
+        let mut s = AiSettings {
+            provider: AiProvider::OpenAi,
+            api_key: key.trim().to_string(),
+            ..Default::default()
+        };
+        s.apply_provider_defaults();
+        return Some(s);
+    }
     if let Ok(key) = std::env::var("ANTHROPIC_API_KEY")
-        && !key.trim().is_empty() {
-            let mut s = AiSettings {
-                provider: AiProvider::Anthropic,
-                api_key: key.trim().to_string(),
-                ..Default::default()
-            };
-            s.apply_provider_defaults();
-            return Some(s);
-        }
+        && !key.trim().is_empty()
+    {
+        let mut s = AiSettings {
+            provider: AiProvider::Anthropic,
+            api_key: key.trim().to_string(),
+            ..Default::default()
+        };
+        s.apply_provider_defaults();
+        return Some(s);
+    }
     if let Ok(key) = std::env::var("OPENROUTER_API_KEY")
-        && !key.trim().is_empty() {
-            let mut s = AiSettings {
-                provider: AiProvider::OpenRouter,
-                api_key: key.trim().to_string(),
-                ..Default::default()
-            };
-            s.apply_provider_defaults();
-            return Some(s);
-        }
+        && !key.trim().is_empty()
+    {
+        let mut s = AiSettings {
+            provider: AiProvider::OpenRouter,
+            api_key: key.trim().to_string(),
+            ..Default::default()
+        };
+        s.apply_provider_defaults();
+        return Some(s);
+    }
     None
 }
 
@@ -234,20 +236,22 @@ fn load_from_disk() -> AiSettings {
     let path = settings_path();
     if path.is_file()
         && let Ok(content) = std::fs::read_to_string(&path)
-            && let Ok(mut s) = serde_json::from_str::<AiSettings>(&content) {
-                if s.embedding_model.is_none() && s.provider != AiProvider::Anthropic {
-                    s.embedding_model = Some("text-embedding-3-small".to_string());
-                }
-                return s;
-            }
+        && let Ok(mut s) = serde_json::from_str::<AiSettings>(&content)
+    {
+        if s.embedding_model.is_none() && s.provider != AiProvider::Anthropic {
+            s.embedding_model = Some("text-embedding-3-small".to_string());
+        }
+        return s;
+    }
     AiSettings::default()
 }
 
 pub fn load_ai_settings() -> AiSettings {
     if let Ok(guard) = cache().lock()
-        && let Some(s) = guard.as_ref() {
-            return s.clone();
-        }
+        && let Some(s) = guard.as_ref()
+    {
+        return s.clone();
+    }
     let settings = load_env_override().unwrap_or_else(load_from_disk);
     if let Ok(mut guard) = cache().lock() {
         *guard = Some(settings.clone());
@@ -358,20 +362,33 @@ pub fn merge_settings_update(update: AiSettingsUpdate) -> Result<AiSettings, Str
         }
     }
     if let Some(m) = update.chat_model
-        && !m.trim().is_empty() {
-            s.chat_model = m.trim().to_string();
-        }
+        && !m.trim().is_empty()
+    {
+        s.chat_model = m.trim().to_string();
+    }
     if let Some(m) = update.embedding_model {
         let t = m.trim();
-        s.embedding_model = if t.is_empty() { None } else { Some(t.to_string()) };
+        s.embedding_model = if t.is_empty() {
+            None
+        } else {
+            Some(t.to_string())
+        };
     }
     if let Some(u) = update.base_url {
         let t = u.trim();
-        s.base_url = if t.is_empty() { None } else { Some(t.to_string()) };
+        s.base_url = if t.is_empty() {
+            None
+        } else {
+            Some(t.to_string())
+        };
     }
     if let Some(d) = update.azure_deployment {
         let t = d.trim();
-        s.azure_deployment = if t.is_empty() { None } else { Some(t.to_string()) };
+        s.azure_deployment = if t.is_empty() {
+            None
+        } else {
+            Some(t.to_string())
+        };
     }
     Ok(s)
 }

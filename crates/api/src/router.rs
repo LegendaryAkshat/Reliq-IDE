@@ -2,9 +2,9 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 
 use reliq_ai::{
-    build_lexical_index, chat, chat_stream, domain_search, embed_index, ensure_rag_index,
-    is_embeddings_configured, masked_settings, merge_settings_update, rag_modes_available, rag_status_for_project,
-    save_ai_settings, test_ai_connection, AiSettingsUpdate,
+    AiSettingsUpdate, build_lexical_index, chat, chat_stream, domain_search, embed_index,
+    ensure_rag_index, is_embeddings_configured, masked_settings, merge_settings_update,
+    rag_modes_available, rag_status_for_project, save_ai_settings, test_ai_connection,
 };
 use reliq_cache_db::CacheDb;
 use reliq_datasets::handle_datasets_route;
@@ -12,25 +12,33 @@ use reliq_estate_engine::{
     get_build_job, is_building, load_store_from_disk, recompute_stats, start_estate_build,
 };
 use reliq_graph::{
-    analyze_impact, build_semantic_ir, discover_entry_points, entity_ai_confidence, search_business_logic,
-    technical_summary,
+    analyze_impact, build_semantic_ir, discover_entry_points, entity_ai_confidence,
+    search_business_logic, technical_summary,
 };
 use reliq_jobs::handle_jobs_route;
 use reliq_runtime::create_runtime;
 use reliq_terminal::handle_terminal_route;
 use reliq_viewer::{build_viewer_response, get_outline_symbols};
 use reliq_workspace::{
-    apply_feedback, build_subgraph, create_service, export_estate_cypher_script, list_feedback,
-    new_feedback, pick_entry_program, EstateQueryEngine,
+    EstateQueryEngine, apply_feedback, build_subgraph, create_service, export_estate_cypher_script,
+    list_feedback, new_feedback, pick_entry_program,
 };
 
 use crate::index_cache::{ensure_index_cached, handle_reindex};
+use crate::memory::{
+    handle_agents_execute, handle_memory_artifacts, handle_memory_clear_reuse,
+    handle_memory_metrics, handle_memory_runs, handle_memory_settings, handle_memory_status,
+    memory_migration_version,
+};
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 fn wrap_ir(project_id: &str, intent: &str, payload: Value) -> Value {
     let mut obj = payload.as_object().cloned().unwrap_or_default();
-    obj.insert("request_id".to_string(), json!(format!("req-{}", uuid_simple())));
+    obj.insert(
+        "request_id".to_string(),
+        json!(format!("req-{}", uuid_simple())),
+    );
     obj.insert("project_id".to_string(), json!(project_id));
     obj.insert("intent".to_string(), json!(intent));
     Value::Object(obj)
@@ -38,7 +46,10 @@ fn wrap_ir(project_id: &str, intent: &str, payload: Value) -> Value {
 
 fn uuid_simple() -> String {
     use std::time::{SystemTime, UNIX_EPOCH};
-    let t = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+    let t = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
     format!("{:x}", t)
 }
 
@@ -62,6 +73,8 @@ pub fn dispatch(
             "embeddings_available": ai.embeddings_available,
             "openai_key_set": ai.configured,
             "rag_modes": rag_modes,
+            "memory_ready": true,
+            "memory_migration_version": memory_migration_version(),
         }));
     }
 
@@ -99,7 +112,11 @@ pub fn dispatch(
     }
 
     // /v1/projects/connections
-    if parts_with_root.len() == 4 && parts_with_root[1] == "v1" && parts_with_root[2] == "projects" && parts_with_root[3] == "connections" {
+    if parts_with_root.len() == 4
+        && parts_with_root[1] == "v1"
+        && parts_with_root[2] == "projects"
+        && parts_with_root[3] == "connections"
+    {
         let rt = create_runtime();
         return Ok(json!({ "connections": rt.list_connections() }));
     }
@@ -125,7 +142,9 @@ pub fn dispatch(
     match parts_with_root[4..] {
         ["workspace"] => {
             ensure_index_cached(&service, project_id).map_err(|e| e.to_string())?;
-            let mut resp = service.get_workspace(project_id).map_err(|e| e.to_string())?;
+            let mut resp = service
+                .get_workspace(project_id)
+                .map_err(|e| e.to_string())?;
             if let Ok(root) = service.resolve_project(project_id) {
                 let db_stats = CacheDb::new(&root).cache_stats();
                 for (k, v) in db_stats {
@@ -137,12 +156,16 @@ pub fn dispatch(
         ["tree"] => {
             ensure_index_cached(&service, project_id).map_err(|e| e.to_string())?;
             let ext = query.as_ref().and_then(|q| q.get("ext").cloned());
-            let resp = service.get_tree(project_id, ext).map_err(|e| e.to_string())?;
+            let resp = service
+                .get_tree(project_id, ext)
+                .map_err(|e| e.to_string())?;
             serde_json::to_value(resp).map_err(|e| e.to_string())
         }
         ["file", "outline"] => {
             let file_path = q_param(&query, "path")?;
-            let file_resp = service.get_file(project_id, &file_path).map_err(|e| e.to_string())?;
+            let file_resp = service
+                .get_file(project_id, &file_path)
+                .map_err(|e| e.to_string())?;
             let symbols = get_outline_symbols(&file_resp.content, &file_resp.extension);
             Ok(json!({
                 "path": file_path,
@@ -151,8 +174,13 @@ pub fn dispatch(
             }))
         }
         ["file", "references"] => {
-            let file_path = query.as_ref().and_then(|q| q.get("path").cloned()).unwrap_or_default();
-            service.file_references(project_id, &file_path).map_err(|e| e.to_string())
+            let file_path = query
+                .as_ref()
+                .and_then(|q| q.get("path").cloned())
+                .unwrap_or_default();
+            service
+                .file_references(project_id, &file_path)
+                .map_err(|e| e.to_string())
         }
         ["file"] => handle_file(&service, project_id, &method, &query, body),
         ["viewer"] => {
@@ -165,8 +193,12 @@ pub fn dispatch(
                 .as_ref()
                 .and_then(|q| q.get("refresh").cloned())
                 .is_some_and(|v| matches!(v.as_str(), "1" | "true" | "yes"));
-            let file_resp = service.get_file(project_id, &file_path).map_err(|e| e.to_string())?;
-            let root = service.resolve_project(project_id).map_err(|e| e.to_string())?;
+            let file_resp = service
+                .get_file(project_id, &file_path)
+                .map_err(|e| e.to_string())?;
+            let root = service
+                .resolve_project(project_id)
+                .map_err(|e| e.to_string())?;
             let index = ensure_index_cached(&service, project_id).ok();
             let mut resp = build_viewer_response(
                 &root,
@@ -183,15 +215,14 @@ pub fn dispatch(
                 "cpy" | "copy" | "prc" | "proc"
             ) {
                 let store = service.get_estate(project_id).ok();
-                let used_by = reliq_workspace::used_by_to_json(
-                    &reliq_workspace::collect_file_used_by(
+                let used_by =
+                    reliq_workspace::used_by_to_json(&reliq_workspace::collect_file_used_by(
                         store.as_ref(),
                         index.as_ref(),
                         &root,
                         &file_path,
                         &file_resp.extension,
-                    ),
-                );
+                    ));
                 if let Some(obj) = resp.as_object_mut() {
                     obj.insert("used_by".to_string(), json!(used_by));
                 }
@@ -212,10 +243,10 @@ pub fn dispatch(
         ["estate", "build"] => handle_estate_build(project_id, &service, &query),
         ["estate", "entry-program"] => {
             let snap = service.get_estate(project_id).ok();
-            if let Some(ref s) = snap {
-                if let Some(prog) = pick_entry_program(s) {
-                    return Ok(json!({ "found": true, "program": prog }));
-                }
+            if let Some(ref s) = snap
+                && let Some(prog) = pick_entry_program(s)
+            {
+                return Ok(json!({ "found": true, "program": prog }));
             }
             Ok(json!({ "found": false, "program": null }))
         }
@@ -226,8 +257,18 @@ pub fn dispatch(
                 .and_then(|v| v.parse().ok())
                 .unwrap_or(500usize);
             if let Ok(snap) = service.get_estate(project_id) {
-                let entities: Vec<Value> = snap.entities.values().take(limit).map(|e| json!(e)).collect();
-                let edges: Vec<Value> = snap.edges.iter().take(limit * 2).map(|e| json!(e)).collect();
+                let entities: Vec<Value> = snap
+                    .entities
+                    .values()
+                    .take(limit)
+                    .map(|e| json!(e))
+                    .collect();
+                let edges: Vec<Value> = snap
+                    .edges
+                    .iter()
+                    .take(limit * 2)
+                    .map(|e| json!(e))
+                    .collect();
                 Ok(json!({
                     "entities": entities,
                     "edges": edges,
@@ -241,6 +282,17 @@ pub fn dispatch(
         ["chat", "stream"] => handle_chat_stream(project_id, &service, body),
         ["rag", "status"] => handle_rag_status(project_id, &service),
         ["rag", "ensure"] if method == "POST" => handle_rag_ensure(project_id, &service, &query),
+        ["memory", "status"] => handle_memory_status(project_id, &service),
+        ["memory", "runs"] => handle_memory_runs(project_id, &service, query.as_ref()),
+        ["memory", "artifacts"] => handle_memory_artifacts(project_id, &service, query.as_ref()),
+        ["memory", "metrics"] => handle_memory_metrics(project_id, &service),
+        ["memory", "settings"] => handle_memory_settings(project_id, &service),
+        ["memory", "clear-reuse"] if method == "POST" => {
+            handle_memory_clear_reuse(project_id, &service)
+        }
+        ["agents", "execute"] if method == "POST" => {
+            handle_agents_execute(project_id, &service, body)
+        }
         ["entity"] => handle_entity(project_id, &service, &query),
         ["knowledge", "inventory"] => handle_knowledge_inventory(project_id, &service),
         ["knowledge", "feedback"] if method == "GET" => {
@@ -256,7 +308,9 @@ pub fn dispatch(
                 .collect();
             Ok(json!({ "feedback": items }))
         }
-        ["knowledge", "feedback"] if method == "POST" => handle_knowledge_feedback_apply(project_id, &service, body),
+        ["knowledge", "feedback"] if method == "POST" => {
+            handle_knowledge_feedback_apply(project_id, &service, body)
+        }
         ["knowledge", "neo4j-export"] => {
             let snap = service.get_estate(project_id).map_err(|e| e.to_string())?;
             let script = export_estate_cypher_script(&snap);
@@ -275,7 +329,9 @@ pub fn dispatch(
         ["jobs", "explorer"] => handle_jobs_explorer(project_id, &service),
         ["jobs", job_id, "spool"] => {
             let rt = create_runtime();
-            let root = service.resolve_project(project_id).map_err(|e| e.to_string())?;
+            let root = service
+                .resolve_project(project_id)
+                .map_err(|e| e.to_string())?;
             let snap = service.get_estate(project_id).ok();
             let eid = format!("jcl_job:{}", job_id.to_uppercase());
             let source = snap
@@ -295,7 +351,9 @@ pub fn dispatch(
         }
         ["build_semantic_ir"] => {
             let snap = service.get_estate(project_id).map_err(|e| e.to_string())?;
-            let root = service.resolve_project(project_id).map_err(|e| e.to_string())?;
+            let root = service
+                .resolve_project(project_id)
+                .map_err(|e| e.to_string())?;
             Ok(build_semantic_ir(&snap, project_id, root.as_path()))
         }
         _ => Err(format!("Endpoint not implemented: {path}")),
@@ -309,15 +367,14 @@ fn q_param(query: &Option<HashMap<String, String>>, key: &str) -> Result<String,
         .ok_or_else(|| format!("Missing '{key}' query parameter"))
 }
 
-
 fn handle_register(body: Option<Value>) -> Result<Value, String> {
     #[derive(Deserialize)]
     struct RegisterRequest {
         root_path: String,
         name: Option<String>,
     }
-    let req: RegisterRequest =
-        serde_json::from_value(body.ok_or("Invalid registration payload")?).map_err(|_| "Invalid registration payload".to_string())?;
+    let req: RegisterRequest = serde_json::from_value(body.ok_or("Invalid registration payload")?)
+        .map_err(|_| "Invalid registration payload".to_string())?;
     let service = create_service();
     let resp = service
         .register_project(PathBuf::from(req.root_path), req.name.unwrap_or_default())
@@ -334,23 +391,35 @@ fn handle_file(
 ) -> Result<Value, String> {
     if method == "GET" {
         let file_path = q_param(query, "path")?;
-        let resp = service.get_file(project_id, &file_path).map_err(|e| e.to_string())?;
+        let resp = service
+            .get_file(project_id, &file_path)
+            .map_err(|e| e.to_string())?;
         return serde_json::to_value(resp).map_err(|e| e.to_string());
     }
     if method == "PUT" {
         #[derive(Deserialize)]
-        struct SaveFileRequest { path: String, content: String }
+        struct SaveFileRequest {
+            path: String,
+            content: String,
+        }
         let req: SaveFileRequest = serde_json::from_value(body.ok_or("Invalid save file payload")?)
             .map_err(|_| "Invalid save file payload".to_string())?;
-        let resp = service.save_file(project_id, &req.path, &req.content).map_err(|e| e.to_string())?;
+        let resp = service
+            .save_file(project_id, &req.path, &req.content)
+            .map_err(|e| e.to_string())?;
         return serde_json::to_value(resp).map_err(|e| e.to_string());
     }
     Err("Method not allowed".to_string())
 }
 
-fn handle_estate_status(project_id: &str, service: &reliq_workspace::WorkspaceService) -> Result<Value, String> {
+fn handle_estate_status(
+    project_id: &str,
+    service: &reliq_workspace::WorkspaceService,
+) -> Result<Value, String> {
     let job = get_build_job(project_id);
-    let root = service.resolve_project(project_id).map_err(|e| e.to_string())?;
+    let root = service
+        .resolve_project(project_id)
+        .map_err(|e| e.to_string())?;
     let index = ensure_index_cached(service, project_id).map_err(|e| e.to_string())?;
     let store = service
         .get_estate(project_id)
@@ -392,24 +461,24 @@ fn handle_estate_build(
         }));
     }
 
-    let root = service.resolve_project(project_id).map_err(|e| e.to_string())?;
+    let root = service
+        .resolve_project(project_id)
+        .map_err(|e| e.to_string())?;
     let index = ensure_index_cached(service, project_id).map_err(|e| e.to_string())?;
 
-    if !force {
-        if let Some(snap) = load_store_from_disk(&root, &index) {
-            let _ = service.cache_estate(project_id, snap.clone());
-            let mut stats_snap = snap.clone();
-            recompute_stats(&mut stats_snap);
-            return Ok(json!({
-                "project_id": project_id,
-                "status": "ready",
-                "building": false,
-                "entity_count": stats_snap.entities.len(),
-                "edge_count": stats_snap.edges.len(),
-                "file_count": stats_snap.files.len(),
-                "total_lines": stats_snap.stats.get("total_lines").cloned().unwrap_or(json!(0)),
-            }));
-        }
+    if !force && let Some(snap) = load_store_from_disk(&root, &index) {
+        let _ = service.cache_estate(project_id, snap.clone());
+        let mut stats_snap = snap.clone();
+        recompute_stats(&mut stats_snap);
+        return Ok(json!({
+            "project_id": project_id,
+            "status": "ready",
+            "building": false,
+            "entity_count": stats_snap.entities.len(),
+            "edge_count": stats_snap.edges.len(),
+            "file_count": stats_snap.files.len(),
+            "total_lines": stats_snap.stats.get("total_lines").cloned().unwrap_or(json!(0)),
+        }));
     }
 
     let pid = project_id.to_string();
@@ -430,7 +499,13 @@ fn handle_estate_build(
     Ok(Value::Object(out))
 }
 
-fn parse_chat_request(body: Option<Value>) -> (String, Vec<(String, String)>, Option<HashMap<String, String>>) {
+fn parse_chat_request(
+    body: Option<Value>,
+) -> (
+    String,
+    Vec<(String, String)>,
+    Option<HashMap<String, String>>,
+) {
     #[derive(Deserialize)]
     struct ChatMessage {
         role: String,
@@ -443,11 +518,12 @@ fn parse_chat_request(body: Option<Value>) -> (String, Vec<(String, String)>, Op
         history: Vec<ChatMessage>,
         focus: Option<HashMap<String, String>>,
     }
-    let req: ChatRequest = serde_json::from_value(body.unwrap_or(json!({}))).unwrap_or(ChatRequest {
-        message: String::new(),
-        history: vec![],
-        focus: None,
-    });
+    let req: ChatRequest =
+        serde_json::from_value(body.unwrap_or(json!({}))).unwrap_or(ChatRequest {
+            message: String::new(),
+            history: vec![],
+            focus: None,
+        });
     let hist: Vec<(String, String)> = req
         .history
         .iter()
@@ -469,17 +545,18 @@ fn chat_context(
     let ws = service.get_workspace(project_id).ok();
     let root = service.resolve_project(project_id).ok();
     let index = ensure_index_cached(service, project_id).ok();
-    let store = service
-        .get_estate(project_id)
-        .ok()
-        .or_else(|| {
-            root.as_ref()
-                .and_then(|r| index.as_ref().and_then(|i| load_store_from_disk(r, i)))
-        });
+    let store = service.get_estate(project_id).ok().or_else(|| {
+        root.as_ref()
+            .and_then(|r| index.as_ref().and_then(|i| load_store_from_disk(r, i)))
+    });
     (ws, root, index, store)
 }
 
-fn handle_chat(project_id: &str, service: &reliq_workspace::WorkspaceService, body: Option<Value>) -> Result<Value, String> {
+fn handle_chat(
+    project_id: &str,
+    service: &reliq_workspace::WorkspaceService,
+    body: Option<Value>,
+) -> Result<Value, String> {
     let (message, hist, focus) = parse_chat_request(body);
     let (ws, root, index, store) = chat_context(project_id, service);
     let resp = chat(
@@ -500,7 +577,11 @@ fn handle_chat(project_id: &str, service: &reliq_workspace::WorkspaceService, bo
     }))
 }
 
-fn handle_chat_stream(project_id: &str, service: &reliq_workspace::WorkspaceService, body: Option<Value>) -> Result<Value, String> {
+fn handle_chat_stream(
+    project_id: &str,
+    service: &reliq_workspace::WorkspaceService,
+    body: Option<Value>,
+) -> Result<Value, String> {
     let (message, hist, focus) = parse_chat_request(body);
     let (ws, root, index, store) = chat_context(project_id, service);
 
@@ -539,8 +620,13 @@ fn handle_chat_stream(project_id: &str, service: &reliq_workspace::WorkspaceServ
     Ok(json!({ "events": events }))
 }
 
-fn handle_rag_status(project_id: &str, service: &reliq_workspace::WorkspaceService) -> Result<Value, String> {
-    let root = service.resolve_project(project_id).map_err(|e| e.to_string())?;
+fn handle_rag_status(
+    project_id: &str,
+    service: &reliq_workspace::WorkspaceService,
+) -> Result<Value, String> {
+    let root = service
+        .resolve_project(project_id)
+        .map_err(|e| e.to_string())?;
     let graph_ready = service.get_estate(project_id).is_ok();
     let index = ensure_index_cached(service, project_id).ok();
     Ok(rag_status_for_project(
@@ -561,7 +647,9 @@ fn handle_rag_ensure(
         .and_then(|q| q.get("force"))
         .map(|v| v == "true" || v == "1")
         .unwrap_or(false);
-    let root = service.resolve_project(project_id).map_err(|e| e.to_string())?;
+    let root = service
+        .resolve_project(project_id)
+        .map_err(|e| e.to_string())?;
     let snap = service.get_estate(project_id).map_err(|e| e.to_string())?;
     let index = ensure_index_cached(service, project_id).map_err(|e| e.to_string())?;
     let result = ensure_rag_index(project_id, &snap, &root, &index, force);
@@ -627,9 +715,14 @@ fn handle_entity(
     }))
 }
 
-fn handle_knowledge_inventory(project_id: &str, service: &reliq_workspace::WorkspaceService) -> Result<Value, String> {
+fn handle_knowledge_inventory(
+    project_id: &str,
+    service: &reliq_workspace::WorkspaceService,
+) -> Result<Value, String> {
     ensure_index_cached(service, project_id).map_err(|e| e.to_string())?;
-    let ws = service.get_workspace(project_id).map_err(|e| e.to_string())?;
+    let ws = service
+        .get_workspace(project_id)
+        .map_err(|e| e.to_string())?;
     let snap = service.get_estate(project_id).map_err(|e| e.to_string())?;
     let qe = EstateQueryEngine::new(&snap);
     let mut by_kind = serde_json::Map::new();
@@ -645,7 +738,7 @@ fn handle_knowledge_inventory(project_id: &str, service: &reliq_workspace::Works
         "by_kind": by_kind,
         "file_count": ws.file_count,
         "edge_count": snap.edges.len(),
-        "vector_index_built": vector_index_exists(&service, project_id),
+        "vector_index_built": vector_index_exists(service, project_id),
     }))
 }
 
@@ -695,7 +788,9 @@ fn handle_knowledge_feedback_apply(
     let mut snap = service.get_estate(project_id).map_err(|e| e.to_string())?;
     let fb = new_feedback(&req.action, req.payload, &req.note);
     let result = apply_feedback(&mut snap, &fb);
-    service.persist_estate(project_id, &snap).map_err(|e| e.to_string())?;
+    service
+        .persist_estate(project_id, &snap)
+        .map_err(|e| e.to_string())?;
     Ok(json!({
         "result": result,
         "feedback": {
@@ -705,38 +800,85 @@ fn handle_knowledge_feedback_apply(
     }))
 }
 
-fn handle_search(project_id: &str, service: &reliq_workspace::WorkspaceService, body: Option<Value>) -> Result<Value, String> {
-    let query = body.as_ref().and_then(|b| b.get("query")).and_then(|v| v.as_str()).unwrap_or("");
-    let max_results = body.as_ref().and_then(|b| b.get("max_results")).and_then(|v| v.as_u64()).unwrap_or(10) as usize;
+fn handle_search(
+    project_id: &str,
+    service: &reliq_workspace::WorkspaceService,
+    body: Option<Value>,
+) -> Result<Value, String> {
+    let query = body
+        .as_ref()
+        .and_then(|b| b.get("query"))
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+    let max_results = body
+        .as_ref()
+        .and_then(|b| b.get("max_results"))
+        .and_then(|v| v.as_u64())
+        .unwrap_or(10) as usize;
     let snap = service.get_estate(project_id).map_err(|e| e.to_string())?;
-    let root = service.resolve_project(project_id).map_err(|e| e.to_string())?;
+    let root = service
+        .resolve_project(project_id)
+        .map_err(|e| e.to_string())?;
     let index = ensure_index_cached(service, project_id).ok();
-    let mut payload = search_business_logic(&snap, query, max_results, Some(root.as_path()), index.as_ref());
+    let mut payload = search_business_logic(
+        &snap,
+        query,
+        max_results,
+        Some(root.as_path()),
+        index.as_ref(),
+    );
     if let Some(ref idx) = index {
         let domain = domain_search(query, None, &snap, &root, idx, None);
         if let Some(obj) = payload.as_object_mut() {
-            obj.insert("answer_blocks".to_string(), serde_json::to_value(&domain.answer_blocks).unwrap_or(json!([])));
+            obj.insert(
+                "answer_blocks".to_string(),
+                serde_json::to_value(&domain.answer_blocks).unwrap_or(json!([])),
+            );
             obj.insert("rag_mode".to_string(), json!(domain.bundle.mode.as_str()));
             obj.insert("answer".to_string(), json!(domain.answer_text));
         }
     }
+    Ok(wrap_ir(project_id, "search_business_logic", payload))
+}
+
+fn handle_entry_points(
+    project_id: &str,
+    service: &reliq_workspace::WorkspaceService,
+    body: Option<Value>,
+) -> Result<Value, String> {
+    let max_results = body
+        .as_ref()
+        .and_then(|b| b.get("max_results"))
+        .and_then(|v| v.as_u64())
+        .unwrap_or(20) as usize;
+    let snap = service.get_estate(project_id).map_err(|e| e.to_string())?;
     Ok(wrap_ir(
         project_id,
-        "search_business_logic",
-        payload,
+        "find_entry_points",
+        discover_entry_points(&snap, max_results),
     ))
 }
 
-fn handle_entry_points(project_id: &str, service: &reliq_workspace::WorkspaceService, body: Option<Value>) -> Result<Value, String> {
-    let max_results = body.as_ref().and_then(|b| b.get("max_results")).and_then(|v| v.as_u64()).unwrap_or(20) as usize;
-    let snap = service.get_estate(project_id).map_err(|e| e.to_string())?;
-    Ok(wrap_ir(project_id, "find_entry_points", discover_entry_points(&snap, max_results)))
-}
-
-fn handle_impact(project_id: &str, service: &reliq_workspace::WorkspaceService, body: Option<Value>) -> Result<Value, String> {
-    let artifact_type = body.as_ref().and_then(|b| b.get("artifact_type")).and_then(|v| v.as_str()).unwrap_or("program");
-    let artifact_name = body.as_ref().and_then(|b| b.get("artifact_name")).and_then(|v| v.as_str()).unwrap_or("");
-    let radius = body.as_ref().and_then(|b| b.get("radius")).and_then(|v| v.as_u64()).unwrap_or(3) as usize;
+fn handle_impact(
+    project_id: &str,
+    service: &reliq_workspace::WorkspaceService,
+    body: Option<Value>,
+) -> Result<Value, String> {
+    let artifact_type = body
+        .as_ref()
+        .and_then(|b| b.get("artifact_type"))
+        .and_then(|v| v.as_str())
+        .unwrap_or("program");
+    let artifact_name = body
+        .as_ref()
+        .and_then(|b| b.get("artifact_name"))
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+    let radius = body
+        .as_ref()
+        .and_then(|b| b.get("radius"))
+        .and_then(|v| v.as_u64())
+        .unwrap_or(3) as usize;
     let snap = service.get_estate(project_id).map_err(|e| e.to_string())?;
     Ok(wrap_ir(
         project_id,
@@ -745,10 +887,17 @@ fn handle_impact(project_id: &str, service: &reliq_workspace::WorkspaceService, 
     ))
 }
 
-fn handle_dashboard(project_id: &str, service: &reliq_workspace::WorkspaceService) -> Result<Value, String> {
+fn handle_dashboard(
+    project_id: &str,
+    service: &reliq_workspace::WorkspaceService,
+) -> Result<Value, String> {
     ensure_index_cached(service, project_id).map_err(|e| e.to_string())?;
-    let ws = service.get_workspace(project_id).map_err(|e| e.to_string())?;
-    let snap = service.get_estate(project_id).unwrap_or_else(|_| empty_snapshot(&ws.root_path));
+    let ws = service
+        .get_workspace(project_id)
+        .map_err(|e| e.to_string())?;
+    let snap = service
+        .get_estate(project_id)
+        .unwrap_or_else(|_| empty_snapshot(&ws.root_path));
     let qe = EstateQueryEngine::new(&snap);
     let mut by_ext = serde_json::Map::new();
     for ext_stat in &ws.extensions {
@@ -786,14 +935,33 @@ fn handle_subgraph(
     service: &reliq_workspace::WorkspaceService,
     query: &Option<HashMap<String, String>>,
 ) -> Result<Value, String> {
-    let root = service.resolve_project(project_id).map_err(|e| e.to_string())?;
+    let root = service
+        .resolve_project(project_id)
+        .map_err(|e| e.to_string())?;
     let snap = service.get_estate(project_id).map_err(|e| e.to_string())?;
-    let center_name = query.as_ref().and_then(|q| q.get("center_name").cloned()).unwrap_or_default();
-    let center_kind = query.as_ref().and_then(|q| q.get("center_kind").cloned()).unwrap_or_else(|| "program".to_string());
-    let depth = query.as_ref().and_then(|q| q.get("depth")).and_then(|v| v.parse().ok()).unwrap_or(2usize);
-    let max_nodes = query.as_ref().and_then(|q| q.get("max_nodes")).and_then(|v| v.parse().ok()).unwrap_or(500usize);
+    let center_name = query
+        .as_ref()
+        .and_then(|q| q.get("center_name").cloned())
+        .unwrap_or_default();
+    let center_kind = query
+        .as_ref()
+        .and_then(|q| q.get("center_kind").cloned())
+        .unwrap_or_else(|| "program".to_string());
+    let depth = query
+        .as_ref()
+        .and_then(|q| q.get("depth"))
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(2usize);
+    let max_nodes = query
+        .as_ref()
+        .and_then(|q| q.get("max_nodes"))
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(500usize);
     let kind_filter = query.as_ref().and_then(|q| q.get("kind_filter")).map(|kf| {
-        kf.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect()
+        kf.split(',')
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .collect()
     });
     Ok(build_subgraph(
         &snap,
@@ -823,17 +991,22 @@ fn business_purpose_for(kind: &str, name: &str) -> String {
             return "Card account maintenance — updates customer account balances and transaction history.".to_string();
         }
         if upper.contains("CBTRN") {
-            return "Card transaction processing — authorizes and records card payment activity.".to_string();
+            return "Card transaction processing — authorizes and records card payment activity."
+                .to_string();
         }
         if upper.contains("COCRD") || upper.contains("CARD") {
-            return "Card program logic — supports the AWS CardDemo credit card application.".to_string();
+            return "Card program logic — supports the AWS CardDemo credit card application."
+                .to_string();
         }
         if upper.contains("PAY") {
-            return "Payroll and payment batch processing for scheduled financial runs.".to_string();
+            return "Payroll and payment batch processing for scheduled financial runs."
+                .to_string();
         }
     }
     if kind == "jcl_job" {
-        return format!("JCL job {name} — orchestrates batch steps across COBOL programs and datasets.");
+        return format!(
+            "JCL job {name} — orchestrates batch steps across COBOL programs and datasets."
+        );
     }
     format!("Enterprise {kind} {name} in the mainframe estate.")
 }
@@ -843,9 +1016,17 @@ fn handle_program_intelligence(
     service: &reliq_workspace::WorkspaceService,
     query: &Option<HashMap<String, String>>,
 ) -> Result<Value, String> {
-    let name = query.as_ref().and_then(|q| q.get("name").cloned()).unwrap_or_default();
-    let kind = query.as_ref().and_then(|q| q.get("kind").cloned()).unwrap_or_else(|| "program".to_string());
-    let root = service.resolve_project(project_id).map_err(|e| e.to_string())?;
+    let name = query
+        .as_ref()
+        .and_then(|q| q.get("name").cloned())
+        .unwrap_or_default();
+    let kind = query
+        .as_ref()
+        .and_then(|q| q.get("kind").cloned())
+        .unwrap_or_else(|| "program".to_string());
+    let root = service
+        .resolve_project(project_id)
+        .map_err(|e| e.to_string())?;
     let snap = service.get_estate(project_id).map_err(|e| e.to_string())?;
     let navigator = build_navigator_rich(&snap);
 
@@ -894,7 +1075,15 @@ fn handle_program_intelligence(
     });
 
     let ai_confidence = entity_ai_confidence(ent, fan_in, fan_out);
-    let tech_summary = technical_summary(ent, &resolved_kind, &ent.name, fan_in, fan_out, &snap, &entity_id);
+    let tech_summary = technical_summary(
+        ent,
+        &resolved_kind,
+        &ent.name,
+        fan_in,
+        fan_out,
+        &snap,
+        &entity_id,
+    );
     let impact_summary = impact.get("summary").and_then(|v| v.as_str()).unwrap_or("");
 
     Ok(json!({
@@ -971,7 +1160,10 @@ fn build_navigator_rich(snap: &reliq_workspace::EstateSnapshot) -> Value {
     Value::Object(navigator)
 }
 
-fn handle_jobs_explorer(project_id: &str, service: &reliq_workspace::WorkspaceService) -> Result<Value, String> {
+fn handle_jobs_explorer(
+    project_id: &str,
+    service: &reliq_workspace::WorkspaceService,
+) -> Result<Value, String> {
     let rt = create_runtime();
     let snap = service.get_estate(project_id).ok();
     let mut jobs_raw: Vec<Value> = Vec::new();
@@ -985,7 +1177,11 @@ fn handle_jobs_explorer(project_id: &str, service: &reliq_workspace::WorkspaceSe
     if jobs_raw.is_empty() {
         jobs_raw.push(json!({ "id": "jcl_job:PAYRUN042", "kind": "jcl_job", "name": "PAYRUN042", "source_files": [] }));
     }
-    let jobs: Vec<Value> = jobs_raw.iter().enumerate().map(|(i, j)| rt.enrich_job(j, i)).collect();
+    let jobs: Vec<Value> = jobs_raw
+        .iter()
+        .enumerate()
+        .map(|(i, j)| rt.enrich_job(j, i))
+        .collect();
     Ok(json!({
         "jobs": jobs,
         "pipeline": rt.pipeline_counts(&jobs),
@@ -1048,7 +1244,8 @@ fn handle_dataset_detail(
         .map(|edge| dataset_edge_json(&snap, edge, &edge.to_id))
         .collect();
 
-    let mut jcl_files: std::collections::HashSet<String> = ent.source_files.iter().cloned().collect();
+    let mut jcl_files: std::collections::HashSet<String> =
+        ent.source_files.iter().cloned().collect();
     for edge in reliq_workspace::dependents_of(&snap, &eid) {
         if !edge.source_file.is_empty() {
             jcl_files.insert(edge.source_file.clone());
@@ -1082,7 +1279,10 @@ fn handle_dataset_detail(
     }))
 }
 
-fn handle_datasets_explorer(project_id: &str, service: &reliq_workspace::WorkspaceService) -> Result<Value, String> {
+fn handle_datasets_explorer(
+    project_id: &str,
+    service: &reliq_workspace::WorkspaceService,
+) -> Result<Value, String> {
     let _ = ensure_index_cached(service, project_id).map_err(|e| e.to_string())?;
     let snap = service.get_estate(project_id).ok();
     let mut tree: HashMap<String, Vec<Value>> = HashMap::new();

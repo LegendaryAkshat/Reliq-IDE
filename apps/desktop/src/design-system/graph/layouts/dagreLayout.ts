@@ -7,7 +7,7 @@ import { getNodeDimensions } from "./types";
 export function dagreLayout(nodes: Node[], edges: Edge[], direction: "TB" | "LR"): Node[] {
   const g = new dagre.graphlib.Graph();
   g.setDefaultEdgeLabel(() => ({}));
-  g.setGraph({ rankdir: direction, nodesep: 80, ranksep: 100, marginx: 40, marginy: 40 });
+  g.setGraph({ rankdir: direction, nodesep: 100, ranksep: 140, marginx: 48, marginy: 48 });
 
   nodes.forEach((n) => {
     const { width, height } = getNodeDimensions(n);
