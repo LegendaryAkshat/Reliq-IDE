@@ -1,0 +1,17 @@
+[package]
+name = "reliq-entity-resolution"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+uuid = { workspace = true, features = ["v4", "v5", "serde"] }
+chrono = { workspace = true, features = ["serde"] }
+regex = { workspace = true }
+strsim = "0.11"
+
+reliq-knowledge = { path = "../knowledge" }

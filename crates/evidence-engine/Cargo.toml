@@ -1,0 +1,22 @@
+[package]
+name = "reliq-evidence-engine"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+uuid = { workspace = true, features = ["v4", "v5", "serde"] }
+chrono = { workspace = true, features = ["serde"] }
+anyhow = "1.0"
+async-trait = "0.1"
+tracing = { workspace = true }
+
+reliq-knowledge = { workspace = true }
+reliq-knowledge-graph = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true }

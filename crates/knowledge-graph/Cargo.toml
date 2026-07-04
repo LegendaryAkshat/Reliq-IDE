@@ -1,0 +1,22 @@
+[package]
+name = "reliq-knowledge-graph"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+uuid = { workspace = true, features = ["v4", "v5", "serde"] }
+chrono = { workspace = true, features = ["serde"] }
+rusqlite = { version = "0.32", features = ["bundled"] }
+anyhow = "1.0"
+
+reliq-knowledge = { path = "../knowledge" }
+reliq-entity-resolution = { path = "../entity-resolution" }
+
+[dev-dependencies]
+tokio = { workspace = true }
+reliq-graph-algorithms = { path = "../graph-algorithms" }

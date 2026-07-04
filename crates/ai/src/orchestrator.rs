@@ -135,16 +135,15 @@ fn keyword_boost_lines(message: &str, store: &EstateSnapshot) -> (Vec<String>, V
             });
         }
     }
-    if lower.contains("entry") || lower.contains("start") {
-        if let Some(count) = inv.get("entry_points") {
+    if (lower.contains("entry") || lower.contains("start"))
+        && let Some(count) = inv.get("entry_points") {
             lines.push(format!("Entry points: {count}"));
         }
-    }
     if IMPACT_QUERY_RE.is_match(&lower) {
         for word in message.split_whitespace() {
             let upper = word.trim_matches(|c: char| !c.is_ascii_alphanumeric()).to_uppercase();
-            if upper.len() >= 4 {
-                if let Some(ent) = store.entities.values().find(|e| e.name == upper) {
+            if upper.len() >= 4
+                && let Some(ent) = store.entities.values().find(|e| e.name == upper) {
                     let impact = qe.impact_of_entity(&ent.kind, &ent.name);
                     if let Some(summary) = impact.get("summary") {
                         lines.push(summary.to_string());
@@ -157,7 +156,6 @@ fn keyword_boost_lines(message: &str, store: &EstateSnapshot) -> (Vec<String>, V
                         break;
                     }
                 }
-            }
         }
     }
     (lines, sources)
@@ -172,13 +170,11 @@ pub fn chat(
     root: Option<&Path>,
     index: Option<&IndexResult>,
 ) -> ChatResponse {
-    if is_chat_configured() {
-        if let (Some(st), Some(root), Some(index)) = (store, root, index) {
-            if let Ok(resp) = rag_ask(message, history, focus, st, root, index, workspace) {
+    if is_chat_configured()
+        && let (Some(st), Some(root), Some(index)) = (store, root, index)
+            && let Ok(resp) = rag_ask(message, history, focus, st, root, index, workspace) {
                 return resp;
             }
-        }
-    }
     deterministic_chat(message, history, focus, workspace, store, root, index)
 }
 
@@ -191,9 +187,9 @@ pub fn chat_stream(
     root: Option<&Path>,
     index: Option<&IndexResult>,
 ) -> ChatStreamResult {
-    if is_chat_configured() {
-        if let (Some(st), Some(root), Some(index)) = (store, root, index) {
-            if let Ok(rag) = build_rag_context(message, focus, st, root, index, workspace) {
+    if is_chat_configured()
+        && let (Some(st), Some(root), Some(index)) = (store, root, index)
+            && let Ok(rag) = build_rag_context(message, focus, st, root, index, workspace) {
                 let messages = rag_messages(history, &rag);
                 if let Ok((tokens, answer)) = providers::stream_chat(&messages) {
                     let answer = sanitize_llm_answer(&answer);
@@ -207,8 +203,6 @@ pub fn chat_stream(
                     };
                 }
             }
-        }
-    }
     let resp = deterministic_chat(message, history, focus, workspace, store, root, index);
     let tokens: Vec<String> = resp
         .answer
@@ -400,11 +394,10 @@ fn deterministic_chat(
         };
     }
 
-    if let Some(f) = focus {
-        if let Some(path) = f.get("path") {
+    if let Some(f) = focus
+        && let Some(path) = f.get("path") {
             extra_lines.push(format!("Currently open file: {path}"));
         }
-    }
 
     let answer = if GREETING_RE.is_match(message) {
         "Hello! I'm the RELIQ analysis assistant running on the native Rust backend.".to_string()

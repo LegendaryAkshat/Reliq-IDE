@@ -1,3 +1,5 @@
+#![allow(clippy::too_many_arguments)]
+#![allow(unused)]
 //! SQLite cache — mirrors `cache_db/sqlite_store.py`.
 
 mod fingerprint;

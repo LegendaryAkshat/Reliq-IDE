@@ -161,7 +161,7 @@ pub fn business_logic_score(
         + 1.0 * paragraph_importance
         + 2.0 * rule_confidence;
 
-    ((score * 1000.0).round() / 1000.0)
+    (score * 1000.0).round() / 1000.0
 }
 
 pub fn impact_score(
@@ -178,7 +178,7 @@ pub fn impact_score(
         + 2.0 * (rule_count as f64 / 10.0).min(1.0)
         + 1.5 * (report_count as f64 / 5.0).min(1.0)
         + 1.0 * (transaction_count as f64 / 5.0).min(1.0);
-    ((score.min(10.0) / 10.0 * 1000.0).round() / 1000.0)
+    (score.min(10.0) / 10.0 * 1000.0).round() / 1000.0
 }
 
 pub fn confidence_label(value: f64) -> &'static str {

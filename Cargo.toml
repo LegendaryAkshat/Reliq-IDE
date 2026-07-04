@@ -22,6 +22,16 @@ members = [
     "crates/lib3270-ffi",
     "crates/viewer",
     "crates/workspace",
+    "crates/knowledge",
+    "crates/document-processing",
+    "crates/document-ingestion",
+    "crates/entity-resolution",
+    "crates/knowledge-graph",
+    "crates/graph-algorithms",
+    "crates/evidence-engine",
+    "crates/retrieval",
+    "crates/planner", "crates/agents",
+    "crates/memory",
 ]
 
 [workspace.package]
@@ -68,7 +78,20 @@ reliq-cobol-engine = { path = "crates/cobol-engine" }
 reliq-cache-db = { path = "crates/cache-db" }
 reliq-estate-engine = { path = "crates/estate-engine" }
 reliq-lib3270-ffi = { path = "crates/lib3270-ffi" }
+reliq-knowledge = { path = "crates/knowledge" }
+reliq-document-processing = { path = "crates/document-processing" }
+reliq-document-ingestion = { path = "crates/document-ingestion" }
+reliq-entity-resolution = { path = "crates/entity-resolution" }
+reliq-knowledge-graph = { path = "crates/knowledge-graph" }
+reliq-graph-algorithms = { path = "crates/graph-algorithms" }
+reliq-evidence-engine = { path = "crates/evidence-engine" }
+reliq-retrieval = { path = "crates/retrieval" }
+reliq-planner = { path = "crates/planner" }
+reliq-memory = { path = "crates/memory" }
 dotenvy = "0.15"
+anyhow = "1"
+async-trait = "0.1"
+tokio-util = "0.7"
 
 [profile.release]
 lto = "thin"

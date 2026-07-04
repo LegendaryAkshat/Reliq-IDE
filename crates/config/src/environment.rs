@@ -10,7 +10,7 @@ pub enum Environment {
 }
 
 impl Environment {
-    pub fn from_str(value: &str) -> Option<Self> {
+    pub fn parse(value: &str) -> Option<Self> {
         match value.to_lowercase().as_str() {
             "development" | "dev" => Some(Self::Development),
             "testing" | "test" => Some(Self::Testing),

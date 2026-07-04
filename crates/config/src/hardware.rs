@@ -111,7 +111,7 @@ fn index_threads_for(tier: HardwareTier, logical_cpus: usize) -> usize {
         return n;
     }
     match tier {
-        HardwareTier::Low => (logical_cpus / 2).max(1).min(2),
+        HardwareTier::Low => (logical_cpus / 2).clamp(1, 2),
         HardwareTier::Mid => logical_cpus.saturating_sub(1).clamp(2, 4),
         HardwareTier::High => logical_cpus.saturating_sub(1).clamp(3, 8),
     }

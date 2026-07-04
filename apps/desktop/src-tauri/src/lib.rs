@@ -165,7 +165,7 @@ fn close_splashscreen(window: tauri::WebviewWindow) {
 }
 
 fn resolve_environment() -> Environment {
-    match std::env::var("RELIQ_ENV").ok().and_then(|value| Environment::from_str(&value)) {
+    match std::env::var("RELIQ_ENV").ok().and_then(|value| Environment::parse(&value)) {
         Some(environment) => environment,
         None => Environment::Development,
     }

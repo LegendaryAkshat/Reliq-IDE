@@ -70,7 +70,7 @@ pub struct AnswerBlock {
 }
 
 #[derive(Debug, Clone)]
-struct ProgramHitGroup {
+pub(crate) struct ProgramHitGroup {
     program: String,
     score: f32,
     evidences: Vec<AnswerEvidence>,
@@ -214,9 +214,7 @@ pub fn retrieve_all(
                 .and_then(|e| e.get("location").and_then(|v| v.as_str()))
                 .unwrap_or("");
             let loc_key = location
-                .replace('/', "_")
-                .replace('\\', "_")
-                .replace(':', "_");
+                .replace(['/', '\\', ':'], "_");
             let id = format!("business:{name}:{kind}:{loc_key}");
             bl_ids.push(id.clone());
             hit_map.insert(
@@ -249,8 +247,8 @@ pub fn retrieve_all(
     // Graph retriever
     let graph = GraphRetriever::new(store);
     let mut seed = focus.and_then(|f| graph.seed_from_focus(f));
-    if seed.is_none() {
-        if let Some(f) = focus {
+    if seed.is_none()
+        && let Some(f) = focus {
             let stem = f
                 .get("program_name")
                 .cloned()
@@ -272,7 +270,6 @@ pub fn retrieve_all(
                 }
             }
         }
-    }
     let graph_ctx = graph.retrieve(&enriched, seed.as_deref());
     let mut graph_ids = Vec::new();
     for ent in graph_ctx.matched_entities.iter().take(12) {
@@ -319,15 +316,12 @@ pub fn retrieve_all(
             regex_terms.push(term);
         }
     }
-    if let Some(f) = focus {
-        if let Some(name) = f.get("name") {
-            if let Some(stem) = name.split('.').next() {
-                if stem.len() >= 3 {
+    if let Some(f) = focus
+        && let Some(name) = f.get("name")
+            && let Some(stem) = name.split('.').next()
+                && stem.len() >= 3 {
                     regex_terms.push(stem.to_string());
                 }
-            }
-        }
-    }
     let mut regex_ids = Vec::new();
     for tok in regex_terms.iter().take(8) {
         let regex_result = regex_search_index(index, &regex::escape(tok), max_regex_matches());
@@ -504,8 +498,8 @@ fn program_from_hit(hit: &RetrievalHit) -> String {
     if hit.kind == "program" {
         return hit.label.to_uppercase();
     }
-    if let Some((prog, _)) = hit.citation.split_once(':') {
-        if prog.len() >= 4
+    if let Some((prog, _)) = hit.citation.split_once(':')
+        && prog.len() >= 4
             && prog
                 .chars()
                 .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
@@ -514,7 +508,6 @@ fn program_from_hit(hit: &RetrievalHit) -> String {
         {
             return prog.to_uppercase();
         }
-    }
     if let Some(p) = program_from_path(&hit.citation) {
         return p;
     }

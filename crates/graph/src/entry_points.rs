@@ -13,8 +13,8 @@ pub fn discover_entry_points(store: &EstateSnapshot, max_results: usize) -> Valu
 
     let mut jcl_roots: HashSet<String> = HashSet::new();
     for ent in store.entities.values() {
-        if ent.kind == "jcl_step" {
-            if let Some(pgm) = ent
+        if ent.kind == "jcl_step"
+            && let Some(pgm) = ent
                 .properties
                 .get("program")
                 .or_else(|| ent.properties.get("launcher"))
@@ -22,7 +22,6 @@ pub fn discover_entry_points(store: &EstateSnapshot, max_results: usize) -> Valu
             {
                 jcl_roots.insert(pgm.to_uppercase());
             }
-        }
     }
 
     for ent in entities_by_kind(store, "program") {

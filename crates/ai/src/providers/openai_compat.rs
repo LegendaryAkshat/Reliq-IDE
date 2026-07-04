@@ -98,11 +98,10 @@ pub fn stream(
     if !response.status().is_success() {
         let status = response.status();
         let err_body = response.text().unwrap_or_default();
-        if let Ok(v) = serde_json::from_str::<Value>(&err_body) {
-            if let Some(msg) = v["error"]["message"].as_str() {
+        if let Ok(v) = serde_json::from_str::<Value>(&err_body)
+            && let Some(msg) = v["error"]["message"].as_str() {
                 return Err(msg.to_string());
             }
-        }
         return Err(format!("Chat API error {status}: {err_body}"));
     }
 
@@ -122,12 +121,11 @@ pub fn stream(
             break;
         }
         let chunk: Value = serde_json::from_str(payload).map_err(|e| e.to_string())?;
-        if let Some(token) = chunk["choices"][0]["delta"]["content"].as_str() {
-            if !token.is_empty() {
+        if let Some(token) = chunk["choices"][0]["delta"]["content"].as_str()
+            && !token.is_empty() {
                 tokens.push(token.to_string());
                 answer.push_str(token);
             }
-        }
     }
     Ok((tokens, answer))
 }

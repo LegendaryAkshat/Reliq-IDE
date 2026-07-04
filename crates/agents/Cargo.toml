@@ -1,0 +1,30 @@
+[package]
+name = "reliq-agents"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+reliq-core = { workspace = true }
+reliq-planner = { workspace = true }
+reliq-memory = { workspace = true }
+reliq-ai = { workspace = true }
+reliq-evidence-engine = { workspace = true }
+reliq-graph = { workspace = true }
+reliq-retrieval = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+anyhow = { workspace = true }
+tokio = { workspace = true }
+async-trait = { workspace = true }
+tokio-util = { workspace = true }
+chrono = { workspace = true }
+uuid = { workspace = true }
+sha2 = "0.11.0"
+hex = "0.4.3"
+
+[dev-dependencies]
+insta = { version = "1.48.0", features = ["json"] }

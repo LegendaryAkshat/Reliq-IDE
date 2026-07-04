@@ -489,11 +489,10 @@ impl CacheDb {
     }
 
     pub fn load_estate(&self, index_fp: Option<&str>) -> Option<EstateSnapshot> {
-        if let Some(fp) = index_fp {
-            if self.get_meta("estate_index_fingerprint")?.as_str() != fp {
+        if let Some(fp) = index_fp
+            && self.get_meta("estate_index_fingerprint")?.as_str() != fp {
                 return None;
             }
-        }
         let root = self.get_meta("estate_root")?;
         let conn = self.conn().ok()?;
         let mut entities = HashMap::new();
@@ -655,11 +654,10 @@ impl CacheDb {
                 Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
             })
             .ok()?;
-        if let Some(fp) = index_fp {
-            if meta.3 != fp {
+        if let Some(fp) = index_fp
+            && meta.3 != fp {
                 return None;
             }
-        }
         let mut chunks = Vec::new();
         let mut embeddings = Vec::new();
         let mut stmt = conn.prepare("SELECT id,text,metadata_json,embedding FROM vector_chunks").ok()?;

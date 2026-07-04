@@ -1,0 +1,19 @@
+[package]
+name = "reliq-document-processing"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+uuid = { workspace = true, features = ["v4", "v5", "serde"] }
+chrono = { workspace = true, features = ["serde"] }
+tracing = { workspace = true }
+regex = { workspace = true }
+anyhow = { version = "1.0", features = ["std"] }
+sha2 = "0.10"
+
+reliq-knowledge = { path = "../knowledge" }

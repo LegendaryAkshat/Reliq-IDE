@@ -135,9 +135,9 @@ pub fn build_subgraph(
             if let Some(count) = obj.get_mut("count") {
                 *count = json!(count.as_i64().unwrap_or(0) + 1);
             }
-            if let Some(items) = obj.get_mut("items") {
-                if let Some(arr) = items.as_array_mut() {
-                    if arr.len() < 8 {
+            if let Some(items) = obj.get_mut("items")
+                && let Some(arr) = items.as_array_mut()
+                    && arr.len() < 8 {
                         arr.push(json!({
                             "id": ent.id,
                             "name": ent.name,
@@ -146,8 +146,6 @@ pub fn build_subgraph(
                             "dependency_count": dep_count,
                         }));
                     }
-                }
-            }
         }
     }
 
@@ -155,11 +153,10 @@ pub fn build_subgraph(
         let Some(ent) = store.entities.get(nid) else {
             continue;
         };
-        if let Some(ref filters) = kind_filter {
-            if !filters.iter().any(|f| f == &ent.kind) {
+        if let Some(ref filters) = kind_filter
+            && !filters.iter().any(|f| f == &ent.kind) {
                 continue;
             }
-        }
         let dep_count =
             store::dependencies_of(store, nid).len() + store::dependents_of(store, nid).len();
         let deps_out = store::dependencies_of(store, nid).len();

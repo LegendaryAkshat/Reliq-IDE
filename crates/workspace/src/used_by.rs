@@ -66,11 +66,10 @@ fn resolve_entity_id(store: &EstateSnapshot, entity_kind: &str, name: &str) -> O
 
 fn parent_job_for_step(store: &EstateSnapshot, step: &EstateEntity) -> Option<EstateEntity> {
     for edge in dependencies_of(store, &step.id) {
-        if let Some(parent) = store.entities.get(&edge.from_id) {
-            if parent.kind == "jcl_job" {
+        if let Some(parent) = store.entities.get(&edge.from_id)
+            && parent.kind == "jcl_job" {
                 return Some(parent.clone());
             }
-        }
     }
     None
 }
@@ -116,11 +115,10 @@ fn resolve_user(
         if acceptable.contains(&ent.kind.as_str()) {
             return Some((ent.name.clone(), ent.kind.clone()));
         }
-        if ent.kind == "jcl_step" && acceptable.contains(&"jcl_job") {
-            if let Some(job) = parent_job_for_step(store, ent) {
+        if ent.kind == "jcl_step" && acceptable.contains(&"jcl_job")
+            && let Some(job) = parent_job_for_step(store, ent) {
                 return Some((job.name, job.kind));
             }
-        }
     }
     infer_user_from_source(source_file).filter(|(_, kind)| acceptable.contains(&kind.as_str()))
 }
@@ -160,20 +158,18 @@ fn procedure_reference_lines(content: &str, proc_name: &str) -> Vec<usize> {
         }
 
         let mut matched = false;
-        if let Some(cap) = JCL_PROC_EQ.captures(line) {
-            if cap[1].to_uppercase() == target {
+        if let Some(cap) = JCL_PROC_EQ.captures(line)
+            && cap[1].to_uppercase() == target {
                 lines.push(idx + 1);
                 matched = true;
             }
-        }
         if matched || upper.contains("PGM=") {
             continue;
         }
-        if let Some(cap) = JCL_EXEC_POS.captures(line) {
-            if cap[1].to_uppercase() == target {
+        if let Some(cap) = JCL_EXEC_POS.captures(line)
+            && cap[1].to_uppercase() == target {
                 lines.push(idx + 1);
             }
-        }
     }
     lines
 }

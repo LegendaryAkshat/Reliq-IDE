@@ -307,20 +307,18 @@ pub fn project_ignore_dirs(project_id: &str) -> Vec<String> {
 }
 
 pub fn set_project_index(project_id: &str, index: IndexResult, ignore_dirs: Vec<String>) {
-    if let Ok(mut map) = get_projects().write() {
-        if let Some(cache) = map.get_mut(project_id) {
+    if let Ok(mut map) = get_projects().write()
+        && let Some(cache) = map.get_mut(project_id) {
             cache.index = Some(index);
             cache.ignore_dirs = ignore_dirs;
         }
-    }
 }
 
 pub fn invalidate_project_estate(project_id: &str) {
-    if let Ok(mut map) = get_projects().write() {
-        if let Some(cache) = map.get_mut(project_id) {
+    if let Ok(mut map) = get_projects().write()
+        && let Some(cache) = map.get_mut(project_id) {
             cache.estate = None;
         }
-    }
 }
 
 fn safe_path(root: &Path, rel: &str) -> Result<PathBuf, WorkspaceError> {
@@ -368,11 +366,10 @@ impl WorkspaceService {
         // 1. Check in-memory
         {
             let map = get_projects().read().map_err(|e| WorkspaceError::OperationFailed(e.to_string()))?;
-            if let Some(cache) = map.get(project_id) {
-                if cache.root.is_dir() {
+            if let Some(cache) = map.get(project_id)
+                && cache.root.is_dir() {
                     return Ok(cache.root.clone());
                 }
-            }
         }
         
         // 2. Load global registry from Documents/.reliq
@@ -390,10 +387,10 @@ impl WorkspaceService {
         }
 
         for reg_path in reg_candidates {
-            if reg_path.is_file() {
-                if let Ok(content) = std::fs::read_to_string(&reg_path) {
-                    if let Ok(data) = serde_json::from_str::<HashMap<String, String>>(&content) {
-                        if let Some(p) = data.get(project_id) {
+            if reg_path.is_file()
+                && let Ok(content) = std::fs::read_to_string(&reg_path)
+                    && let Ok(data) = serde_json::from_str::<HashMap<String, String>>(&content)
+                        && let Some(p) = data.get(project_id) {
                             let path = PathBuf::from(p);
                             if path.is_dir() {
                                 let mut map = get_projects().write().map_err(|e| WorkspaceError::OperationFailed(e.to_string()))?;
@@ -407,9 +404,6 @@ impl WorkspaceService {
                                 return Ok(path);
                             }
                         }
-                    }
-                }
-            }
         }
         
         Err(WorkspaceError::OperationFailed(format!("Unknown project_id: {}. Register first.", project_id)))
@@ -463,13 +457,11 @@ impl WorkspaceService {
         }
         
         let mut existing: HashMap<String, String> = HashMap::new();
-        if reg_path.is_file() {
-            if let Ok(content) = std::fs::read_to_string(&reg_path) {
-                if let Ok(parsed) = serde_json::from_str::<HashMap<String, String>>(&content) {
+        if reg_path.is_file()
+            && let Ok(content) = std::fs::read_to_string(&reg_path)
+                && let Ok(parsed) = serde_json::from_str::<HashMap<String, String>>(&content) {
                     existing = parsed;
                 }
-            }
-        }
         existing.insert(pid.clone(), resolved_path.to_string_lossy().to_string());
         if let Ok(serialized) = serde_json::to_string_pretty(&existing) {
             let _ = std::fs::write(&reg_path, serialized);
@@ -780,11 +772,10 @@ impl WorkspaceService {
     pub fn get_estate(&self, project_id: &str) -> Result<crate::EstateSnapshot, WorkspaceError> {
         {
             let map = get_projects().read().map_err(|e| WorkspaceError::OperationFailed(e.to_string()))?;
-            if let Some(cache) = map.get(project_id) {
-                if let Some(ref est) = cache.estate {
+            if let Some(cache) = map.get(project_id)
+                && let Some(ref est) = cache.estate {
                     return Ok(est.clone());
                 }
-            }
         }
 
         let root = self.resolve_project(project_id)?;
@@ -860,11 +851,10 @@ impl WorkspaceService {
             &ext,
         ));
 
-        if !store.entities.contains_key(&eid) {
-            if let Some(ent) = crate::store::find_entity_by_name(&store, &name) {
+        if !store.entities.contains_key(&eid)
+            && let Some(ent) = crate::store::find_entity_by_name(&store, &name) {
                 eid = ent.id.clone();
             }
-        }
 
         if !store.entities.contains_key(&eid) {
             return Ok(serde_json::json!({

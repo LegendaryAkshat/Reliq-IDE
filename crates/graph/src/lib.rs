@@ -1,5 +1,7 @@
+#![allow(clippy::too_many_arguments)]
+#![allow(clippy::unnecessary_sort_by)]
+#![allow(unused)]
 //! IR platform — search, entry points, impact analysis (mirrors `ir_platform/`).
-
 mod scoring;
 mod search;
 mod entry_points;

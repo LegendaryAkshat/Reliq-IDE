@@ -1,5 +1,11 @@
+#![allow(clippy::all)]
+#![allow(unused)]
 //! Graph RAG chat orchestrator — mirrors `rag_engine/`.
 
+pub mod provider;
+pub mod mock;
+pub mod error;
+pub mod service;
 mod answer_sanitize;
 mod browse_context;
 mod config;

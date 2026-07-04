@@ -1,4 +1,4 @@
-﻿[package]
+[package]
 name = "reliq-ai"
 description = "RELIQ ai module"
 version.workspace = true
@@ -19,5 +19,7 @@ reqwest = { workspace = true, features = ["blocking", "json"] }
 regex = { workspace = true }
 dotenvy = { workspace = true }
 base64 = "0.22"
+async-trait = { workspace = true }
+anyhow = { workspace = true }
 
 [dev-dependencies]

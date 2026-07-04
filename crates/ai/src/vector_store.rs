@@ -282,11 +282,10 @@ impl VectorStore {
         let json_path = default_vector_path(root);
         if json_path.is_file() {
             let mut store = Self::load(&json_path);
-            if !store.chunks.is_empty() {
-                if let Some(idx) = index {
+            if !store.chunks.is_empty()
+                && let Some(idx) = index {
                     let _ = store.save(&json_path, Some(root), Some(idx));
                 }
-            }
             return store;
         }
         Self::default()

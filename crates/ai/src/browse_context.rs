@@ -148,9 +148,9 @@ pub fn build_focus_context(
                 .canonicalize()
                 .unwrap_or_else(|_| root.join(&entry.relative_path))
         };
-        if full.is_file() {
-            if let Some((text, truncated)) = read_file_text(&full, 2_000_000) {
-                if !text.chars().take(4096).any(|c| c == '\0') {
+        if full.is_file()
+            && let Some((text, truncated)) = read_file_text(&full, 2_000_000)
+                && !text.chars().take(4096).any(|c| c == '\0') {
                     source_text = text.clone();
                     if truncated {
                         lines.push("- Note: source truncated to first 2 MB for display.".into());
@@ -159,8 +159,6 @@ pub fn build_focus_context(
                     let snippet: String = text.chars().take(6000).collect();
                     lines.push(format!("```\n{snippet}\n```"));
                 }
-            }
-        }
     }
 
     if !source_text.is_empty() {
@@ -181,8 +179,8 @@ pub fn build_focus_context(
     }
 
     let ext = focus.get("ext").map(|s| s.as_str()).unwrap_or("");
-    if let Some(eid) = resolve_entity_id(store, &program, ext) {
-        if let Some(ent) = store.entities.get(&eid) {
+    if let Some(eid) = resolve_entity_id(store, &program, ext)
+        && let Some(ent) = store.entities.get(&eid) {
             lines.push(format!("### Knowledge graph entity: [{}] {}", ent.kind, ent.name));
             let deps = dependencies_of(store, &eid);
             if !deps.is_empty() {
@@ -231,7 +229,6 @@ pub fn build_focus_context(
                 }
             }
         }
-    }
 
     lines.join("\n")
 }

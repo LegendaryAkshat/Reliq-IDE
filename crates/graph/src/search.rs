@@ -366,8 +366,8 @@ pub fn search_business_logic(
         }
     }
 
-    if let Some(root_path) = root {
-        if candidates.len() < max_results {
+    if let Some(root_path) = root
+        && candidates.len() < max_results {
             let existing: HashSet<String> = candidates.keys().cloned().collect();
             for (eid, sim) in semantic_hits(store, root_path, query, &existing, max_results) {
                 if let Some(ent) = store.entities.get(&eid) {
@@ -386,10 +386,9 @@ pub fn search_business_logic(
                 }
             }
         }
-    }
 
-    if let (Some(root_path), Some(idx)) = (root, index) {
-        if candidates.len() < max_results {
+    if let (Some(root_path), Some(idx)) = (root, index)
+        && candidates.len() < max_results {
             regex_hits(
                 store,
                 idx,
@@ -402,7 +401,6 @@ pub fn search_business_logic(
                 &mut warnings,
             );
         }
-    }
 
     if candidates.is_empty() {
         warnings.push("No business-rule candidates in KB — build/refresh knowledge base".into());

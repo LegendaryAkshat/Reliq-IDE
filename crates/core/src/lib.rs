@@ -1,7 +1,9 @@
 //! Core domain types and traits for the RELIQ platform.
 
+pub mod artifacts;
 mod error;
 mod types;
+pub mod versions;
 
 pub use error::CoreError;
 pub use types::{PlatformVersion, ReliqResult};

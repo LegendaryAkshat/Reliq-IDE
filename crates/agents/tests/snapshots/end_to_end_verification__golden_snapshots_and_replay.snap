@@ -1,0 +1,111 @@
+---
+source: crates/agents/tests/end_to_end_verification.rs
+assertion_line: 413
+expression: manifest1
+---
+{
+  "plan_hash": {
+    "algorithm": "Sha256",
+    "digest": "7d2b10f63f43b2a79bbe3b52cef67831942bef6db9c7941e2eda571c59d002b0"
+  },
+  "execution_id": "00000000-0000-0000-0000-000000000000",
+  "traces": [
+    {
+      "sdk_version": "1.0.0",
+      "provider": "mock",
+      "model": "replay-mock-v1",
+      "temperature": 0.1,
+      "token_usage": 30,
+      "latency_ms": 42,
+      "retries": 0,
+      "cache_hits": 0,
+      "agent_version": "1.0.0",
+      "schema_version": "1.0.0",
+      "prompt_version": "1.0.0",
+      "context_hash": "e4435cce716652860fc4744d06bc7ef96ab74d6ee5a4aee1774b81d910b5bd33",
+      "prompt_hash": "ba263081ce234db8b41cba4f55acd915668e42527f0b7d5eb4117026f85d62bf",
+      "response_hash": "f8e85f650a2d1c9278f731ce3aa19e26440124f5cf655e191659718625b42aff"
+    },
+    {
+      "sdk_version": "1.0.0",
+      "provider": "mock",
+      "model": "replay-mock-v1",
+      "temperature": 0.1,
+      "token_usage": 30,
+      "latency_ms": 42,
+      "retries": 0,
+      "cache_hits": 0,
+      "agent_version": "1.0.0",
+      "schema_version": "1.0.0",
+      "prompt_version": "1.0.0",
+      "context_hash": "e4435cce716652860fc4744d06bc7ef96ab74d6ee5a4aee1774b81d910b5bd33",
+      "prompt_hash": "531c09e2ec716ef2f954bd4533c60b1790f9ba90bea09ceb552c7c79784e980c",
+      "response_hash": "2515779e7a250b207c683c0125b640a3d7a12adae342322d1bc5db67c0c972f2"
+    },
+    {
+      "sdk_version": "1.0.0",
+      "provider": "mock",
+      "model": "replay-mock-v1",
+      "temperature": 0.1,
+      "token_usage": 30,
+      "latency_ms": 42,
+      "retries": 0,
+      "cache_hits": 0,
+      "agent_version": "1.0.0",
+      "schema_version": "1.0.0",
+      "prompt_version": "1.0.0",
+      "context_hash": "e4435cce716652860fc4744d06bc7ef96ab74d6ee5a4aee1774b81d910b5bd33",
+      "prompt_hash": "1f730704983d7c5804a005e27c05ce1fd900da0f8bff4bdf5c8300217b5172b9",
+      "response_hash": "2460f7670182042d839e934455ef64aad09407d833602bb4f249d3ba85bd9770"
+    },
+    {
+      "sdk_version": "1.0.0",
+      "provider": "mock",
+      "model": "replay-mock-v1",
+      "temperature": 0.1,
+      "token_usage": 30,
+      "latency_ms": 42,
+      "retries": 0,
+      "cache_hits": 0,
+      "agent_version": "1.0.0",
+      "schema_version": "1.0.0",
+      "prompt_version": "1.0.0",
+      "context_hash": "e4435cce716652860fc4744d06bc7ef96ab74d6ee5a4aee1774b81d910b5bd33",
+      "prompt_hash": "f63d97aa9706795730572ca6386ac8881826cce377ccca3ecee685e8b9627da7",
+      "response_hash": "7689e0ccb9b6761499d0d10fc6ec8707488ffb2b3f38710fa69b2461ce657c08"
+    },
+    {
+      "sdk_version": "1.0.0",
+      "provider": "mock",
+      "model": "replay-mock-v1",
+      "temperature": 0.1,
+      "token_usage": 30,
+      "latency_ms": 42,
+      "retries": 0,
+      "cache_hits": 0,
+      "agent_version": "1.0.0",
+      "schema_version": "1.0.0",
+      "prompt_version": "1.0.0",
+      "context_hash": "3163e7c2ea059fc413f290bf1122708d4f2cb8b639d374646c16ac9c99c61fa3",
+      "prompt_hash": "aebe34a4bdf1b4ff728d90ce38353472a652f27e74a50873d078b85d45bee85f",
+      "response_hash": "e32d0d3d088c9a81f6a7bef26afcd392d2964a7700beca0d5ffeacd0967620c1"
+    },
+    {
+      "sdk_version": "1.0.0",
+      "provider": "mock",
+      "model": "replay-mock-v1",
+      "temperature": 0.1,
+      "token_usage": 30,
+      "latency_ms": 42,
+      "retries": 0,
+      "cache_hits": 0,
+      "agent_version": "1.0.0",
+      "schema_version": "1.0.0",
+      "prompt_version": "1.0.0",
+      "context_hash": "44d44e31f1021d3b93d67a17d3a0d575d0c15d7afee1e713a60ce7d2a7f79c67",
+      "prompt_hash": "8527d5f003b614b6aaadfe57df0badb594920ee03a79389291c2fb48228f7240",
+      "response_hash": "90db053fadf8db49b3e927646de0258acf298fa0376f86e7ac2c65bfecb83edf"
+    }
+  ],
+  "total_execution_time_ms": 0
+}

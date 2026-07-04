@@ -22,11 +22,10 @@ pub fn make_ir_id(scope_type: &str, program: &str, name: &str) -> String {
 
 fn parent_program<'a>(store: &'a EstateSnapshot, ent_id: &str) -> Option<&'a reliq_workspace::EstateEntity> {
     for edge in dependents_of(store, ent_id) {
-        if let Some(parent) = store.entities.get(&edge.from_id) {
-            if parent.kind == "program" {
+        if let Some(parent) = store.entities.get(&edge.from_id)
+            && parent.kind == "program" {
                 return Some(parent);
             }
-        }
     }
     None
 }
@@ -34,11 +33,10 @@ fn parent_program<'a>(store: &'a EstateSnapshot, ent_id: &str) -> Option<&'a rel
 fn paragraph_fields(store: &EstateSnapshot, para_id: &str) -> Vec<String> {
     let mut names = Vec::new();
     for edge in dependencies_of(store, para_id) {
-        if let Some(tgt) = store.entities.get(&edge.to_id) {
-            if matches!(tgt.kind.as_str(), "variable" | "field" | "table") {
+        if let Some(tgt) = store.entities.get(&edge.to_id)
+            && matches!(tgt.kind.as_str(), "variable" | "field" | "table") {
                 names.push(tgt.name.clone());
             }
-        }
     }
     names.truncate(12);
     names

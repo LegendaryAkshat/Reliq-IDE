@@ -224,12 +224,11 @@ impl<'a> GraphRetriever<'a> {
     }
 
     pub fn retrieve(&self, question: &str, seed_entity_id: Option<&str>) -> GraphContext {
-        if let Some(mut neo) = crate::neo4j::query_neo4j(question) {
-            if !neo.matched_entities.is_empty() || !neo.edges.is_empty() {
+        if let Some(mut neo) = crate::neo4j::query_neo4j(question)
+            && (!neo.matched_entities.is_empty() || !neo.edges.is_empty()) {
                 neo.query_results = self.run_deterministic_queries(question);
                 return neo;
             }
-        }
 
         let mut ctx = GraphContext {
             source: "estate_store".into(),
