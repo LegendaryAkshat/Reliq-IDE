@@ -34,8 +34,8 @@ docs(readme): update prerequisites
 ## Development Workflow
 
 1. Create a feature branch from `develop`
-2. Make changes following [Coding Standards](CodingStandards.md)
-3. Run linting and tests locally
+2. Read [docs/README.md](README.md) for IDE structure; follow [Coding Standards](CodingStandards.md)
+3. Run linting and tests — see [Testing.md](Testing.md)
 4. Submit a pull request with a clear description
 
 ## Pre-Submission Checklist

@@ -23,14 +23,16 @@
 
 - Strict mode enabled, no implicit `any`
 - Feature folders own their components
-- Design tokens for all colors and spacing — no hardcoded values
+- Design tokens for all colors and spacing in IDE surfaces — no hardcoded values
+- **Exception:** `features/splash/` uses intentional branded dark/gold styling outside the graphite token system (see [Frontend.md](Frontend.md))
 - Zustand for client state, TanStack Query for server state
 - Central logger from `@reliq/shared`
 
 ## CSS
 
 - TailwindCSS with design token CSS variables
-- No hardcoded color values in components
+- No hardcoded color values in IDE components
+- Splash/login screens are exempt from token migration (branded experience)
 - Use `@reliq/theme` tokens for programmatic access
 
 ## Testing
@@ -45,4 +47,4 @@
 - TODO comments in committed code
 - Placeholder hacks that bypass architecture
 - Circular dependencies between crates
-- Business logic in Phase 0 shell code
+- Business logic duplicated in Zustand stores when it belongs in Rust API handlers

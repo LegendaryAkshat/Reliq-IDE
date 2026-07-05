@@ -77,7 +77,18 @@ reliq/
 │   ├── updater/                  # Delta-based application update manager
 │   ├── utils/                    # Common utilities & OS helpers
 │   ├── viewer/                   # Code preview & HTML summary generation
-│   └── workspace/                # File-system explorer & index fingerprint manager
+│   ├── workspace/                # File-system explorer & index fingerprint manager
+│   ├── knowledge/                # Knowledge documents & provenance
+│   ├── knowledge-graph/          # Property graph store & traversal
+│   ├── entity-resolution/        # Canonical entity resolution
+│   ├── document-ingestion/       # Git history & local file ingestion
+│   ├── document-processing/      # Chunking & metadata extraction
+│   ├── evidence-engine/          # Evidence bundles & explanation
+│   ├── retrieval/                # Hybrid lexical + graph + vector retrieval
+│   ├── graph-algorithms/         # Cycles, components, reachability
+│   ├── planner/                  # Deterministic execution planning
+│   ├── agents/                   # Specialist agents & stage executor
+│   └── memory/                   # Execution fingerprints & artifact reuse
 ├── packages/                     # Shareable frontend packages
 │   ├── icons/                    # Tailored SVG icon library
 │   ├── shared/                   # Global logger & utility variables
@@ -213,7 +224,7 @@ RELIQ represents a paradigm shift in legacy code maintenance. The table below il
 
 ## 6. Phase-by-Phase Development Roadmap
 
-RELIQ's implementation is structured into five distinct phases, moving from basic shell architecture to full enterprise AI modernization.
+RELIQ's implementation is structured into product phases. For the authoritative checklist see [Roadmap.md](Roadmap.md).
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────────┐
@@ -221,36 +232,36 @@ RELIQ's implementation is structured into five distinct phases, moving from basi
 ├───────────────┬───────────────┬───────────────┬───────────────┬─────────────┤
 │    PHASE 0    │    PHASE 1    │    PHASE 2    │    PHASE 3    │   PHASE 4   │
 │  Repository   │ Core Platform │ Analysis Eng. │  AI Features  │ Enterprise  │
-│  (Completed)  │ (In Progress) │   (Planned)   │   (Planned)   │  (Planned)  │
+│  (Completed)  │ (Mostly Done) │ (Mostly Done) │   (Partial)   │  (Planned)  │
 └───────────────┴───────────────┴───────────────┴───────────────┴─────────────┘
 ```
 
 ### Phase 0: Repository Initialization (Completed)
-* Set up Cargo workspace with 20 modular Rust crates.
-* Configured Tauri v2 desktop shell.
-* Designed modular React 19 frontend utilizing shared packages (`@reliq/ui`, `@reliq/theme`, etc.).
-* Implemented design tokens for dark/light themes.
-* Scaffolded IPC channels, structured logging, and unit-testing workflows.
+* Cargo workspace with 30+ modular Rust crates.
+* Tauri v2 desktop shell and React 19 frontend.
+* Design tokens for graphite dark/light themes.
+* IPC channels, structured logging, CI/CD, and documentation.
 
-### Phase 1: Core Platform (In Progress)
-* Embed Monaco Editor and configure tokenization for COBOL, JCL, and PL/I.
-* Connect TN3270 terminal emulator using xterm.js powered by backend `lib3270-ffi`.
-* Establish mainframe connection profiles (host, port, credentials).
-* Build workspace file-system manager and settings persistence.
+### Phase 1: Core Platform (Mostly Done)
+* Monaco Editor with COBOL, JCL, and PL/I tokenization.
+* TN3270 terminal UI (xterm.js) with backend session path.
+* Splash/login flow, connection profiles, workspace management, settings persistence.
+* Remaining: production auth backend, live LPAR terminal sessions.
 
-### Phase 2: Analysis Engine (Planned)
-* Connect JCL step flows and COBOL static parsers to frontend visualizations using React Flow.
-* Add support for VSAM and DB2 schema discovery.
-* Map CICS transaction routes and BMS map files.
-* Enable automated dependency check alerts during code edits.
+### Phase 2: Analysis Engine (Mostly Done)
+* COBOL and JCL static parsers connected to React Flow visualizations.
+* Dependency Explorer with progressive expand; COBOL and JCL flow views.
+* Entry points workspace.
+* Remaining: VSAM/DB2 discovery, CICS transaction mapping.
 
-### Phase 3: AI Capabilities (Planned)
-* Enable semantic chat-with-code powered by Graph RAG.
-* Implement AI-guided business rule extraction from old paragraphs.
-* Build natural language codebase semantic search.
-* Support automatic COBOL-to-Java/TypeScript modernization recommendation workflows.
+### Phase 3: AI Capabilities (Partial)
+* Graph RAG orchestration and AI Investigation workspace.
+* Agents, planner, retrieval, and execution memory pipeline.
+* Hybrid codebase search (lexical + graph + vector).
+* Remaining: reliable chat streaming, inline completion, business rule extraction at scale.
 
 ### Phase 4: Enterprise Features (Planned)
-* Add multi-user workspace collaboration and shared repositories.
-* Implement Role-Based Access Control (RBAC) and security audits.
-* Integrate enterprise logging, compliance monitoring, and delta application auto-updaters.
+* Multi-user collaboration, RBAC, audit logging, enterprise updater, deployment tooling.
+
+### Deferred: Live Mainframe Integration
+* Live jobs, datasets, CICS, and compile-to-host require a mainframe runtime adapter. Documented in the Diagnostics workspace and [TODO/implementation-priority.md](../TODO/implementation-priority.md).

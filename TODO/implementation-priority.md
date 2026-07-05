@@ -36,6 +36,7 @@ Recommended order for closing gaps identified in this TODO folder.
 | **Delete dead `workspace-page.tsx`** | Router already uses welcome/workspace gate |
 | **Rename `legacy-studio-connections`** | `ConnectionManager/index.tsx` |
 | **Consolidate settings stores** | `settings-store` / `settingsStore` |
+| **Program Explorer progressive expand** | Wire `onExpandNode` + `ProgressiveGraphLoader.mergeChunk()` same as Dependency Explorer — deferred to Phase 5 |
 
 ---
 

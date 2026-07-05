@@ -2,6 +2,8 @@
 
 Items that block production use or cause wrong UX on non-developer machines.
 
+> **Splash branding:** Hardcoded dark/gold colors in `features/splash/` are **by design**, not cleanup debt. See [docs/Frontend.md](../docs/Frontend.md). This file tracks credentials, sample paths, and other hardcoded values that should change for production.
+
 ---
 
 ## 1. Authentication (client-only, no backend)

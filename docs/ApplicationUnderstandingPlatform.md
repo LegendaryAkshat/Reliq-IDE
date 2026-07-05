@@ -1,3 +1,5 @@
+> **Note (2026-07-05):** This document is a **long-range architecture blueprint**. For the **current shipping IDE** (workspaces, API status, routes, mock vs real), start at [README.md](README.md).
+
     # RELIQ — Application Understanding Platform
     # Complete System Architecture Document
 

@@ -2,7 +2,16 @@
 
 > Engineering the Future of Legacy Systems
 
-RELIQ is an AI-native engineering platform for IBM Mainframe ecosystems. Phase 0 establishes the enterprise-grade foundation for long-term development.
+RELIQ is an AI-native engineering platform and IDE for IBM Mainframe ecosystems. The desktop app indexes local code estates, builds dependency graphs, and overlays Graph RAG investigation on top of a full developer shell with Monaco editing, terminal emulation, and 17 workspaces.
+
+## Current Capabilities
+
+- **Local estate indexing** — COBOL/JCL static analysis, SQLite cache, dependency property graphs
+- **Dependency Explorer** — React Flow graphs with Guide/Expert modes, progressive click-to-expand
+- **Editor & flows** — Monaco for COBOL/JCL/PL/I; COBOL and JCL flow visualizations
+- **AI Investigation** — Graph RAG chat, entity lookup, execution memory, knowledge base
+- **Operations shell** — Job Explorer, Spool Viewer, Terminal, Datasets, Compile wizard, Connections
+- **Premium UI** — Graphite dark/light themes (indigo + cyan accents); branded gold splash/login
 
 ## Stack
 
@@ -70,14 +79,23 @@ npm run tauri build
 ## Application Flow
 
 ```
-Splash Screen → Login → Workspace Selection → IDE Shell
+Splash (branded) → Login / Direct Connect → Welcome / Workspace Gate → IDE Shell
 ```
 
-All screens are navigable placeholders. Business logic will be implemented in Phase 1.
+The splash and login screens use intentional dark/gold branding. The IDE shell uses the graphite theme system. See [Frontend](docs/Frontend.md) for UI conventions.
 
 ## Documentation
 
+Start at **[docs/README.md](docs/README.md)** — full index of IDE workspaces, API, shell, and backend docs.
+
+- [Documentation index](docs/README.md)
+- [Workflows](docs/Workflows.md)
+- [API reference](docs/API.md)
+- [Workspaces](docs/workspaces/index.md)
 - [Architecture](docs/Architecture.md)
+- [Platform Architecture](docs/PLATFORM_ARCHITECTURE.md)
+- [Frontend & UI](docs/Frontend.md)
+- [Product Overview](docs/ProductOverview.md)
 - [Contributing](docs/Contributing.md)
 - [Coding Standards](docs/CodingStandards.md)
 - [Folder Structure](docs/FolderStructure.md)
