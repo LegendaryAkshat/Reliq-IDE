@@ -1,14 +1,17 @@
 mod commands;
 
-use reliq_api::dispatch;
-use reliq_config::{Environment, load_config};
 use reliq_lib3270_ffi::{AppSession, Lib3270Api, dispatch_terminal, start_screen_polling_loop};
 use reliq_logging::init_logging;
 use reliq_terminal::{MainframeConfig, set_mainframe_config};
-use reliq_workspace::resolve_repo_root;
 use std::sync::{Arc, Mutex};
 use tauri::Manager;
 use tracing::info;
+
+#[cfg(feature = "full-local")]
+use tauri::Emitter;
+
+#[cfg(feature = "full-local")]
+use reliq_workspace::resolve_repo_root;
 
 fn is_lib3270_terminal_action(action: &str) -> bool {
     matches!(
@@ -51,8 +54,15 @@ fn apply_mainframe_config_from_connect_body(body: &Option<serde_json::Value>) {
 }
 
 #[tauri::command]
+#[cfg(feature = "full-local")]
 fn get_repo_root() -> String {
     resolve_repo_root()
+}
+
+#[tauri::command]
+#[cfg(not(feature = "full-local"))]
+fn get_repo_root() -> String {
+    String::new()
 }
 
 #[tauri::command]
@@ -63,7 +73,6 @@ async fn call_codebase_api(
     query: Option<std::collections::HashMap<String, String>>,
     body: Option<serde_json::Value>,
 ) -> Result<serde_json::Value, String> {
-    // TN3270 screen/session routes use lib3270; FTP and other terminal helpers use in-process API.
     let parts: Vec<&str> = path.split('/').filter(|p| !p.is_empty()).collect();
     if parts.first().copied() == Some("terminal") {
         let action = parts[1..].join("/");
@@ -80,14 +89,173 @@ async fn call_codebase_api(
         }
     }
 
-    // All other routes go to the in-process Rust API router
-    tauri::async_runtime::spawn_blocking(move || dispatch(method, path, query, body))
-        .await
-        .map_err(|e| format!("API worker panicked: {e}"))?
+    #[cfg(feature = "full-local")]
+    {
+        use reliq_api::dispatch;
+        return tauri::async_runtime::spawn_blocking(move || dispatch(method, path, query, body))
+            .await
+            .map_err(|e| format!("API worker panicked: {e}"))?;
+    }
+
+    #[cfg(not(feature = "full-local"))]
+    {
+        let _ = (method, path, query, body);
+        Err(
+            "Analysis API is not available in the thin client. Configure a RELIQ Server URL in Settings."
+                .into(),
+        )
+    }
+}
+
+#[cfg(feature = "full-local")]
+#[derive(serde::Deserialize)]
+struct ChatStreamReq {
+    project_id: String,
+    message: String,
+    #[serde(default)]
+    history: Vec<ChatMessage>,
+    #[serde(default)]
+    focus: Option<std::collections::HashMap<String, String>>,
+}
+
+#[cfg(feature = "full-local")]
+#[derive(serde::Deserialize)]
+struct ChatMessage {
+    role: String,
+    content: String,
+}
+
+#[cfg(feature = "full-local")]
+fn extract_chat_actions(answer: &str) -> Vec<serde_json::Value> {
+    let re = regex::Regex::new(r"\b([A-Z][A-Z0-9]{3,})\b").unwrap_or_else(|_| {
+        regex::Regex::new(r"\b(\x00)\b").unwrap()
+    });
+    let skip: std::collections::HashSet<&str> = [
+        "COBOL", "COPY", "JCL", "EXEC", "DATA", "FILE", "THIS", "THAT", "WITH", "FROM",
+    ]
+    .into_iter()
+    .collect();
+    let mut actions = Vec::new();
+    for cap in re.captures_iter(answer) {
+        let name = cap.get(1).map(|m| m.as_str()).unwrap_or("");
+        if name.len() >= 4 && !skip.contains(name) {
+            actions.push(serde_json::json!({ "type": "open_program", "name": name }));
+        }
+    }
+    actions.truncate(5);
+    actions
+}
+
+/// True streaming chat (full-local only). Thin client uses HTTP `/chat/stream`.
+#[cfg(feature = "full-local")]
+#[tauri::command]
+async fn chat_stream_events(
+    app: tauri::AppHandle,
+    req: ChatStreamReq,
+) -> Result<serde_json::Value, String> {
+    let app_handle = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        use reliq_ai::chat_stream_with_callback;
+        use reliq_api::index_cache::ensure_index_cached;
+        use reliq_estate_engine::load_store_from_disk;
+        use reliq_workspace::create_service;
+
+        let service = create_service();
+        let project_id = req.project_id.clone();
+
+        let _ = ensure_index_cached(&service, &project_id);
+        let ws = service.get_workspace(&project_id).ok();
+        let root = service.resolve_project(&project_id).ok();
+        let index = ensure_index_cached(&service, &project_id).ok();
+        let store = service.get_estate(&project_id).ok().or_else(|| {
+            root.as_ref()
+                .and_then(|r| index.as_ref().and_then(|i| load_store_from_disk(r, i)))
+        });
+
+        let hist: Vec<(String, String)> = req
+            .history
+            .iter()
+            .map(|m| (m.role.clone(), m.content.clone()))
+            .collect();
+
+        let emit_handle = app_handle.clone();
+        let mut emit_token = move |_idx: usize, token: &str| {
+            let _ = emit_handle.emit(
+                "chat://token",
+                serde_json::json!({ "token": token }),
+            );
+        };
+
+        let stream = chat_stream_with_callback(
+            &req.message,
+            &hist,
+            req.focus.as_ref(),
+            ws.as_ref(),
+            store.as_ref(),
+            root.as_deref(),
+            index.as_ref(),
+            &mut emit_token,
+        );
+
+        let actions = extract_chat_actions(&stream.answer);
+        let _ = app_handle.emit(
+            "chat://done",
+            serde_json::json!({
+                "done": true,
+                "sources": stream.sources,
+                "actions": actions,
+                "rag_mode": stream.rag_mode,
+                "answer_blocks": stream.answer_blocks,
+            }),
+        );
+
+        let mut events: Vec<serde_json::Value> = stream
+            .tokens
+            .into_iter()
+            .map(|t| serde_json::json!({ "token": t }))
+            .collect();
+        if events.is_empty() && !stream.answer.is_empty() {
+            for (i, word) in stream.answer.split_whitespace().enumerate() {
+                let chunk = if i == 0 {
+                    word.to_string()
+                } else {
+                    format!(" {word}")
+                };
+                events.push(serde_json::json!({ "token": chunk }));
+            }
+        }
+        events.push(serde_json::json!({
+            "done": true,
+            "sources": stream.sources,
+            "actions": actions,
+            "rag_mode": stream.rag_mode,
+            "answer_blocks": stream.answer_blocks,
+        }));
+        Ok(serde_json::json!({ "events": events }))
+    })
+    .await
+    .map_err(|e| format!("Chat stream worker panicked: {e}"))?
+}
+
+#[cfg(not(feature = "full-local"))]
+#[derive(serde::Deserialize)]
+struct ChatStreamReq {
+    #[allow(dead_code)]
+    project_id: String,
+    #[allow(dead_code)]
+    message: String,
+}
+
+#[cfg(not(feature = "full-local"))]
+#[tauri::command]
+async fn chat_stream_events(_req: ChatStreamReq) -> Result<serde_json::Value, String> {
+    Err("Live chat streaming requires full-local mode or a configured RELIQ Server.".into())
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    use reliq_config::load_config;
+
     let environment = resolve_environment();
     let config = match load_config(environment) {
         Ok(config) => config,
@@ -107,7 +275,6 @@ pub fn run() {
         "Starting RELIQ desktop application"
     );
 
-    // Initialize FFI API Table and state
     let api = match Lib3270Api::load() {
         Ok(api) => Arc::new(api),
         Err(e) => {
@@ -124,7 +291,7 @@ pub fn run() {
         password: Arc::new(Mutex::new(String::new())),
     };
 
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .manage(app_session)
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
@@ -143,9 +310,16 @@ pub fn run() {
             close_splashscreen,
             get_repo_root,
             call_codebase_api,
+            chat_stream_events,
+            commands::display_cache::display_cache_put,
+            commands::display_cache::display_cache_get,
+            commands::display_cache::display_cache_list,
+            commands::display_cache::display_cache_clear_project,
             reliq_lib3270_ffi::commands::connect_mainframe,
             reliq_lib3270_ffi::commands::handle_xterm_key,
-        ])
+        ]);
+
+    builder
         .setup(|app| {
             let handle = app.handle().clone();
             start_screen_polling_loop(handle);
@@ -173,12 +347,12 @@ fn close_splashscreen(window: tauri::WebviewWindow) {
     let _ = window.close();
 }
 
-fn resolve_environment() -> Environment {
+fn resolve_environment() -> reliq_config::Environment {
     match std::env::var("RELIQ_ENV")
         .ok()
-        .and_then(|value| Environment::parse(&value))
+        .and_then(|value| reliq_config::Environment::parse(&value))
     {
         Some(environment) => environment,
-        None => Environment::Development,
+        None => reliq_config::Environment::Development,
     }
 }

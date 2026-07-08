@@ -1,0 +1,110 @@
+# =============================================================================
+# .graphifyignore — Reliq-IDE
+# =============================================================================
+# Excludes noise that adds negligible value to Graphify's knowledge graph.
+# Keeps source, docs/ADRs, SQL, CI, manifests, and configs.
+# Image ignores are directory-scoped so technical diagrams under docs/ stay
+# indexable if added later (no blanket *.png / *.jpg rules).
+# =============================================================================
+
+# -----------------------------------------------------------------------------
+# Dependencies & vendor
+# Third-party packages and vendored trees drown the graph in unrelated symbols.
+# -----------------------------------------------------------------------------
+node_modules/
+vendor/
+
+# -----------------------------------------------------------------------------
+# Build / output artifacts
+# Compiled binaries, bundles, and framework outputs are generated, not authored.
+# -----------------------------------------------------------------------------
+target/
+**/dist/
+dist-ssr/
+build/
+out/
+.next/
+.turbo/
+*.tsbuildinfo
+apps/desktop/src-tauri/target/
+apps/desktop/src-tauri/gen/
+
+# -----------------------------------------------------------------------------
+# Graphify self-output
+# Re-indexing Graphify's own cache and generated graph creates circular noise.
+# -----------------------------------------------------------------------------
+graphify-out/
+
+# -----------------------------------------------------------------------------
+# Test / coverage artifacts
+# Reports and runner caches are ephemeral and not architectural source.
+# -----------------------------------------------------------------------------
+coverage/
+test-results/
+playwright-report/
+playwright/.cache/
+
+# -----------------------------------------------------------------------------
+# UI assets & branding (directory-scoped — not global image globs)
+# Logos, splash screens, and store/app icons carry no code/architecture signal.
+# packages/icons TypeScript/React sources are kept (code, not raster files).
+# docs/ diagrams would remain indexable because they are outside these dirs.
+# -----------------------------------------------------------------------------
+assets/
+apps/desktop/public/
+apps/desktop/src-tauri/icons/
+
+# -----------------------------------------------------------------------------
+# Binaries & archives
+# Opaque blobs; no textual structure for Graphify to parse.
+# (Covers crates/lib3270-ffi/lib3270.dll and similar native/release artifacts.)
+# -----------------------------------------------------------------------------
+*.dll
+*.exe
+*.so
+*.dylib
+*.a
+*.lib
+*.wasm
+*.zip
+*.tar
+*.gz
+*.7z
+*.bin
+
+# -----------------------------------------------------------------------------
+# Lockfiles
+# Exact versions are noisy for architecture understanding; package.json and
+# Cargo.toml already express declared dependencies.
+# -----------------------------------------------------------------------------
+package-lock.json
+Cargo.lock
+pnpm-lock.yaml
+yarn.lock
+
+# -----------------------------------------------------------------------------
+# Secrets, logs, temp, OS junk
+# Secrets must not enter the graph; logs/temps/OS files have no design value.
+# .env.example is kept as documented configuration surface.
+# -----------------------------------------------------------------------------
+.env
+.env.*
+!.env.example
+logs/
+*.log
+*.tmp
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# -----------------------------------------------------------------------------
+# VCS / IDE noise (no graph value)
+# .git is not project architecture. .idea is IDE cache.
+# Do NOT ignore .cursor/rules, .github/, or .agents/ — guidance and CI help
+# understanding how the project is built and operated.
+# -----------------------------------------------------------------------------
+.git/
+.idea/

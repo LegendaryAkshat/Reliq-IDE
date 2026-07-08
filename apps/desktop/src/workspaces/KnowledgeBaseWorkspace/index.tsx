@@ -8,6 +8,7 @@ import { Card } from "@/design-system/Card";
 import { PageHeader } from "@/design-system/PageHeader";
 import { Button } from "@/design-system/Button";
 import { DataTable } from "@/design-system/DataTable";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/design-system/Select";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { downloadText, showToast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
@@ -164,11 +165,16 @@ export function KnowledgeBaseWorkspace() {
       {tab === "Impact" && (
         <div className="max-w-md space-y-4">
           <input value={impactName} onChange={(e) => setImpactName(e.target.value)} placeholder="Program name" className="input-premium font-mono" />
-          <select value={impactType} onChange={(e) => setImpactType(e.target.value)} className="select-premium">
-            <option value="program">Program</option>
-            <option value="copybook">Copybook</option>
-            <option value="jcl_job">JCL Job</option>
-          </select>
+          <Select value={impactType} onValueChange={setImpactType}>
+            <SelectTrigger className="w-full">
+              <SelectValue placeholder="Artifact type" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="program">Program</SelectItem>
+              <SelectItem value="copybook">Copybook</SelectItem>
+              <SelectItem value="jcl_job">JCL Job</SelectItem>
+            </SelectContent>
+          </Select>
           <Button onClick={() => impactName && impactMutation.mutate()} disabled={impactMutation.isPending}>
             Analyze Impact
           </Button>

@@ -27,7 +27,9 @@ RELIQ is an AI-native engineering platform and IDE for IBM Mainframe ecosystems.
 ```
 reliq/
 ├── apps/desktop/          # Tauri desktop application
+├── apps/server/           # Licensed analysis server (HTTP)
 ├── crates/                # Rust workspace crates
+├── deploy/                # Docker + Helm for on-prem server
 ├── packages/              # Shared frontend packages
 ├── assets/                # Static assets
 ├── docs/                  # Architecture and standards
@@ -73,8 +75,14 @@ npm run tauri build
 | `npm run format` | Format with Prettier |
 | `npm run test` | Run unit tests |
 | `npm run test:e2e` | Run Playwright tests |
+| `npm run tauri dev` | Desktop app (full-local analysis) |
+| `npm run server:dev` | Licensed analysis server (port 8787) |
+| `npm run server:build` | Release-build the server binary |
+| `npm run desktop:thin` | Build thin-client Tauri (no in-process analysis) |
 | `cargo test --workspace` | Run Rust unit tests |
 | `cargo clippy --workspace` | Run Rust linter |
+
+For production deployment (thin client + on-prem server), see [docs/Deployment.md](docs/Deployment.md).
 
 ## Application Flow
 
@@ -93,6 +101,7 @@ Start at **[docs/README.md](docs/README.md)** — full index of IDE workspaces, 
 - [API reference](docs/API.md)
 - [Workspaces](docs/workspaces/index.md)
 - [Architecture](docs/Architecture.md)
+- [Deployment (client/server)](docs/Deployment.md)
 - [Platform Architecture](docs/PLATFORM_ARCHITECTURE.md)
 - [Frontend & UI](docs/Frontend.md)
 - [Product Overview](docs/ProductOverview.md)

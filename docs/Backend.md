@@ -23,7 +23,8 @@ flowchart LR
 | `config` | `RELIQ_ENV`, log level, hardware limits |
 | `logging` | Structured tracing subscriber |
 | `utils` | Shared helpers, identifiers |
-| `api` | In-process router (`dispatch`) |
+| `api` | In-process router (`dispatch`); HTTP surface in `apps/server` |
+| `display-cache` | Client offline snapshot store (graph/file browse) |
 | `cache-db` | SQLite WAL cache, viewer cache, vectors |
 
 ## Parsing & viewing
@@ -68,7 +69,7 @@ flowchart LR
 | `runtime` | `MockRuntime` (mainframe adapter planned) |
 | `jobs` | Job route handlers |
 | `datasets` | Dataset route handlers |
-| `auth` | Authentication facade |
+| `auth` | JWT issue/validate, license key checks (`reliq-auth`) |
 | `updater` | Application update facade |
 
 ## Deep architecture
@@ -79,4 +80,12 @@ flowchart LR
 
 ## Desktop embedding
 
-Tauri app crate: `apps/desktop/src-tauri` — IPC commands invoke `reliq_api` and services.
+| Component | Path | Role |
+|-----------|------|------|
+| Tauri app | `apps/desktop/src-tauri` | IPC, lib3270, display cache |
+| Analysis server | `apps/server` | Axum HTTP → `reliq_api::dispatch` |
+
+**full-local** (default): Tauri links `reliq-api` and analysis crates in-process.  
+**thin-client**: Tauri ships UI + terminal only; analysis via remote server.
+
+See [Deployment.md](Deployment.md).

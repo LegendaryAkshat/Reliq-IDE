@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 
 import { api, type AiProviderId } from "@/api/client";
 import { Button } from "@/design-system/Button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/design-system/Select";
 import { StatusChip } from "@/design-system/StatusChip";
 import { cn } from "@/lib/utils";
 import { showToast } from "@/lib/toast";
@@ -149,24 +150,28 @@ export function AiSettingsPanel({ inventory }: AiSettingsPanelProps) {
 
         <label className="block space-y-1.5">
           <span className="text-xs font-medium text-cx-muted">Provider</span>
-          <select
+          <Select
             value={provider}
-            onChange={(e) => {
-              const next = e.target.value as AiProviderId;
-              setProvider(next);
-              const defaults = PROVIDER_DEFAULTS[next];
+            onValueChange={(next) => {
+              const id = next as AiProviderId;
+              setProvider(id);
+              const defaults = PROVIDER_DEFAULTS[id];
               setChatModel(defaults.chat_model);
               setEmbeddingModel(defaults.embedding_model);
               setBaseUrl(defaults.base_url);
             }}
-            className="input-premium w-full"
           >
-            {PROVIDERS.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.label}
-              </option>
-            ))}
-          </select>
+            <SelectTrigger className="w-full">
+              <SelectValue placeholder="Select provider" />
+            </SelectTrigger>
+            <SelectContent>
+              {PROVIDERS.map((p) => (
+                <SelectItem key={p.id} value={p.id}>
+                  {p.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
           {selectedProvider && <p className="text-[11px] text-cx-muted">{selectedProvider.hint}</p>}
         </label>
 

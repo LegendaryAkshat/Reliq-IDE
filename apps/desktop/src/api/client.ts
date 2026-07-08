@@ -1,5 +1,15 @@
 import { invoke } from "@tauri-apps/api/core";
 import { isTauri } from "@/lib/tauri";
+import {
+  cacheDisplaySnapshot,
+  displayCacheKey,
+  readDisplaySnapshot,
+} from "@/api/displayCache";
+import {
+  loadConnectionSettings,
+  resolveAuthToken,
+  resolveRemoteApiUrl,
+} from "@/api/transport";
 
 export class ApiError extends Error {
   constructor(
@@ -10,11 +20,90 @@ export class ApiError extends Error {
   }
 }
 
+const CACHEABLE_PREFIXES = [
+  "/v1/projects/",
+];
+
+function isCacheablePath(path: string): boolean {
+  return CACHEABLE_PREFIXES.some((p) => path.includes(p))
+    && (path.includes("/estate/graph")
+      || path.includes("/dependency/subgraph")
+      || path.includes("/dashboard")
+      || path.includes("/entity")
+      || path.includes("/file"));
+}
+
+function projectIdFromPath(path: string): string | null {
+  const m = path.match(/\/v1\/projects\/([^/?]+)/);
+  return m?.[1] ?? null;
+}
+
+async function requestRemote<T>(
+  baseUrl: string,
+  path: string,
+  init?: RequestInit,
+  token?: string | null,
+): Promise<T> {
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    ...(init?.headers as Record<string, string> | undefined),
+  };
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+
+  const res = await fetch(`${baseUrl}${path}`, {
+    ...init,
+    headers,
+  });
+
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const message =
+      typeof body?.error === "string"
+        ? body.error
+        : typeof body === "string"
+          ? body
+          : `Request failed (${res.status})`;
+    throw new ApiError(message, res.status);
+  }
+  return body as T;
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const settings = loadConnectionSettings();
+  const remoteUrl = resolveRemoteApiUrl(settings);
+  const token = resolveAuthToken(settings);
+
+  if (remoteUrl) {
+    try {
+      const data = await requestRemote<T>(remoteUrl, path, init, token);
+      const projectId = projectIdFromPath(path);
+      if (projectId && isCacheablePath(path)) {
+        void cacheDisplaySnapshot(projectId, displayCacheKey(path), data);
+      }
+      return data;
+    } catch (error) {
+      const projectId = projectIdFromPath(path);
+      if (projectId && isCacheablePath(path) && error instanceof ApiError && error.status >= 500) {
+        const cached = await readDisplaySnapshot<T>(projectId, displayCacheKey(path));
+        if (cached) return cached;
+      }
+      throw error;
+    }
+  }
+
+  if (!isTauri()) {
+    throw new ApiError(
+      "Backend requires the Reliq desktop app or a configured RELIQ Server URL.",
+      503,
+    );
+  }
+
   try {
     const method = init?.method || "GET";
     const body = init?.body ? JSON.parse(init.body as string) : null;
-    
+
     let urlPath = path;
     let query: Record<string, string> | null = null;
     const qIdx = path.indexOf("?");
@@ -33,15 +122,25 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       query,
       body,
     });
+
+    const projectId = projectIdFromPath(path);
+    if (projectId && isCacheablePath(path)) {
+      void cacheDisplaySnapshot(projectId, displayCacheKey(path), res);
+    }
     return res;
   } catch (error) {
+    const projectId = projectIdFromPath(path);
+    if (projectId && isCacheablePath(path)) {
+      const cached = await readDisplaySnapshot<T>(projectId, displayCacheKey(path));
+      if (cached) return cached;
+    }
     throw new ApiError(
-      typeof error === "string" 
-        ? error 
-        : error instanceof Error 
-          ? error.message 
-          : "Failed to contact backend service.", 
-      500
+      typeof error === "string"
+        ? error
+        : error instanceof Error
+          ? error.message
+          : "Failed to contact backend service.",
+      500,
     );
   }
 }
@@ -463,6 +562,92 @@ export const api = {
     }
   },
 
+  /** Streaming chat: Tauri events in full-local mode, HTTP otherwise. */
+  chatStreamLive: async function* (
+    projectId: string,
+    message: string,
+    history: { role: string; content: string }[],
+    focus?: Record<string, string>,
+  ): AsyncGenerator<{
+    token?: string;
+    done?: boolean;
+    sources?: ChatResponse["sources"];
+    actions?: { type: string; name: string }[];
+    rag_mode?: string;
+    answer_blocks?: AnswerBlock[];
+  }> {
+    const remoteUrl = resolveRemoteApiUrl();
+    if (remoteUrl || !isTauri()) {
+      yield* api.chatStream(projectId, message, history, focus);
+      return;
+    }
+
+    const { invoke } = await import("@tauri-apps/api/core");
+    const { listen } = await import("@tauri-apps/api/event");
+
+    let done = false;
+    const tokenQueue: { token?: string; done?: boolean; sources?: ChatResponse["sources"]; actions?: { type: string; name: string }[]; rag_mode?: string; answer_blocks?: AnswerBlock[] }[] = [];
+    let resolveNext: ((value: IteratorResult<{ token?: string; done?: boolean; sources?: ChatResponse["sources"]; actions?: { type: string; name: string }[]; rag_mode?: string; answer_blocks?: AnswerBlock[] }>) => void) | null = null;
+
+    // Listen for token events
+    const unlistenToken = await listen("chat://token", (event: { payload: { token: string } }) => {
+      const chunk = { token: event.payload.token };
+      tokenQueue.push(chunk);
+      if (resolveNext) {
+        resolveNext({ value: chunk, done: false });
+        resolveNext = null;
+      }
+    });
+
+    // Listen for done event
+    const unlistenDone = await listen("chat://done", (event: { payload: { done: boolean; sources?: ChatResponse["sources"]; actions?: { type: string; name: string }[]; rag_mode?: string; answer_blocks?: AnswerBlock[] } }) => {
+      const chunk = { 
+        done: true, 
+        sources: event.payload.sources, 
+        actions: event.payload.actions, 
+        rag_mode: event.payload.rag_mode, 
+        answer_blocks: event.payload.answer_blocks 
+      };
+      tokenQueue.push(chunk);
+      done = true;
+      if (resolveNext) {
+        resolveNext({ value: chunk, done: true });
+        resolveNext = null;
+      }
+    });
+
+    // Invoke the streaming command
+    const invokePromise = invoke<{ events: any[] }>("chat_stream_events", {
+      projectId,
+      message,
+      history,
+      focus,
+    });
+
+    // Generator function
+    try {
+      while (!done) {
+        if (tokenQueue.length > 0) {
+          yield tokenQueue.shift()!;
+        } else {
+          await new Promise<void>((resolve) => {
+            resolveNext = (_result) => {
+              resolve();
+            };
+          });
+        }
+      }
+      // Yield any remaining tokens
+      while (tokenQueue.length > 0) {
+        yield tokenQueue.shift()!;
+      }
+    } finally {
+      await unlistenToken;
+      await unlistenDone;
+      await invokePromise; // Ensure the command completes
+    }
+  },
+
   knowledgeInventory: (projectId: string) =>
     request<Record<string, unknown>>(`/v1/projects/${projectId}/knowledge/inventory`),
 
@@ -859,9 +1044,16 @@ function formatInvokeError(error: unknown): string {
 }
 
 export async function checkBackendReady(): Promise<void> {
+  const remoteUrl = resolveRemoteApiUrl();
+  if (remoteUrl) {
+    const token = resolveAuthToken();
+    await requestRemote<{ status: string }>(remoteUrl, "/health", { method: "GET" }, token);
+    return;
+  }
+
   if (!isTauri()) {
     throw new ApiError(
-      "Backend requires the Reliq desktop app. Run npm run tauri dev instead of opening localhost in a browser.",
+      "Backend requires the Reliq desktop app or a configured RELIQ Server URL.",
       503,
     );
   }

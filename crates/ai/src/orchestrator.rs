@@ -230,6 +230,61 @@ pub fn chat_stream(
     }
 }
 
+/// Stream chat tokens, invoking `emit_token` for each token as it arrives from
+/// the LLM provider. Falls back to deterministic chat with word-by-word emit.
+pub fn chat_stream_with_callback<F>(
+    message: &str,
+    history: &[(String, String)],
+    focus: Option<&HashMap<String, String>>,
+    workspace: Option<&WorkspaceResponse>,
+    store: Option<&EstateSnapshot>,
+    root: Option<&Path>,
+    index: Option<&IndexResult>,
+    emit_token: &mut F,
+) -> ChatStreamResult
+where
+    F: FnMut(usize, &str),
+{
+    if is_chat_configured()
+        && let (Some(st), Some(root), Some(index)) = (store, root, index)
+        && let Ok(rag) = build_rag_context(message, focus, st, root, index, workspace)
+    {
+        let messages = rag_messages(history, &rag);
+        if let Ok((tokens, answer, _)) =
+            providers::stream_chat_with_callback(&messages, emit_token)
+        {
+            let answer = sanitize_llm_answer(&answer);
+            return ChatStreamResult {
+                tokens,
+                answer,
+                sources: rag.sources,
+                context_preview: Some(rag.context.chars().take(3000).collect()),
+                rag_mode: Some(rag.rag_mode),
+                answer_blocks: None,
+            };
+        }
+    }
+    let resp = deterministic_chat(message, history, focus, workspace, store, root, index);
+    let mut tokens = Vec::new();
+    for (i, word) in resp.answer.split_whitespace().enumerate() {
+        let chunk = if i == 0 {
+            word.to_string()
+        } else {
+            format!(" {word}")
+        };
+        emit_token(i, &chunk);
+        tokens.push(chunk);
+    }
+    ChatStreamResult {
+        tokens,
+        answer: resp.answer,
+        sources: resp.sources,
+        context_preview: resp.context_preview,
+        rag_mode: resp.rag_mode,
+        answer_blocks: resp.answer_blocks,
+    }
+}
+
 fn build_rag_context(
     question: &str,
     focus: Option<&HashMap<String, String>>,

@@ -4,7 +4,11 @@
 
 RELIQ follows Clean Architecture principles with strict dependency direction. The system is organized as a Cargo workspace (Rust) and npm workspace (TypeScript) monorepo. See [Platform Architecture](PLATFORM_ARCHITECTURE.md) for the reasoning/execution pipeline.
 
+**Deployment:** Development uses a single Tauri binary (`full-local`). Production can split into a **thin client** (UI + terminal) and a **licensed analysis server** — see [Deployment.md](Deployment.md).
+
 ## Dependency Flow
+
+### Development (full-local)
 
 ```
                     ┌─────────────┐
@@ -26,6 +30,20 @@ RELIQ follows Clean Architecture principles with strict dependency direction. Th
                     └──────────┘
 ```
 
+### Production (thin client + server)
+
+```
+  ┌──────────────┐     HTTPS/JWT      ┌──────────────────┐
+  │ Thin client  │ ─────────────────► │ apps/server      │
+  │ (Tauri UI)   │                    │ reliq_api dispatch│
+  └──────┬───────┘                    └────────┬─────────┘
+         │ lib3270 (local)                     │
+         ▼                                     ▼
+     Mainframe LPAR                    Analysis crates
+```
+
+The thin client keeps presentation, TN3270, and an offline **display cache**. Parsers, Graph RAG, agents, and LLM keys stay on the server.
+
 ## Rust Crates
 
 | Crate | Responsibility |
@@ -34,7 +52,8 @@ RELIQ follows Clean Architecture principles with strict dependency direction. Th
 | `config` | Type-safe environment configuration |
 | `logging` | Structured tracing initialization |
 | `utils` | Shared utility functions |
-| `api` | In-process HTTP-like API router (UI → backend) |
+| `api` | In-process router (`dispatch`); also exposed over HTTP by `apps/server` |
+| `display-cache` | Client-side offline snapshot store (graph/file browse) |
 | `cache-db` | SQLite storage with WAL and viewer cache |
 | `cobol-engine` | COBOL parsing, copybook catalog, AST builder |
 | `jcl-engine` | JCL parser, PROC/INCLUDE expander, AST builder |
@@ -48,7 +67,7 @@ RELIQ follows Clean Architecture principles with strict dependency direction. Th
 | `runtime` | Local runtime executor (`MockRuntime` today) |
 | `jobs` | Background job orchestration facade |
 | `datasets` | Dataset catalog facade |
-| `auth` | Authentication facade |
+| `auth` | JWT validation, license checks, token issue (`reliq-auth`) |
 | `updater` | Application update facade |
 | `knowledge` | Knowledge documents, provenance, snapshots |
 | `knowledge-graph` | Property graph store and traversal |
@@ -76,7 +95,9 @@ The desktop app (`apps/desktop/src`) is organized in layers:
 | Design system | `design-system/` | Cards, graph engine, COBOL/JCL flows |
 | Application | `application/` | Dashboard, welcome screen |
 | Features | `features/splash/` | Branded splash and login |
-| API client | `api/client.ts` | Typed backend calls via Tauri |
+| API client | `api/client.ts` | Typed backend calls (Tauri or HTTP) |
+| API transport | `api/transport.ts` | Remote URL, auth token, license exchange |
+| Display cache | `api/displayCache.ts` | Offline snapshot sync via Tauri |
 | Stores | `stores/` | Zustand UI and workspace state |
 | Styles | `styles/globals.css` | Graphite theme tokens |
 
@@ -94,18 +115,21 @@ See [Frontend.md](Frontend.md) for themes, workspaces, and splash conventions.
 
 ## IPC Boundary
 
-Tauri commands in `apps/desktop/src-tauri/src/commands/` bridge the React UI to the Rust `api` router:
+Tauri commands in `apps/desktop/src-tauri/src/commands/` bridge the React UI to Rust services.
 
 | Module | Responsibility |
 |--------|----------------|
-| `workspace` | Workspace open, index, estate operations |
+| `workspace` | Workspace status (local or `remote` in thin-client) |
 | `terminal` | Terminal connect and screen I/O |
-| `jobs` | Job explorer data |
-| `datasets` | Dataset inventory |
+| `display_cache` | Offline graph/file snapshot put/get/list |
+| `jobs` | Job explorer status facade |
+| `datasets` | Dataset status facade |
 | `settings` | Application configuration persistence |
-| `diagnostics` | Platform health, version, deferred integration notes |
+| `diagnostics` | Platform health, version |
 
-The splash flow also invokes `call_codebase_api` for direct mainframe connect.
+`call_codebase_api` in `lib.rs` dispatches to `reliq_api::dispatch` in **full-local** mode only. In **thin-client** mode, analysis routes error; the UI must use HTTP (Settings → Server). TN3270 routes always use lib3270 locally.
+
+See [IPC.md](IPC.md) and [Deployment.md](Deployment.md).
 
 ## State Management
 

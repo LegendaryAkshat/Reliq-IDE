@@ -22,11 +22,12 @@ import { cn } from "@/lib/utils";
 
 import { showToast } from "@/lib/toast";
 
+const STEPS = ["Select Program", "Compile Options", "Submit Job", "Estate Refresh"];
 
-
-const STEPS = ["Select Program", "Compile Options", "Submit Job", "Complete"];
-
-
+const COMPILE_PROFILES = [
+  { id: "cobol", label: "COBOL — Enterprise COBOL 6.3", description: "Compile COBOL source to object code" },
+  { id: "jcl", label: "JCL — Batch submit", description: "Submit existing JCL job" },
+] as const;
 
 export function CompileWizardWorkspace() {
 
@@ -45,16 +46,13 @@ export function CompileWizardWorkspace() {
   const [done, setDone] = useState(false);
 
   const [compileProfile, setCompileProfile] = useState("cobol");
-
   const [submittedJobId, setSubmittedJobId] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState("");
 
   const qc = useQueryClient();
 
 
-
   const programName = activeTab?.name?.replace(/\.[^.]+$/, "").toUpperCase() ?? "PROGRAM";
-
 
 
   async function runSubmit() {
@@ -96,7 +94,6 @@ export function CompileWizardWorkspace() {
     }
 
   }
-
 
 
   const center = (
@@ -146,73 +143,56 @@ export function CompileWizardWorkspace() {
         {step === 0 && (
 
           <>
-
             <p className="text-sm text-cx-muted mb-4">Program: <span className="font-mono text-cx-text">{activeTab?.name ?? "No file selected"}</span></p>
-
             <Button onClick={() => setStep(1)} className="w-full" size="lg" disabled={!activeTab}>Continue</Button>
-
           </>
 
         )}
 
         {step === 1 && (
-
           <>
-
             <label className="text-[11px] font-semibold uppercase tracking-wider text-cx-muted">Compile profile</label>
-
-            <select className="select-premium mt-2 mb-4" value={compileProfile} onChange={(e) => setCompileProfile(e.target.value)}>
-
-              <option value="cobol">COBOL — Enterprise COBOL 6.3</option>
-
-              <option value="jcl">JCL — Batch submit</option>
-
-            </select>
-
-            <p className="text-xs text-cx-muted mb-4">Profile: {compileProfile === "jcl" ? "JCL batch submit" : "COBOL compile"}</p>
-
+            <div className="space-y-2 mt-2 mb-4">
+              {COMPILE_PROFILES.map((profile) => (
+                <label key={profile.id} className="flex items-center gap-3 cursor-pointer p-3 rounded-lg border transition-colors hover:bg-overlay-subtle">
+                  <input
+                    type="radio"
+                    name="compileProfile"
+                    value={profile.id}
+                    checked={compileProfile === profile.id}
+                    onChange={() => setCompileProfile(profile.id)}
+                    className="h-4 w-4 rounded border-overlay-strong bg-overlay-subtle accent-interactive"
+                  />
+                  <div>
+                    <div className="font-medium text-cx-text">{profile.label}</div>
+                    <div className="text-xs text-cx-muted">{profile.description}</div>
+                  </div>
+                </label>
+              ))}
+            </div>
             <Button onClick={() => setStep(2)} className="w-full" size="lg">Next</Button>
-
           </>
-
         )}
 
         {step === 2 && (
-
           <>
-
             <p className="text-sm text-cx-muted mb-2">Submit compile JCL via jobs API, then refresh the estate index.</p>
-
             {statusMessage && <p className="text-xs text-interactive mb-3">{statusMessage}</p>}
-
             <Button onClick={runSubmit} disabled={busy} className="w-full" size="lg">
-
               {busy ? <><Loader2 className="animate-spin" size={16} /> Submitting…</> : "Submit compile job"}
-
             </Button>
-
           </>
-
         )}
 
         {step === 3 && done && (
-
           <div className="space-y-3 text-sm">
-
             <p className="text-cx-success flex items-center gap-2"><Check size={16} /> Job submitted and estate index refreshed.</p>
-
             {submittedJobId && (
-
               <Button variant="secondary" size="sm" onClick={() => { setSelectedJobId(submittedJobId); setActiveWorkspace("jobs"); }}>
-
                 Open {submittedJobId} in Job Explorer
-
               </Button>
-
             )}
-
           </div>
-
         )}
 
       </Card>
@@ -220,7 +200,6 @@ export function CompileWizardWorkspace() {
     </div>
 
   );
-
 
 
   const right = (
@@ -240,8 +219,6 @@ export function CompileWizardWorkspace() {
   );
 
 
-
   return <ShellPanels left={<div className="p-4 text-[11px] font-semibold uppercase tracking-wider text-cx-muted">Compile Wizard</div>} center={center} right={right} background="editor" rightOpen />;
 
 }
-

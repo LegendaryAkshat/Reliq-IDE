@@ -1,5 +1,4 @@
 import {
-  ChevronDown,
   Download,
   Expand,
   Focus,
@@ -16,6 +15,7 @@ import {
 import { useReactFlow } from "@xyflow/react";
 
 import { cn } from "@/lib/utils";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/design-system/Select";
 import { useGraphStore, type LayoutKind, type GraphViewMode } from "@/stores/graphStore";
 
 import { layoutKindLabel } from "../layouts/layoutPipeline";
@@ -157,23 +157,27 @@ export function GraphToolbar({
         <GraphDepthControl value={depth} onChange={onDepthChange} />
       )}
 
-      <div className="relative">
-        <select
-          value={layoutKind}
-          onChange={(e) => {
-            snapshot();
-            setLayoutKind(e.target.value as LayoutKind);
-          }}
-          className="graph-toolbar-select appearance-none rounded-lg border border-overlay-strong bg-overlay-subtle py-1 pl-2 pr-6 text-[10px] text-cx-text outline-none"
+      <Select
+        value={layoutKind}
+        onValueChange={(value) => {
+          snapshot();
+          setLayoutKind(value as LayoutKind);
+        }}
+      >
+        <SelectTrigger
+          size="sm"
+          className="w-auto rounded-lg border-overlay-strong bg-overlay-subtle"
         >
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
           {LAYOUTS.map((l) => (
-            <option key={l} value={l}>
+            <SelectItem key={l} value={l}>
               {layoutKindLabel(l)}
-            </option>
+            </SelectItem>
           ))}
-        </select>
-        <ChevronDown size={12} className="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 text-cx-muted" />
-      </div>
+        </SelectContent>
+      </Select>
 
       <div className="mx-0.5 h-5 w-px bg-overlay-muted" />
 

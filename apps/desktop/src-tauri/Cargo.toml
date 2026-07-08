@@ -24,13 +24,28 @@ tracing = { workspace = true }
 reliq-core = { workspace = true }
 reliq-config = { workspace = true }
 reliq-logging = { workspace = true }
-reliq-api = { workspace = true }
-reliq-workspace = { workspace = true }
 reliq-terminal = { workspace = true }
 reliq-lib3270-ffi = { workspace = true }
+reliq-display-cache = { workspace = true }
 reliq-jobs = { workspace = true }
 reliq-datasets = { workspace = true }
+regex = { workspace = true }
+
+# Full-local mode: in-process analysis API (development default).
+reliq-api = { workspace = true, optional = true }
+reliq-workspace = { workspace = true, optional = true }
+reliq-ai = { workspace = true, optional = true }
+reliq-estate-engine = { workspace = true, optional = true }
 
 [features]
-default = ["custom-protocol"]
+default = ["full-local"]
 custom-protocol = ["tauri/custom-protocol"]
+# Development: all analysis crates linked in-process (current behavior).
+full-local = [
+    "reliq-api",
+    "reliq-workspace",
+    "reliq-ai",
+    "reliq-estate-engine",
+]
+# Production thin client: UI + terminal + display cache only; analysis via remote server.
+thin-client = ["custom-protocol"]

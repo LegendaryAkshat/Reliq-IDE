@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
 members = [
+    "apps/server",
     "apps/desktop/src-tauri",
     "crates/ai",
     "crates/api",
@@ -32,6 +33,7 @@ members = [
     "crates/retrieval",
     "crates/planner", "crates/agents",
     "crates/memory",
+    "crates/display-cache",
 ]
 
 [workspace.package]
@@ -93,6 +95,13 @@ dotenvy = "0.15"
 anyhow = "1"
 async-trait = "0.1"
 tokio-util = "0.7"
+axum = { version = "0.8", features = ["macros"] }
+tower = "0.5"
+tower-http = { version = "0.6", features = ["cors", "trace"] }
+jsonwebtoken = "9"
+sha2 = "0.10"
+base64 = "0.22"
+reliq-display-cache = { path = "crates/display-cache" }
 
 [profile.release]
 lto = "thin"

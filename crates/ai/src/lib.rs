@@ -23,7 +23,7 @@ mod vector_store;
 
 pub use config::{CHAT_MODEL, EMBEDDING_MODEL, rag_cache_dir};
 pub use index_builder::{build_lexical_index, build_rag_index, embed_index};
-pub use orchestrator::{ChatResponse, ChatSource, ChatStreamResult, chat, chat_stream};
+pub use orchestrator::{ChatResponse, ChatSource, ChatStreamResult, chat, chat_stream, chat_stream_with_callback};
 pub use project_overview::{build_project_overview, format_overview_answer, is_overview_query};
 pub use rag_ensure::{
     EnsureRagResult, ensure_rag_index, is_rag_building, lexical_index_built,

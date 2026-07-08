@@ -47,6 +47,9 @@ playwright/.cache/
 *.tsbuildinfo
 .turbo/
 
+# Graphify (generated AST cache and graph output)
+graphify-out/
+
 # Misc
 *.pem
 *.key

@@ -1,6 +1,6 @@
 # Reliq Documentation
 
-> **Last updated:** 2026-07-05  
+> **Last updated:** 2026-07-09  
 > Master index for the Reliq IDE and Cargo monorepo. For gap tracking and mock APIs, see [TODO/](../TODO/) (audit supplement).
 
 ## Getting started
@@ -39,6 +39,7 @@ All workspaces are switched from the activity bar or `Ctrl+K` without URL change
 | Topic | Doc |
 |-------|-----|
 | Architecture overview | [Architecture](Architecture.md) |
+| **Client / server deployment** | **[Deployment](Deployment.md)** |
 | Folder layout | [FolderStructure](FolderStructure.md) |
 | Frontend overview | [Frontend](Frontend.md) |
 | Design system (deep) | [DesignSystem](DesignSystem.md) |

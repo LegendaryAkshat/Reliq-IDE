@@ -79,12 +79,16 @@ Program Explorer uses the same graph canvas but does not yet wire progressive ex
 
 ## API and State
 
-- Backend calls: [`api/client.ts`](../apps/desktop/src/api/client.ts) → Tauri `call_codebase_api`
+- Backend calls: [`api/client.ts`](../apps/desktop/src/api/client.ts)
+  - **full-local:** Tauri `call_codebase_api` → in-process dispatch
+  - **remote:** HTTP to licensed server (`api/transport.ts`, Settings → Server)
+- Offline cache: [`api/displayCache.ts`](../apps/desktop/src/api/displayCache.ts) → Tauri `display_cache_*`
 - UI state: Zustand (`stores/`)
 - Cached server data: TanStack Query
 
 ## Related Docs
 
+- [Deployment](Deployment.md) — thin client vs server
 - [Architecture](Architecture.md) — crate and IPC overview
 - [DesignSystem](DesignSystem.md) — components, graph, flows (deep reference)
 - [Roadmap](Roadmap.md) — product phase status

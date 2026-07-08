@@ -1,0 +1,22 @@
+replicaCount: 1
+
+image:
+  repository: reliq/server
+  tag: latest
+  pullPolicy: IfNotPresent
+
+service:
+  type: ClusterIP
+  port: 8787
+
+auth:
+  required: false
+  jwtSecret: ""
+  licenseKey: ""
+  tenantId: default
+
+resources: {}
+
+nodeSelector: {}
+tolerations: []
+affinity: {}

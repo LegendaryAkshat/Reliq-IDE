@@ -1,0 +1,24 @@
+services:
+  reliq-server:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile
+    image: reliq/server:latest
+    ports:
+      - "8787:8787"
+    environment:
+      RELIQ_ENV: production
+      RELIQ_SERVER_HOST: 0.0.0.0
+      RELIQ_SERVER_PORT: "8787"
+      RELIQ_LOG_LEVEL: info
+      # Set auth + licensing for production deployments:
+      # RELIQ_AUTH_REQUIRED: "1"
+      # RELIQ_JWT_SECRET: change-me-to-a-long-random-secret
+      # RELIQ_LICENSE_KEY: your-customer-license-key
+      # RELIQ_TENANT_ID: customer-tenant-id
+    volumes:
+      - reliq-data:/data
+    restart: unless-stopped
+
+volumes:
+  reliq-data:

@@ -28,7 +28,33 @@ Environment variables, persisted settings, and connection profiles.
 | `NEO4J_URI`, `NEO4J_USER`, `NEO4J_PASSWORD` | Optional live Neo4j |
 | `RELIQ_LIVE_3270` | Set `1` for live mainframe integration tests |
 
+### RELIQ Server (licensed analysis)
+
+| Variable | Purpose |
+|----------|---------|
+| `RELIQ_SERVER_HOST` | Server bind host (default `0.0.0.0`) |
+| `RELIQ_SERVER_PORT` | Server bind port (default `8787`) |
+| `RELIQ_AUTH_REQUIRED` | `1` to require JWT on protected API routes |
+| `RELIQ_JWT_SECRET` | HMAC secret for JWT (min 16 characters) |
+| `RELIQ_LICENSE_KEY` | Customer license key validated at token exchange |
+| `RELIQ_TENANT_ID` | Tenant id in issued tokens (default `default`) |
+| `RELIQ_LICENSE_FEATURES` | Comma-separated features granted to licensed clients |
+| `VITE_RELIQ_SERVER_URL` | Default server URL baked into thin-client builds |
+
+See [Deployment.md](Deployment.md) for Docker, Helm, and activation flow.
+
 Copy `.env.example` to `.env` for local overrides.
+
+## Remote server connection (client)
+
+Configured in **Settings → Server** (`workspaces/SettingsWorkspace`). Persisted in localStorage via `api/transport.ts` and mirrored in `settingsStore`.
+
+| Setting | Purpose |
+|---------|---------|
+| Use remote RELIQ Server | Switch `api/client.ts` from Tauri to HTTP |
+| Server URL | Base URL, e.g. `http://localhost:8787` |
+| Bearer token | JWT from license exchange or IdP |
+| License key | One-time exchange via `POST /v1/auth/token` |
 
 ## AI settings persistence
 
@@ -56,6 +82,7 @@ Helper: `lib/mainframeConnection.ts` (load/save/clear).
 
 ## Related
 
+- [Deployment.md](Deployment.md) — server env, Docker, Helm
 - [workspaces/settings.md](workspaces/settings.md)
 - [workspaces/connections.md](workspaces/connections.md)
 - [TODO/static-hardcoded.md](../TODO/static-hardcoded.md)

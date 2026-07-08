@@ -244,6 +244,41 @@ impl Default for MockRuntime {
     }
 }
 
+impl crate::MainframeRuntime for MockRuntime {
+    fn list_connections(&self) -> Vec<Value> {
+        MockRuntime::list_connections(self)
+    }
+
+    fn connect(&self, connection_id: &str) -> Value {
+        MockRuntime::connect(self, connection_id)
+    }
+
+    fn enrich_job(&self, job_entity: &Value, index: usize) -> Value {
+        MockRuntime::enrich_job(self, job_entity, index)
+    }
+
+    fn pipeline_counts(&self, jobs: &[Value]) -> Value {
+        MockRuntime::pipeline_counts(self, jobs)
+    }
+
+    fn generate_spool(
+        &self,
+        job_name: &str,
+        source_file: Option<&str>,
+        root: Option<&Path>,
+    ) -> Value {
+        MockRuntime::generate_spool(self, job_name, source_file, root)
+    }
+
+    fn rerun_job(&self, job_id: &str) -> Value {
+        MockRuntime::rerun_job(self, job_id)
+    }
+
+    fn dataset_permissions(&self, dataset_name: &str) -> Value {
+        MockRuntime::dataset_permissions(self, dataset_name)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

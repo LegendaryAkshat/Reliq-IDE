@@ -7,12 +7,54 @@ Canonical HTTP-style API dispatched by `reliq_api::dispatch` in `crates/api/src/
 ```mermaid
 flowchart LR
   ui["React workspace"] --> client["api/client.ts"]
-  client --> tauri["call_codebase_api"]
+  client -->|"full-local"| tauri["call_codebase_api"]
+  client -->|"remote URL"| http["RELIQ Server HTTP"]
   tauri --> dispatch["reliq_api::dispatch"]
+  http --> dispatch
   dispatch --> crates["Workspace / Estate / AI / Terminal / ..."]
 ```
 
+### Remote server
+
+When `useRemoteApi` is enabled in Settings (or `VITE_RELIQ_SERVER_URL` is set), the client calls the licensed HTTP server (`apps/server`, default port `8787`) instead of in-process Tauri dispatch.
+
+| Header | Purpose |
+|--------|---------|
+| `Authorization: Bearer <token>` | JWT from `POST /v1/auth/token` or your IdP |
+
+Public routes (no auth when `RELIQ_AUTH_REQUIRED=0`): `GET /health`, `POST /v1/auth/token`.
+
+On-prem packaging: `deploy/docker/docker-compose.yml`, `deploy/helm/reliq-server/`.
+
+Full deployment guide: [Deployment.md](Deployment.md).
+
 **Status legend:** `implemented` | `partial` | `mock` | `deferred`
+
+---
+
+## Auth (server)
+
+| Method | Path | Status | Backend |
+|--------|------|--------|---------|
+| POST | `/v1/auth/token` | implemented | License key → JWT (`reliq-auth`) |
+| POST | `/v1/auth/validate` | implemented | Validate Bearer token |
+
+Request body for token exchange:
+
+```json
+{ "license_key": "…", "subject": "desktop-client" }
+```
+
+Response:
+
+```json
+{
+  "access_token": "…",
+  "token_type": "Bearer",
+  "tenant_id": "default",
+  "features": ["indexing", "search", "chat", "agents"]
+}
+```
 
 ---
 

@@ -61,7 +61,7 @@
 
     | Decision | Resolution |
     | :--- | :--- |
-    | **Deployment Model** | Desktop-first + optional enterprise server (PostgreSQL sync, storage-agnostic graph) |
+    | **Deployment Model** | Desktop-first + optional enterprise server; **thin client + licensed `apps/server`** for IP protection (see [Deployment.md](Deployment.md)) |
     | **LLM Provider** | OpenAI by default (abstracted LLM provider layer) |
     | **Graph Storage** | SQLite (local) + PostgreSQL (enterprise) with storage-agnostic graph abstraction |
     | **Business Rule Extraction** | Hybrid AST-first + LLM enrichment |

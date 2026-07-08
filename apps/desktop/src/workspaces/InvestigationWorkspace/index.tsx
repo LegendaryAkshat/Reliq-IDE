@@ -257,7 +257,7 @@ export function InvestigationWorkspace() {
     let answerHeader: string | undefined;
     setMessages([...nextHistory, { role: "assistant", content: "" }]);
     try {
-      for await (const chunk of api.chatStream(
+      for await (const chunk of api.chatStreamLive(
         projectId,
         userMsg,
         messages.map((m) => ({ role: m.role, content: m.content })),

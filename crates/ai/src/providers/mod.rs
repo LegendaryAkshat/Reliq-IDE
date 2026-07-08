@@ -30,6 +30,29 @@ pub fn stream_chat(messages: &[Value]) -> Result<(Vec<String>, String), String> 
     }
 }
 
+/// Stream chat tokens from the configured provider, invoking `emit` for each
+/// token as it arrives. Returns the full token list, assembled answer, and the
+/// number of tokens emitted via the callback.
+pub fn stream_chat_with_callback<F>(
+    messages: &[Value],
+    emit: &mut F,
+) -> Result<(Vec<String>, String, usize), String>
+where
+    F: FnMut(usize, &str),
+{
+    let settings = load_ai_settings();
+    let key = settings
+        .effective_api_key()
+        .ok_or_else(|| "AI provider not configured".to_string())?;
+    let client = Client::new();
+    match settings.provider {
+        AiProvider::Anthropic => {
+            anthropic::stream_with_callback(&client, &settings, &key, messages, emit)
+        }
+        _ => openai_compat::stream_with_callback(&client, &settings, &key, messages, emit),
+    }
+}
+
 pub fn embed_texts(texts: &[String]) -> Result<Vec<Vec<f32>>, String> {
     let settings = load_ai_settings();
     let key = settings

@@ -19,6 +19,9 @@
     "test:e2e": "npm run test:e2e --workspace=@reliq/desktop",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "tauri": "npm run tauri --workspace=@reliq/desktop",
+    "server:dev": "cargo run -p reliq-server",
+    "server:build": "cargo build --release -p reliq-server",
+    "desktop:thin": "cargo build -p reliq-desktop --no-default-features --features thin-client",
     "build:lib3270": "powershell -ExecutionPolicy Bypass -File scripts/build-lib3270-release.ps1"
   },
   "devDependencies": {

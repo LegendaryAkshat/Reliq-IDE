@@ -70,6 +70,21 @@ pub fn stream(
     key: &str,
     messages: &[Value],
 ) -> Result<(Vec<String>, String), String> {
+    stream_with_callback(client, settings, key, messages, &mut |_, _| {})
+        .map(|(tokens, answer, _)| (tokens, answer))
+}
+
+/// Stream chat tokens from Anthropic, invoking `emit` for each token as it arrives.
+pub fn stream_with_callback<F>(
+    client: &Client,
+    settings: &AiSettings,
+    key: &str,
+    messages: &[Value],
+    emit: &mut F,
+) -> Result<(Vec<String>, String, usize), String>
+where
+    F: FnMut(usize, &str),
+{
     let (system, msgs) = split_system(messages);
     let mut body = json!({
         "model": settings.chat_model,
@@ -111,6 +126,7 @@ pub fn stream(
     let reader = BufReader::new(response);
     let mut tokens = Vec::new();
     let mut answer = String::new();
+    let mut emitted = 0usize;
     for line in reader.lines() {
         let line = line.map_err(|e| e.to_string())?;
         let line = line.trim();
@@ -125,9 +141,11 @@ pub fn stream(
         {
             tokens.push(text.to_string());
             answer.push_str(text);
+            emit(emitted, text);
+            emitted += 1;
         }
     }
-    Ok((tokens, answer))
+    Ok((tokens, answer, emitted))
 }
 
 pub fn test_connection(client: &Client, settings: &AiSettings, key: &str) -> Result<(), String> {

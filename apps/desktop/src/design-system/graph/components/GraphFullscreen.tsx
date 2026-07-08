@@ -3,6 +3,8 @@ import { ArrowLeft, Download, Focus, LayoutGrid, Maximize2, RotateCcw } from "lu
 
 import { useGraphStore, type DepthPreset } from "@/stores/graphStore";
 
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/design-system/Select";
+
 import { useGraphCamera } from "../engine/GraphCamera";
 import { useGraphExport } from "../hooks/useGraphExport";
 import type { GraphPayload } from "../utils/graphTransform";
@@ -45,17 +47,26 @@ function FullscreenToolbar({
         <span className="text-xs">Back</span>
       </button>
       <GraphSearch data={data} onSelectNode={(id, k, n) => { onSelectNode(id, k, n); onFocusNode(id); }} />
-      <select
+      <Select
         value={layoutKind}
-        onChange={(e) => setLayoutKind(e.target.value as typeof layoutKind)}
-        className="rounded-lg border border-overlay-strong bg-overlay-subtle px-2 py-1 text-[10px] text-cx-text"
+        onValueChange={(value) => {
+          setLayoutKind(value as typeof layoutKind);
+        }}
       >
-        <option value="swimlane">Swimlanes</option>
-        <option value="vertical">Vertical</option>
-        <option value="horizontal">Horizontal</option>
-        <option value="radial">Radial</option>
-        <option value="force">Force</option>
-      </select>
+        <SelectTrigger
+          size="sm"
+          className="w-auto rounded-lg border-overlay-strong bg-overlay-subtle"
+        >
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="swimlane">Swimlanes</SelectItem>
+          <SelectItem value="vertical">Vertical</SelectItem>
+          <SelectItem value="horizontal">Horizontal</SelectItem>
+          <SelectItem value="radial">Radial</SelectItem>
+          <SelectItem value="force">Force</SelectItem>
+        </SelectContent>
+      </Select>
       <GraphDepthControl value={depth} onChange={onDepthChange} />
       <button type="button" title="Legend" onClick={toggleLegend} className="graph-toolbar-btn text-[10px] px-2">Legend</button>
       <button type="button" title="Minimap" onClick={toggleMinimap} className="graph-toolbar-btn text-[10px] px-2">Map</button>

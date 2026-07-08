@@ -27,7 +27,10 @@ cargo clippy --workspace
 
 Notable suites:
 
-- `crates/api/tests/smoke.rs` — health, register, estate, chat
+- `crates/api/tests/smoke.rs` — health, register, estate, chat (in-process dispatch)
+- `apps/server/tests/http_smoke.rs` — `GET /health` over HTTP
+- `crates/auth` — JWT and license validation (unit tests in `src/`)
+- `crates/display-cache` — offline snapshot roundtrip (unit tests in `src/`)
 - `crates/agents/tests/` — determinism, reuse, load, reproducibility
 - `crates/memory/tests/`
 - `crates/cache-db/tests/`
@@ -40,6 +43,15 @@ Set `RELIQ_LIVE_3270=1` for integration tests that hit a real TN3270 endpoint:
 - `crates/terminal/tests/ispf_flow_debug.rs`
 
 Requires Hercules or accessible LPAR per `.env.example`.
+
+## Server
+
+```bash
+npm run server:dev
+cargo test -p reliq-server
+```
+
+See [Deployment.md](Deployment.md).
 
 ## Lint & format
 

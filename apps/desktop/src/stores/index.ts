@@ -4,7 +4,7 @@ export { useDatasetsStore } from './datasets-store';
 export { useEditorStore } from './editor-store';
 export { useJobsStore } from './jobs-store';
 export { useLayoutStore } from './layout-store';
-export { useSettingsStore } from './settings-store';
+export { useSettingsStore } from './settingsStore';
 export { useTerminalStore } from './terminal-store';
 export { useThemeStore } from './theme-store';
 export { useWorkspaceStore } from './workspace-store';

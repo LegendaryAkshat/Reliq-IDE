@@ -11,5 +11,8 @@ reliq-core = { workspace = true }
 reliq-config = { workspace = true }
 serde = { workspace = true }
 thiserror = { workspace = true }
+jsonwebtoken = { workspace = true }
+sha2 = { workspace = true }
+tracing = { workspace = true }
 
 [dev-dependencies]

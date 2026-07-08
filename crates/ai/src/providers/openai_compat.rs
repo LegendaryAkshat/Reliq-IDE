@@ -76,6 +76,23 @@ pub fn stream(
     key: &str,
     messages: &[Value],
 ) -> Result<(Vec<String>, String), String> {
+    stream_with_callback(client, settings, key, messages, &mut |_, _| {})
+        .map(|(tokens, answer, _)| (tokens, answer))
+}
+
+/// Stream chat tokens from an OpenAI-compatible endpoint, invoking `emit` for
+/// each token as it arrives. Returns the full token list, assembled answer, and
+/// the number of tokens emitted via the callback (for diagnostics).
+pub fn stream_with_callback<F>(
+    client: &Client,
+    settings: &AiSettings,
+    key: &str,
+    messages: &[Value],
+    emit: &mut F,
+) -> Result<(Vec<String>, String, usize), String>
+where
+    F: FnMut(usize, &str),
+{
     let body = json!({
         "model": settings.chat_model,
         "messages": messages,
@@ -101,6 +118,7 @@ pub fn stream(
     let reader = BufReader::new(response);
     let mut tokens = Vec::new();
     let mut answer = String::new();
+    let mut emitted = 0usize;
     for line in reader.lines() {
         let line = line.map_err(|e| e.to_string())?;
         let line = line.trim();
@@ -119,9 +137,11 @@ pub fn stream(
         {
             tokens.push(token.to_string());
             answer.push_str(token);
+            emit(emitted, token);
+            emitted += 1;
         }
     }
-    Ok((tokens, answer))
+    Ok((tokens, answer, emitted))
 }
 
 pub fn embed_batch(
