@@ -70,11 +70,11 @@ fn chunks_from_files(root: &Path, index: &IndexResult, limit: usize) -> Vec<Vect
             }
             let header: String = text.lines().take(80).collect::<Vec<_>>().join("\n");
             let mut metadata = serde_json::Map::new();
-            metadata.insert("path".into(), serde_json::json!(path.to_string_lossy()));
+            metadata.insert("path".into(), serde_json::json!(entry.relative_path));
             metadata.insert("extension".into(), serde_json::json!(ext));
             metadata.insert("type".into(), serde_json::json!("source"));
             chunks.push(VectorChunk {
-                id: format!("file:{path:?}"),
+                id: format!("file:{}", entry.relative_path),
                 text: format!(
                     "Source file {} ({ext}):\n{}",
                     path.file_name().unwrap_or_default().to_string_lossy(),

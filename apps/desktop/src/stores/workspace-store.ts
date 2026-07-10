@@ -1,5 +1,8 @@
 import { create } from "zustand";
 
+import { supportsEditorAnalysis } from "@/lib/editorAnalysis";
+import { normalizeFilePath } from "@/lib/normalizeFilePath";
+import type { InvestigationMessage } from "@/types/investigationChat";
 import {
   clearStoredMainframeConnection,
   loadStoredMainframeConnection,
@@ -80,6 +83,8 @@ interface WorkspaceState {
   estateReady: boolean;
   prefilledSearchQuery: string | null;
   investigationPrefill: string | null;
+  investigationMessages: InvestigationMessage[];
+  investigationInput: string;
   lastChatSources: { kind: string; label: string; detail: string }[];
   mainframeConnection: MainframeConnectionConfig | null;
   mainframeConnectionConfigured: boolean;
@@ -109,6 +114,9 @@ interface WorkspaceState {
   setEstateReady: (v: boolean) => void;
   setPrefilledSearchQuery: (q: string | null) => void;
   setInvestigationPrefill: (q: string | null) => void;
+  setInvestigationMessages: (messages: InvestigationMessage[]) => void;
+  setInvestigationInput: (input: string) => void;
+  clearInvestigationChat: () => void;
   setLastChatSources: (sources: { kind: string; label: string; detail: string }[]) => void;
   setMainframeConnection: (
     config: MainframeConnectionConfig | null,
@@ -165,6 +173,8 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   estateReady: false,
   prefilledSearchQuery: null,
   investigationPrefill: null,
+  investigationMessages: [],
+  investigationInput: "",
   lastChatSources: [],
   mainframeConnection: loadStoredMainframeConnection(),
   mainframeConnectionConfigured: Boolean(loadStoredMainframeConnection()),
@@ -173,6 +183,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   editorReadOnly: false,
 
   setProject: (id, root, name) => {
+    const prevId = get().projectId;
     const label = name || root.split(/[/\\]/).pop() || root;
     const entry: RecentWorkspace = {
       projectId: id,
@@ -187,7 +198,14 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       rootPath: root,
       recentWorkspaces: filtered,
       activeWorkspace: "dashboard",
-      activeWorkspaceId: id, // Automatically sync original workspace ID
+      activeWorkspaceId: id,
+      ...(prevId !== id
+        ? {
+            investigationMessages: [],
+            investigationInput: "",
+            lastChatSources: [],
+          }
+        : {}),
     });
   },
   clearProject: () =>
@@ -203,17 +221,35 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       mainframeConnection: null,
       mainframeConnectionConfigured: false,
       directMainframeLogin: false,
+      investigationMessages: [],
+      investigationInput: "",
+      lastChatSources: [],
     }),
   setBackendReady: (v) => set({ backendReady: v }),
   openFile: (tab) => {
+    // #region agent log
+    fetch('http://127.0.0.1:7718/ingest/cc43555e-a824-456f-a063-fc02faae2d92',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'2ded22'},body:JSON.stringify({sessionId:'2ded22',runId:'pre-fix2',hypothesisId:'G',location:'workspace-store.ts:openFile',message:'openFile called',data:{name:tab.name,ext:tab.ext,path:tab.path,centersGraph:supportsEditorAnalysis(tab.ext)},timestamp:Date.now()})}).catch(()=>{});
+    // #endregion
+    const rootPath = get().rootPath;
+    const path = normalizeFilePath(tab.path, rootPath);
+    const name = tab.name || path.split(/[/\\]/).pop() || path;
+    const ext =
+      tab.ext ||
+      (name.includes(".") ? name.split(".").pop()!.toLowerCase() : "cbl");
+    const normalizedTab = { ...tab, path, name, ext };
     const tabs = get().openTabs;
-    if (!tabs.find((t) => t.path === tab.path)) {
-      set({ openTabs: [...tabs, tab], activeTabPath: tab.path, activeWorkspace: "editor" });
+    if (!tabs.find((t) => t.path === path)) {
+      set({ openTabs: [...tabs, normalizedTab], activeTabPath: path, activeWorkspace: "editor" });
     } else {
-      set({ activeTabPath: tab.path, activeWorkspace: "editor" });
+      set({ activeTabPath: path, activeWorkspace: "editor" });
     }
-    const progName = tab.name.replace(/\.[^.]+$/, "").toUpperCase();
-    set({ graphCenter: { kind: "program", name: progName }, selectedEntity: { kind: "program", name: progName } });
+    if (supportsEditorAnalysis(ext)) {
+      const progName = name.replace(/\.[^.]+$/, "").toUpperCase();
+      set({
+        graphCenter: { kind: "program", name: progName },
+        selectedEntity: { kind: "program", name: progName },
+      });
+    }
   },
   closeTab: (path) => {
     const tabs = get().openTabs.filter((t) => t.path !== path);
@@ -240,6 +276,9 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   setEstateReady: (v) => set({ estateReady: v }),
   setPrefilledSearchQuery: (q) => set({ prefilledSearchQuery: q }),
   setInvestigationPrefill: (q) => set({ investigationPrefill: q }),
+  setInvestigationMessages: (messages) => set({ investigationMessages: messages }),
+  setInvestigationInput: (input) => set({ investigationInput: input }),
+  clearInvestigationChat: () => set({ investigationMessages: [], investigationInput: "", lastChatSources: [] }),
   setLastChatSources: (sources) => set({ lastChatSources: sources }),
   setMainframeConnection: (config, options) => {
     if (config) {

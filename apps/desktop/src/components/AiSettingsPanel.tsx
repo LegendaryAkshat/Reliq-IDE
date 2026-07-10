@@ -59,8 +59,8 @@ export function AiSettingsPanel({ inventory }: AiSettingsPanelProps) {
     setEmbeddingModel(settings.embedding_model ?? "");
     setBaseUrl(settings.base_url ?? "");
     setAzureDeployment(settings.azure_deployment ?? "");
-    if (!apiKey) setApiKey(settings.api_key_set ? settings.api_key_masked : "");
-  }, [settings, apiKey]);
+    setApiKey(settings.api_key_set ? settings.api_key_masked : "");
+  }, [settings]);
 
   const saveMutation = useMutation({
     mutationFn: () =>

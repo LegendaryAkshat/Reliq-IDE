@@ -476,11 +476,16 @@ fn format_retrieval_context(hits: &[RetrievalHit], question: &str) -> String {
         let cite = if h.citation.is_empty() {
             String::new()
         } else {
-            format!(" @ {}", h.citation)
+            format!(" @ {}", normalize_display_path(&h.citation))
         };
         lines.push(format!(
             "- [{}] {} ({}, score {:.2}) — {}{}",
-            h.source_type, h.label, h.kind, h.score, h.detail, cite
+            h.source_type,
+            normalize_display_path(&h.label),
+            h.kind,
+            h.score,
+            h.detail,
+            cite
         ));
     }
     lines.join("\n")

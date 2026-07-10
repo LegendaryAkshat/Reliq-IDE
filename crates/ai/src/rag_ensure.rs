@@ -72,6 +72,18 @@ pub struct EnsureRagResult {
     pub reason: String,
 }
 
+struct BuildingGuard {
+    project_key: String,
+}
+
+impl Drop for BuildingGuard {
+    fn drop(&mut self) {
+        if let Ok(mut g) = building_set().lock() {
+            g.remove(&self.project_key);
+        }
+    }
+}
+
 pub fn ensure_rag_index(
     project_key: &str,
     store: &EstateSnapshot,
@@ -115,14 +127,12 @@ pub fn ensure_rag_index(
     }
 
     std::thread::spawn(move || {
+        let _guard = BuildingGuard { project_key: pk };
         if need_lexical {
             let _ = build_lexical_index(&store_clone, &root_buf, &index_clone);
         }
         if need_semantic {
             let _ = embed_index(&root_buf, &index_clone);
-        }
-        if let Ok(mut g) = building_set().lock() {
-            g.remove(&pk);
         }
     });
 

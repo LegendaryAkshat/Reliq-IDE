@@ -19,6 +19,9 @@ import { ExecutionMemoryWorkspace } from "./ExecutionMemoryWorkspace";
 
 export function ActiveWorkspace() {
   const ws = useWorkspaceStore((s) => s.activeWorkspace);
+  // #region agent log
+  fetch('http://127.0.0.1:7718/ingest/cc43555e-a824-456f-a063-fc02faae2d92',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'2ded22'},body:JSON.stringify({sessionId:'2ded22',runId:'pre-fix2',hypothesisId:'G',location:'workspaces/index.tsx:ActiveWorkspace',message:'ActiveWorkspace render',data:{ws},timestamp:Date.now()})}).catch(()=>{});
+  // #endregion
 
   switch (ws) {
     case "dashboard":

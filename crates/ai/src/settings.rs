@@ -9,9 +9,12 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "snake_case")]
 pub enum AiProvider {
     #[default]
+    #[serde(rename = "openai", alias = "open_ai")]
     OpenAi,
     Anthropic,
+    #[serde(rename = "openrouter", alias = "open_router")]
     OpenRouter,
+    #[serde(rename = "azure_openai", alias = "azure_open_ai")]
     AzureOpenAi,
     Custom,
 }
@@ -485,5 +488,21 @@ mod tests {
         };
         let merged = merge_settings_update(update).expect("merge");
         assert_eq!(merged.api_key, before.api_key);
+    }
+
+    #[test]
+    fn provider_deserialization_compatibility() {
+        let cases = [
+            (r#"{"provider":"open_ai","api_key":""}"#, AiProvider::OpenAi),
+            (r#"{"provider":"openai","api_key":""}"#, AiProvider::OpenAi),
+            (r#"{"provider":"open_router","api_key":""}"#, AiProvider::OpenRouter),
+            (r#"{"provider":"openrouter","api_key":""}"#, AiProvider::OpenRouter),
+            (r#"{"provider":"azure_open_ai","api_key":""}"#, AiProvider::AzureOpenAi),
+            (r#"{"provider":"azure_openai","api_key":""}"#, AiProvider::AzureOpenAi),
+        ];
+        for (json_str, expected) in cases {
+            let parsed: AiSettings = serde_json::from_str(json_str).expect("deserialize");
+            assert_eq!(parsed.provider, expected, "Failed for: {}", json_str);
+        }
     }
 }

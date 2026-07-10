@@ -1,4 +1,4 @@
-import { Send, Sparkles, Check, X } from "lucide-react";
+import { Send, Sparkles, Check, X, Trash2 } from "lucide-react";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -19,6 +19,7 @@ import { SectionLabel } from "@/design-system/SectionLabel";
 import { BottomPanelTabs } from "@/shell/BottomPanel";
 
 import { cn } from "@/lib/utils";
+import { normalizeFilePath } from "@/lib/normalizeFilePath";
 import { ragModeLabel } from "@/lib/ragMode";
 import { domainAnswerHeader } from "@/lib/answerBlocks";
 import { openEntityInEditor } from "@/lib/workspaceActions";
@@ -27,17 +28,10 @@ import { useWorkspaceStore } from "@/stores/workspaceStore";
 
 import { showToast } from "@/lib/toast";
 
+import { ChatMessageContent } from "@/components/ChatMessageContent";
 import { RetrievalAnswerCards } from "@/components/RetrievalAnswerCards";
 import { ProgramNavigator } from "@/components/ProgramNavigator";
-
-
-
-interface Message {
-  role: "user" | "assistant";
-  content: string;
-  answerBlocks?: AnswerBlock[];
-  answerHeader?: string;
-}
+import type { InvestigationMessage } from "@/types/investigationChat";
 
 function formatBusinessSearchAnswer(
   query: string,
@@ -88,13 +82,17 @@ export function InvestigationWorkspace() {
   const setInvestigationPrefill = useWorkspaceStore((s) => s.setInvestigationPrefill);
   const lastChatSources = useWorkspaceStore((s) => s.lastChatSources);
   const setLastChatSources = useWorkspaceStore((s) => s.setLastChatSources);
+  const messages = useWorkspaceStore((s) => s.investigationMessages);
+  const setInvestigationMessages = useWorkspaceStore((s) => s.setInvestigationMessages);
+  const input = useWorkspaceStore((s) => s.investigationInput);
+  const setInvestigationInput = useWorkspaceStore((s) => s.setInvestigationInput);
+  const clearInvestigationChat = useWorkspaceStore((s) => s.clearInvestigationChat);
   const setActiveWorkspace = useWorkspaceStore((s) => s.setActiveWorkspace);
   const setSelectedJobId = useWorkspaceStore((s) => s.setSelectedJobId);
   const setGraphCenter = useWorkspaceStore((s) => s.setGraphCenter);
   const openFile = useWorkspaceStore((s) => s.openFile);
+  const rootPath = useWorkspaceStore((s) => s.rootPath);
 
-  const [messages, setMessages] = useState<Message[]>([]);
-  const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [agentReuse, setAgentReuse] = useState<{
     tasks_reused: number;
@@ -104,6 +102,7 @@ export function InvestigationWorkspace() {
   const [pendingTool, setPendingTool] = useState<string | null>(null);
   const [navSearch, setNavSearch] = useState("");
   const navScrollRef = useRef<HTMLDivElement>(null);
+  const chatScrollRef = useRef<HTMLDivElement>(null);
 
   const activeTab = openTabs.find((t) => t.path === activePath);
 
@@ -215,10 +214,7 @@ export function InvestigationWorkspace() {
     const fileMatch = citation.match(/^(.+\.(?:cbl|cpy|jcl|CBL|CPY|JCL)):(\d+)$/i)
       ?? citation.match(/^(.+\.(?:cbl|cpy|jcl|CBL|CPY|JCL))$/i);
     if (fileMatch) {
-      const path = fileMatch[1];
-      const name = path.split(/[/\\]/).pop() ?? path;
-      const ext = name.includes(".") ? name.split(".").pop()! : "cbl";
-      openFile({ path, name, ext });
+      openPath(fileMatch[1]);
       return;
     }
     const progLine = citation.match(/^([A-Z0-9]+):(\d+)$/i);
@@ -227,6 +223,21 @@ export function InvestigationWorkspace() {
       return;
     }
     openProgram(program);
+  }
+
+  function openPath(path: string) {
+    const clean = normalizeFilePath(path, rootPath);
+    const name = clean.split(/[/\\]/).pop() ?? clean;
+    const ext = name.includes(".") ? name.split(".").pop()!.toLowerCase() : "cbl";
+    openFile({ path: clean, name, ext });
+  }
+
+  function openSource(source: { kind: string; label: string; detail: string }) {
+    if (source.detail && /\.(?:cbl|cob|cobol|cpy|copy|jcl|proc|prc)(?::\d+)?$/i.test(source.detail)) {
+      openCitation(source.detail, source.label);
+      return;
+    }
+    openProgram(source.label);
   }
 
   function blocksToSources(blocks: AnswerBlock[]) {
@@ -240,22 +251,28 @@ export function InvestigationWorkspace() {
 
   useEffect(() => {
     if (investigationPrefill) {
-      setInput(investigationPrefill);
+      setInvestigationInput(investigationPrefill);
       setInvestigationPrefill(null);
     }
-  }, [investigationPrefill, setInvestigationPrefill]);
+  }, [investigationPrefill, setInvestigationPrefill, setInvestigationInput]);
+
+  useEffect(() => {
+    const el = chatScrollRef.current;
+    if (!el) return;
+    el.scrollTop = el.scrollHeight;
+  }, [messages.length, loading]);
 
   async function send(messageOverride?: string) {
     const userMsg = (messageOverride ?? input).trim();
     if (!userMsg || !projectId || loading) return;
-    setInput("");
-    const nextHistory = [...messages, { role: "user" as const, content: userMsg }];
-    setMessages(nextHistory);
+    setInvestigationInput("");
+    const nextHistory: InvestigationMessage[] = [...messages, { role: "user", content: userMsg }];
+    setInvestigationMessages(nextHistory);
     setLoading(true);
     let assistantText = "";
     let answerBlocks: AnswerBlock[] | undefined;
     let answerHeader: string | undefined;
-    setMessages([...nextHistory, { role: "assistant", content: "" }]);
+    setInvestigationMessages([...nextHistory, { role: "assistant", content: "" }]);
     try {
       for await (const chunk of api.chatStreamLive(
         projectId,
@@ -265,13 +282,13 @@ export function InvestigationWorkspace() {
       )) {
         if (chunk.token) {
           assistantText += chunk.token;
-          setMessages([...nextHistory, { role: "assistant", content: assistantText, answerBlocks, answerHeader }]);
+          setInvestigationMessages([...nextHistory, { role: "assistant", content: assistantText, answerBlocks, answerHeader }]);
         }
         if (chunk.done) {
           if (chunk.answer_blocks?.length) {
             answerBlocks = chunk.answer_blocks;
             answerHeader = domainAnswerHeader(userMsg, chunk.rag_mode);
-            setMessages([
+            setInvestigationMessages([
               ...nextHistory,
               { role: "assistant", content: assistantText, answerBlocks, answerHeader },
             ]);
@@ -314,7 +331,7 @@ export function InvestigationWorkspace() {
           messages.map((m) => ({ role: m.role, content: m.content })),
           focus,
         );
-        setMessages([
+        setInvestigationMessages([
           ...nextHistory,
           {
             role: "assistant",
@@ -328,7 +345,7 @@ export function InvestigationWorkspace() {
         if (fallback.sources?.length) setLastChatSources(fallback.sources);
         else if (fallback.answer_blocks?.length) setLastChatSources(blocksToSources(fallback.answer_blocks));
       } catch {
-        setMessages([
+        setInvestigationMessages([
           ...nextHistory,
           { role: "assistant", content: `Error: ${e instanceof Error ? e.message : "Unknown"}` },
         ]);
@@ -343,7 +360,7 @@ export function InvestigationWorkspace() {
     const userMsg = query.trim();
     if (!userMsg) return;
     const nextHistory = [...messages, { role: "user" as const, content: userMsg }];
-    setMessages(nextHistory);
+    setInvestigationMessages(nextHistory);
     setLoading(true);
     try {
       const res = await api.searchBusinessLogic(projectId, userMsg);
@@ -354,10 +371,10 @@ export function InvestigationWorkspace() {
         const fallback = warnings.length
           ? `${header} ${warnings.join("; ")}`
           : header;
-        setMessages([...nextHistory, { role: "assistant", content: fallback }]);
+        setInvestigationMessages([...nextHistory, { role: "assistant", content: fallback }]);
         return;
       }
-      setMessages([
+      setInvestigationMessages([
         ...nextHistory,
         {
           role: "assistant",
@@ -368,7 +385,7 @@ export function InvestigationWorkspace() {
       ]);
       setLastChatSources(blocksToSources(blocks));
     } catch (e) {
-      setMessages([
+      setInvestigationMessages([
         ...nextHistory,
         { role: "assistant", content: `Error: ${e instanceof Error ? e.message : "Search failed"}` },
       ]);
@@ -389,7 +406,7 @@ export function InvestigationWorkspace() {
     try {
       const res = await api.impactAnalysis(projectId, "program", programName);
       const summary = formatImpactSummary(programName, res as Record<string, unknown>);
-      setMessages((prev) => [...prev, { role: "assistant", content: summary }]);
+      setInvestigationMessages([...messages, { role: "assistant", content: summary }]);
       showToast("Impact analysis complete", "success");
     } catch (e) {
       showToast(e instanceof Error ? e.message : "Impact analysis failed", "error");
@@ -418,7 +435,7 @@ export function InvestigationWorkspace() {
       return;
     }
     const msg = action.payload ?? action.label;
-    setInput(msg);
+    setInvestigationInput(msg);
     void send(msg);
   }
 
@@ -497,10 +514,22 @@ export function InvestigationWorkspace() {
 
   const center = (
     <div className="flex h-full flex-col">
-      <div className="border-b border-overlay bg-surface-panel/90 px-4 py-2 text-xs text-cx-muted backdrop-blur-sm">
-        <span className="font-medium text-cx-text">{ragLabel}</span>
-        {!health?.ai_configured && (
-          <span className="ml-2 text-cx-muted">— evidence-ranked retrieval with citations</span>
+      <div className="flex items-center justify-between gap-3 border-b border-overlay bg-surface-panel/90 px-4 py-2 text-xs text-cx-muted backdrop-blur-sm">
+        <div>
+          <span className="font-medium text-cx-text">{ragLabel}</span>
+          {!health?.ai_configured && (
+            <span className="ml-2 text-cx-muted">— evidence-ranked retrieval with citations</span>
+          )}
+        </div>
+        {messages.length > 0 && (
+          <button
+            type="button"
+            onClick={clearInvestigationChat}
+            className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[10px] text-cx-muted transition-colors hover:bg-overlay-subtle hover:text-cx-text"
+          >
+            <Trash2 size={12} />
+            Clear chat
+          </button>
         )}
       </div>
       {agentReuse && (
@@ -517,7 +546,7 @@ export function InvestigationWorkspace() {
           </button>
         </div>
       )}
-      <div className="flex-1 overflow-auto p-6 space-y-4">
+      <div ref={chatScrollRef} className="flex-1 overflow-auto p-6 space-y-4">
         {messages.length === 0 && (
           <div className="flex flex-col items-center justify-center py-16 text-center">
             <Sparkles size={32} className="mb-4 text-interactive/40" />
@@ -541,6 +570,12 @@ export function InvestigationWorkspace() {
                 onProgramClick={openProgram}
                 onCitationClick={openCitation}
               />
+            ) : m.role === "assistant" ? (
+              <ChatMessageContent
+                content={m.content}
+                onProgramClick={openProgram}
+                onPathClick={openPath}
+              />
             ) : (
               <span className="whitespace-pre-wrap">{m.content}</span>
             )}
@@ -556,7 +591,7 @@ export function InvestigationWorkspace() {
       <div className="border-t border-overlay bg-surface-panel/90 p-4 flex gap-2 backdrop-blur-xl glass-panel">
         <input
           value={input}
-          onChange={(e) => setInput(e.target.value)}
+          onChange={(e) => setInvestigationInput(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && send()}
           placeholder="Investigate this codebase…"
           className="input-premium flex-1"
@@ -622,10 +657,7 @@ export function InvestigationWorkspace() {
                 key={i}
                 type="button"
                 className="block w-full text-left text-[10px] font-mono py-1 hover:text-interactive"
-                onClick={() => {
-                  if (s.label) setGraphCenter({ kind: s.kind || "program", name: s.label });
-                  setActiveWorkspace("program");
-                }}
+                onClick={() => openSource(s)}
               >
                 {s.kind}: {s.label}
               </button>
@@ -648,7 +680,15 @@ export function InvestigationWorkspace() {
       {bottomTab === "sources" && (
         <ul className="space-y-1 text-xs font-mono">
           {lastChatSources.map((s, i) => (
-            <li key={i} className="rounded px-2 py-1 hover:bg-overlay-subtle">{s.kind}: {s.label} — {s.detail}</li>
+            <li key={i}>
+              <button
+                type="button"
+                onClick={() => openSource(s)}
+                className="block w-full rounded px-2 py-1 text-left hover:bg-overlay-subtle hover:text-interactive"
+              >
+                {s.kind}: {s.label} — {s.detail}
+              </button>
+            </li>
           ))}
           {!lastChatSources.length && <li className="text-cx-muted">Sources appear after AI responses.</li>}
         </ul>

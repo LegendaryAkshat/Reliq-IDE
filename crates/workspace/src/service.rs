@@ -349,8 +349,54 @@ pub fn invalidate_project_estate(project_id: &str) {
     }
 }
 
+/// Strip Windows extended-length path prefixes (`\\?\` or mangled `\?\`).
+fn strip_extended_path_prefix(mut path: &str) -> &str {
+    while let Some(rest) = path
+        .strip_prefix(r"\\?\")
+        .or_else(|| path.strip_prefix(r"\?\"))
+    {
+        path = rest;
+    }
+    path
+}
+
+/// Remove optional `:line` suffix from a file path citation.
+fn strip_line_suffix(path: &str) -> &str {
+    if let Some(pos) = path.rfind(':') {
+        let suffix = &path[pos + 1..];
+        if !suffix.is_empty() && suffix.chars().all(|c| c.is_ascii_digit()) {
+            return &path[..pos];
+        }
+    }
+    path
+}
+
+/// Normalize a client/file API path before joining with project root.
+fn normalize_request_path(root: &Path, rel: &str) -> String {
+    let stripped = strip_line_suffix(strip_extended_path_prefix(rel.trim()));
+    let path_slash = stripped.replace('\\', "/");
+    let root_slash = strip_extended_path_prefix(&root.to_string_lossy())
+        .replace('\\', "/")
+        .trim_end_matches('/')
+        .to_string();
+
+    let path_lower = path_slash.to_lowercase();
+    let root_lower = root_slash.to_lowercase();
+
+    if path_lower == root_lower {
+        return String::new();
+    }
+    let prefix = format!("{root_lower}/");
+    if path_lower.starts_with(&prefix) {
+        return path_slash[root_slash.len() + 1..].to_string();
+    }
+
+    stripped.to_string()
+}
+
 fn safe_path(root: &Path, rel: &str) -> Result<PathBuf, WorkspaceError> {
-    let rel_clean = rel.replace('\\', "/");
+    let rel_normalized = normalize_request_path(root, rel);
+    let rel_clean = rel_normalized.replace('\\', "/");
     let rel_clean = rel_clean.trim_start_matches('/');
     let full_path = root.join(rel_clean);
 
@@ -1046,5 +1092,65 @@ impl WorkspaceService {
 impl Default for WorkspaceService {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+#[cfg(test)]
+mod path_tests {
+    use super::*;
+    use std::fs;
+
+    #[test]
+    fn strip_extended_path_prefix_removes_windows_prefixes() {
+        assert_eq!(
+            strip_extended_path_prefix(r"\\?\C:\demo\file.cbl"),
+            r"C:\demo\file.cbl"
+        );
+        assert_eq!(
+            strip_extended_path_prefix(r"\?\C:\demo\file.cbl"),
+            r"C:\demo\file.cbl"
+        );
+    }
+
+    #[test]
+    fn normalize_request_path_maps_absolute_under_root_to_relative() {
+        let temp_dir = std::env::temp_dir().join(format!("reliq_path_test_{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(temp_dir.join("app/cbl")).unwrap();
+        let file = temp_dir.join("app/cbl/HELLO.cbl");
+        fs::write(&file, "       IDENTIFICATION DIVISION.\n").unwrap();
+
+        let root = temp_dir.canonicalize().unwrap();
+        let root_owned = root.to_string_lossy().into_owned();
+        let root_str = strip_extended_path_prefix(&root_owned);
+        let abs = format!(r"{root_str}\app\cbl\HELLO.cbl");
+        let normalized = normalize_request_path(&root, &abs);
+        assert_eq!(normalized.replace('\\', "/"), "app/cbl/HELLO.cbl");
+
+        let extended = format!(r"\\?\{abs}");
+        let normalized_ext = normalize_request_path(&root, &extended);
+        assert_eq!(normalized_ext.replace('\\', "/"), "app/cbl/HELLO.cbl");
+
+        let with_line = format!(r"\?\{abs}:42");
+        let normalized_line = normalize_request_path(&root, &with_line);
+        assert_eq!(normalized_line.replace('\\', "/"), "app/cbl/HELLO.cbl");
+
+        let _ = fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    fn safe_path_resolves_extended_absolute_path() {
+        let temp_dir = std::env::temp_dir().join(format!("reliq_safe_path_{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(temp_dir.join("app/cbl")).unwrap();
+        let file = temp_dir.join("app/cbl/HELLO.cbl");
+        fs::write(&file, "       IDENTIFICATION DIVISION.\n").unwrap();
+
+        let root = temp_dir.canonicalize().unwrap();
+        let root_owned = root.to_string_lossy().into_owned();
+        let root_str = strip_extended_path_prefix(&root_owned);
+        let request = format!(r"\?\{root_str}\app\cbl\HELLO.cbl:10");
+        let resolved = safe_path(&root, &request).unwrap();
+        assert!(resolved.is_file());
+
+        let _ = fs::remove_dir_all(&temp_dir);
     }
 }

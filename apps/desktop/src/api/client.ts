@@ -585,66 +585,93 @@ export const api = {
     const { invoke } = await import("@tauri-apps/api/core");
     const { listen } = await import("@tauri-apps/api/event");
 
+    type ChatChunk = {
+      token?: string;
+      done?: boolean;
+      sources?: ChatResponse["sources"];
+      actions?: { type: string; name: string }[];
+      rag_mode?: string;
+      answer_blocks?: AnswerBlock[];
+    };
+
     let done = false;
-    const tokenQueue: { token?: string; done?: boolean; sources?: ChatResponse["sources"]; actions?: { type: string; name: string }[]; rag_mode?: string; answer_blocks?: AnswerBlock[] }[] = [];
-    let resolveNext: ((value: IteratorResult<{ token?: string; done?: boolean; sources?: ChatResponse["sources"]; actions?: { type: string; name: string }[]; rag_mode?: string; answer_blocks?: AnswerBlock[] }>) => void) | null = null;
+    let sawDone = false;
+    const tokenQueue: ChatChunk[] = [];
+    let resolveNext: (() => void) | null = null;
 
-    // Listen for token events
+    const wakeWaiter = () => {
+      if (resolveNext) {
+        resolveNext();
+        resolveNext = null;
+      }
+    };
+
     const unlistenToken = await listen("chat://token", (event: { payload: { token: string } }) => {
-      const chunk = { token: event.payload.token };
+      const chunk: ChatChunk = { token: event.payload.token };
       tokenQueue.push(chunk);
-      if (resolveNext) {
-        resolveNext({ value: chunk, done: false });
-        resolveNext = null;
-      }
+      wakeWaiter();
     });
 
-    // Listen for done event
-    const unlistenDone = await listen("chat://done", (event: { payload: { done: boolean; sources?: ChatResponse["sources"]; actions?: { type: string; name: string }[]; rag_mode?: string; answer_blocks?: AnswerBlock[] } }) => {
-      const chunk = { 
-        done: true, 
-        sources: event.payload.sources, 
-        actions: event.payload.actions, 
-        rag_mode: event.payload.rag_mode, 
-        answer_blocks: event.payload.answer_blocks 
-      };
-      tokenQueue.push(chunk);
-      done = true;
-      if (resolveNext) {
-        resolveNext({ value: chunk, done: true });
-        resolveNext = null;
-      }
-    });
+    const unlistenDone = await listen(
+      "chat://done",
+      (event: {
+        payload: {
+          done: boolean;
+          sources?: ChatResponse["sources"];
+          actions?: { type: string; name: string }[];
+          rag_mode?: string;
+          answer_blocks?: AnswerBlock[];
+        };
+      }) => {
+        const chunk: ChatChunk = {
+          done: true,
+          sources: event.payload.sources,
+          actions: event.payload.actions,
+          rag_mode: event.payload.rag_mode,
+          answer_blocks: event.payload.answer_blocks,
+        };
+        tokenQueue.push(chunk);
+        sawDone = true;
+        done = true;
+        wakeWaiter();
+      },
+    );
 
-    // Invoke the streaming command
-    const invokePromise = invoke<{ events: any[] }>("chat_stream_events", {
+    const invokePromise = invoke<{ events: ChatChunk[] }>("chat_stream_events", {
       projectId,
       message,
       history,
       focus,
     });
 
-    // Generator function
+    invokePromise.catch(() => {}).finally(() => {
+      done = true;
+      wakeWaiter();
+    });
+
     try {
       while (!done) {
         if (tokenQueue.length > 0) {
           yield tokenQueue.shift()!;
         } else {
           await new Promise<void>((resolve) => {
-            resolveNext = (_result) => {
-              resolve();
-            };
+            resolveNext = resolve;
           });
         }
       }
-      // Yield any remaining tokens
       while (tokenQueue.length > 0) {
         yield tokenQueue.shift()!;
       }
+
+      const result = await invokePromise;
+      if (!sawDone) {
+        for (const event of result?.events ?? []) {
+          yield event;
+        }
+      }
     } finally {
-      await unlistenToken;
-      await unlistenDone;
-      await invokePromise; // Ensure the command completes
+      await unlistenToken();
+      await unlistenDone();
     }
   },
 

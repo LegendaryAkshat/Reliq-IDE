@@ -46,6 +46,7 @@ import { useGraphCamera } from "./GraphCamera";
 import { showToast } from "@/lib/toast";
 
 const SWIMLANE_NODE_LIMIT = 40;
+const EMPTY_EXPANDED_NODE_IDS = new Set<string>();
 
 const graphNodeTypes = { ...nodeTypes, ...swimlaneZoneNodeTypes };
 
@@ -107,7 +108,7 @@ function GraphEngineInner(
     onOpenNode,
     onExpandNode,
     onCollapseNode,
-    expandedNodeIds = new Set<string>(),
+    expandedNodeIds = EMPTY_EXPANDED_NODE_IDS,
     onClusterExpand,
     emptyMessage = "No dependencies within the selected depth.",
     compact = false,
@@ -141,10 +142,18 @@ function GraphEngineInner(
   const centerIdRef = useRef<string | undefined>(undefined);
   const lastFitKeyRef = useRef<string | null>(null);
   const lastLayoutTickRef = useRef(0);
+  const lastHighlightSigRef = useRef<string | null>(null);
+  const expandNodeRef = useRef(onExpandNode);
+  const collapseNodeRef = useRef(onCollapseNode);
 
   const { fitGraph, focusNode: cameraFocus } = useGraphCamera();
   const { focusNode: pathFocus, clearFocus } = useGraphFocus();
   useGraphKeyboard(!compact);
+
+  const fitGraphRef = useRef(fitGraph);
+  expandNodeRef.current = onExpandNode;
+  collapseNodeRef.current = onCollapseNode;
+  fitGraphRef.current = fitGraph;
 
   useImperativeHandle(ref, () => ({
     fitView: () => fitGraph(),
@@ -171,6 +180,9 @@ function GraphEngineInner(
     return flow;
   }, [data, collapsedNodeIds, showEdgeLabels, viewMode]);
 
+  const structuralFlowRef = useRef(structuralFlow);
+  structuralFlowRef.current = structuralFlow;
+
   useEffect(() => {
     if (
       structuralFlow.nodes.length > SWIMLANE_NODE_LIMIT &&
@@ -190,9 +202,15 @@ function GraphEngineInner(
   }, [structuralFlow, layoutKind, collapsedNodeIds]);
 
   useEffect(() => {
-    if (!structuralFlow.nodes.length) {
+    const flow = structuralFlowRef.current;
+    // #region agent log
+    fetch('http://127.0.0.1:7718/ingest/cc43555e-a824-456f-a063-fc02faae2d92',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'2ded22'},body:JSON.stringify({sessionId:'2ded22',runId:'pre-fix2',hypothesisId:'F',location:'GraphEngine.tsx:layoutEffect',message:'layout effect run',data:{structuralKey,nodeCount:flow.nodes.length,layoutKind,layoutTick,relayoutTick},timestamp:Date.now()})}).catch(()=>{});
+    // #endregion
+
+    if (!flow.nodes.length) {
       setNodes([]);
       setEdges([]);
+      lastHighlightSigRef.current = null;
       return;
     }
 
@@ -204,11 +222,11 @@ function GraphEngineInner(
       let swimlanes: ReturnType<typeof columnStackLayout>["swimlanes"] = [];
 
       if (layoutKind === "swimlane") {
-        const result = columnStackLayout(structuralFlow.nodes, structuralFlow.edges);
+        const result = columnStackLayout(flow.nodes, flow.edges);
         layouted = result.nodes;
         swimlanes = result.swimlanes;
       } else {
-        layouted = await runLayout(structuralFlow.nodes, structuralFlow.edges, {
+        layouted = await runLayout(flow.nodes, flow.edges, {
           kind: layoutKind,
           centerNodeId: centerIdRef.current,
         });
@@ -218,7 +236,7 @@ function GraphEngineInner(
 
       const pinned = useGraphStore.getState().pinnedNodeIds;
       const merged = mergeLayoutWithPinned(layouted, pinned, prevNodesRef.current).map((n) =>
-        enrichNodeData(n, expandedNodeIds, onExpandNode, onCollapseNode),
+        enrichNodeData(n, expandedNodeIds, expandNodeRef.current, collapseNodeRef.current),
       );
       prevNodesRef.current = animateNodePositions(prevNodesRef.current, merged);
 
@@ -227,9 +245,10 @@ function GraphEngineInner(
           ? buildSwimlaneZones(swimlanes, computeColumnStackCanvasHeight(merged))
           : [];
 
+      lastHighlightSigRef.current = null;
       setNodes([...zoneNodes, ...merged]);
       setEdges(
-        structuralFlow.edges.map((e) => ({
+        flow.edges.map((e) => ({
           ...e,
           data: {
             ...(e.data as object),
@@ -241,7 +260,7 @@ function GraphEngineInner(
       const structuralChanged = lastFitKeyRef.current !== structuralKey;
       const relayoutRequested = lastLayoutTickRef.current !== layoutTick;
       if (structuralChanged || relayoutRequested) {
-        requestAnimationFrame(() => fitGraph(0.2));
+        requestAnimationFrame(() => fitGraphRef.current(0.2));
         lastFitKeyRef.current = structuralKey;
         lastLayoutTickRef.current = layoutTick;
       }
@@ -252,36 +271,77 @@ function GraphEngineInner(
     return () => {
       cancelled = true;
     };
-  }, [structuralKey, layoutTick, relayoutTick, layoutKind, showEdgeLabels, structuralFlow.nodes, structuralFlow.edges, fitGraph, setLayoutAnimating, setNodes, setEdges, expandedNodeIds, onExpandNode, onCollapseNode]);
+  }, [structuralKey, layoutTick, relayoutTick, layoutKind, showEdgeLabels, setLayoutAnimating, setNodes, setEdges, expandedNodeIds]);
 
   useEffect(() => {
     if (!nodes.length) return;
 
-    setNodes((nds) =>
-      nds.map((n) => {
-        const enriched = enrichNodeData(n, expandedNodeIds, onExpandNode, onCollapseNode);
+    const highlightSig = [
+      focusMode ? "1" : "0",
+      flashNodeId ?? "",
+      [...highlightedNodeIds].sort().join(","),
+      [...highlightedEdgeIds].sort().join(","),
+      [...fadedNodeIds].sort().join(","),
+      [...expandedNodeIds].sort().join(","),
+      String(nodes.length),
+    ].join("|");
+
+    // #region agent log
+    fetch('http://127.0.0.1:7718/ingest/cc43555e-a824-456f-a063-fc02faae2d92',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'2ded22'},body:JSON.stringify({sessionId:'2ded22',runId:'post-fix',hypothesisId:'C',location:'GraphEngine.tsx:enrichEffect',message:'enrich/highlight effect',data:{nodesLength:nodes.length,focusMode,flashNodeId,expandedCount:expandedNodeIds.size,highlightSig,skipped:lastHighlightSigRef.current===highlightSig},timestamp:Date.now()})}).catch(()=>{});
+    // #endregion
+
+    if (lastHighlightSigRef.current === highlightSig) {
+      return;
+    }
+    lastHighlightSigRef.current = highlightSig;
+
+    setNodes((nds) => {
+      let changed = false;
+      const next = nds.map((n) => {
+        const enriched = enrichNodeData(n, expandedNodeIds, expandNodeRef.current, collapseNodeRef.current);
+        const nextData = {
+          ...(enriched.data as object),
+          faded: focusMode ? fadedNodeIds.has(n.id) : false,
+          highlighted: focusMode ? highlightedNodeIds.has(n.id) : false,
+          flashing: flashNodeId === n.id,
+        };
+        const prev = n.data as Record<string, unknown>;
+        const nd = nextData as Record<string, unknown>;
+        if (
+          prev.faded === nd.faded &&
+          prev.highlighted === nd.highlighted &&
+          prev.flashing === nd.flashing &&
+          prev.is_expanded === nd.is_expanded
+        ) {
+          return n;
+        }
+        changed = true;
+        return { ...enriched, data: nextData };
+      });
+      return changed ? next : nds;
+    });
+    setEdges((eds) => {
+      let changed = false;
+      const next = eds.map((e) => {
+        const highlighted = focusMode && highlightedEdgeIds.has(e.id);
+        const faded = focusMode && !highlightedEdgeIds.has(e.id);
+        const prev = (e.data ?? {}) as { highlighted?: boolean; faded?: boolean };
+        if (prev.highlighted === highlighted && prev.faded === faded) {
+          return e;
+        }
+        changed = true;
         return {
-          ...enriched,
+          ...e,
           data: {
-            ...(enriched.data as object),
-            faded: focusMode ? fadedNodeIds.has(n.id) : false,
-            highlighted: focusMode ? highlightedNodeIds.has(n.id) : false,
-            flashing: flashNodeId === n.id,
+            ...(e.data as object),
+            highlighted,
+            faded,
           },
         };
-      }),
-    );
-    setEdges((eds) =>
-      eds.map((e) => ({
-        ...e,
-        data: {
-          ...(e.data as object),
-          highlighted: focusMode && highlightedEdgeIds.has(e.id),
-          faded: focusMode && !highlightedEdgeIds.has(e.id),
-        },
-      })),
-    );
-  }, [focusMode, highlightedNodeIds, highlightedEdgeIds, fadedNodeIds, flashNodeId, nodes.length, setNodes, setEdges, expandedNodeIds, onExpandNode, onCollapseNode]);
+      });
+      return changed ? next : eds;
+    });
+  }, [focusMode, highlightedNodeIds, highlightedEdgeIds, fadedNodeIds, flashNodeId, nodes.length, setNodes, setEdges, expandedNodeIds]);
 
   useOnViewportChange({
     onEnd: (vp) => setViewport(vp),
@@ -334,7 +394,15 @@ function GraphEngineInner(
 
   const onSelectionChange = useCallback(
     ({ nodes: sel }: OnSelectionChangeParams) => {
-      setSelectedNodeIds(sel.map((n) => n.id));
+      const ids = sel.map((n) => n.id);
+      const prev = useGraphStore.getState().selectedNodeIds;
+      const same =
+        ids.length === prev.length && ids.every((id, i) => id === prev[i]);
+      // #region agent log
+      fetch('http://127.0.0.1:7718/ingest/cc43555e-a824-456f-a063-fc02faae2d92',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'2ded22'},body:JSON.stringify({sessionId:'2ded22',runId:'post-fix',hypothesisId:'D',location:'GraphEngine.tsx:onSelectionChange',message:'selection change',data:{ids,prev,same},timestamp:Date.now()})}).catch(()=>{});
+      // #endregion
+      if (same) return;
+      setSelectedNodeIds(ids);
     },
     [setSelectedNodeIds],
   );

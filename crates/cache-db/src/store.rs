@@ -630,35 +630,46 @@ impl CacheDb {
         model: &str,
         index_fp: &str,
     ) {
-        let Ok(conn) = self.conn() else { return };
-        let _ = conn.execute("DELETE FROM vector_chunks", []);
-        for (i, ch) in chunks.iter().enumerate() {
-            let emb = embeddings.get(i);
-            let blob: Vec<u8> = if let Some(emb) = emb {
-                let mut b = Vec::with_capacity(emb.len() * 4);
-                for f in emb {
-                    b.extend_from_slice(&f.to_le_bytes());
-                }
-                b
-            } else {
-                Vec::new()
+        let mut conn = match self.conn() {
+            Ok(c) => c,
+            Err(_) => return,
+        };
+        let tx = match conn.transaction() {
+            Ok(t) => t,
+            Err(_) => return,
+        };
+        let _ = tx.execute("DELETE FROM vector_chunks", []);
+        {
+            let mut stmt = match tx.prepare("INSERT INTO vector_chunks(id,text,metadata_json,embedding) VALUES(?,?,?,?)") {
+                Ok(s) => s,
+                Err(_) => return,
             };
-            let _ = conn.execute(
-                "INSERT INTO vector_chunks(id,text,metadata_json,embedding) VALUES(?,?,?,?)",
-                params![
+            for (i, ch) in chunks.iter().enumerate() {
+                let emb = embeddings.get(i);
+                let blob: Vec<u8> = if let Some(emb) = emb {
+                    let mut b = Vec::with_capacity(emb.len() * 4);
+                    for f in emb {
+                        b.extend_from_slice(&f.to_le_bytes());
+                    }
+                    b
+                } else {
+                    Vec::new()
+                };
+                let _ = stmt.execute(params![
                     ch.get("id").and_then(|v| v.as_str()).unwrap_or(""),
                     ch.get("text").and_then(|v| v.as_str()).unwrap_or(""),
                     serde_json::to_string(&ch.get("metadata").unwrap_or(&json!({})))
                         .unwrap_or_else(|_| "{}".into()),
                     blob,
-                ],
-            );
+                ]);
+            }
         }
-        let _ = conn.execute(
+        let _ = tx.execute(
             "INSERT INTO vector_meta(id,model,built_at,chunk_count,index_fingerprint) VALUES(1,?,?,?,?)
              ON CONFLICT(id) DO UPDATE SET model=excluded.model, built_at=excluded.built_at, chunk_count=excluded.chunk_count, index_fingerprint=excluded.index_fingerprint",
             params![model, Utc::now().to_rfc3339(), chunks.len() as i64, index_fp],
         );
+        let _ = tx.commit();
     }
 
     pub fn load_vector_index(
