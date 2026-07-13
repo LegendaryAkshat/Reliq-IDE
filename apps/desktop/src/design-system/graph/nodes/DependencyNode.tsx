@@ -18,6 +18,7 @@ export interface GraphNodeData {
   depth_from_center?: number;
   expandable?: boolean;
   child_count?: number;
+  hidden_neighbor_count?: number;
   is_expanded?: boolean;
   faded?: boolean;
   highlighted?: boolean;
@@ -37,7 +38,8 @@ export function DependencyNode({ data, selected, id }: NodeProps) {
   const depth = d.depth_from_center ?? (d.is_center ? 0 : 1);
   const depthOpacity = depth === 0 ? 1 : depth === 1 ? 0.95 : depth === 2 ? 0.82 : 0.68;
   const showSubLabel = viewportZoom >= 0.45;
-  const canExpand = Boolean(d.expandable && (d.child_count ?? 0) > 0 && !d.is_expanded);
+  const hiddenCount = d.hidden_neighbor_count ?? d.child_count ?? 0;
+  const canExpand = Boolean(d.expandable && hiddenCount > 0 && !d.is_expanded);
   const canCollapse = Boolean(d.is_expanded && d.onCollapse);
 
   return (
@@ -101,10 +103,10 @@ export function DependencyNode({ data, selected, id }: NodeProps) {
             d.onExpand?.();
           }}
           className="absolute -bottom-2 left-1/2 z-10 flex -translate-x-1/2 items-center gap-0.5 rounded-full border border-interactive/30 bg-interactive-muted px-2 py-0.5 text-[9px] font-semibold text-interactive shadow-elevation-1 transition-colors hover:bg-interactive/20"
-          title={`Expand ${d.child_count} connection${(d.child_count ?? 0) === 1 ? "" : "s"}`}
+          title={`Expand ${hiddenCount} connection${hiddenCount === 1 ? "" : "s"}`}
         >
           <ChevronRight size={10} />
-          +{d.child_count! > 99 ? "99+" : d.child_count}
+          +{hiddenCount > 99 ? "99+" : hiddenCount}
         </button>
       )}
       {canCollapse && (

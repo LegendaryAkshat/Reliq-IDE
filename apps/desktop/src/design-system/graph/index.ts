@@ -11,7 +11,8 @@ export {
   rollupParagraphs,
 } from "./engine/ClusterEngine";
 export { GUIDE_VIEW_KINDS, groupKindLabel } from "./constants/guideViewKinds";
-export { progressiveGraphLoader } from "./engine/ProgressiveGraphLoader";
+export { GraphExpandEngine } from "./engine/GraphExpandEngine";
+export { DEFAULT_EXPAND_BUDGET } from "./constants/edgeProjection";
 export { GraphAIOverlay } from "./overlays/GraphAIOverlay";
 export { buildShareUrl, saveGraphView, loadSavedViews, addBookmark } from "./collaboration/graphViews";
 export { GraphCollaborationPanel } from "./collaboration/GraphCollaborationPanel";

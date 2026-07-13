@@ -31,6 +31,9 @@ export interface GraphCanvasViewProps {
   onOpenSource?: () => void;
   onInspectorRecenter?: (kind: string, name: string, id?: string) => void;
   onClusterExpand?: () => void;
+  rankedControls?: boolean;
+  onGlobalExpand?: () => void;
+  onCollapseToFocus?: () => void;
   emptyMessage?: string;
   compact?: boolean;
   className?: string;
@@ -58,6 +61,9 @@ const GraphCanvasViewInner = forwardRef<GraphCanvasHandle, GraphCanvasViewProps>
     onOpenSource,
     onInspectorRecenter,
     onClusterExpand,
+    rankedControls,
+    onGlobalExpand,
+    onCollapseToFocus,
     emptyMessage,
     compact = false,
     className,
@@ -105,6 +111,9 @@ const GraphCanvasViewInner = forwardRef<GraphCanvasHandle, GraphCanvasViewProps>
           onFocusNode={handleFocusNode}
           totalNodeCount={totalNodeCount}
           compact={compact}
+          rankedControls={rankedControls}
+          onGlobalExpand={onGlobalExpand}
+          onCollapseToFocus={onCollapseToFocus}
         />
       )}
       <GraphEngine

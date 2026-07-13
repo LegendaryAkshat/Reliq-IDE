@@ -37,6 +37,9 @@ interface GraphToolbarProps {
   totalNodeCount?: number;
   compact?: boolean;
   className?: string;
+  rankedControls?: boolean;
+  onGlobalExpand?: () => void;
+  onCollapseToFocus?: () => void;
 }
 
 const LAYOUTS: LayoutKind[] = ["swimlane", "vertical", "horizontal", "radial", "force"];
@@ -50,6 +53,9 @@ export function GraphToolbar({
   totalNodeCount,
   compact = false,
   className,
+  rankedControls = false,
+  onGlobalExpand,
+  onCollapseToFocus,
 }: GraphToolbarProps) {
   const layoutKind = useGraphStore((s) => s.layoutKind);
   const setLayoutKind = useGraphStore((s) => s.setLayoutKind);
@@ -146,7 +152,26 @@ export function GraphToolbar({
         {fullscreen ? <Minimize2 size={14} /> : <Expand size={14} />}
       </button>
 
-      {viewMode === "guide" ? (
+      {rankedControls ? (
+        <>
+          <button
+            type="button"
+            title="Expand one wave from visible nodes"
+            onClick={() => onGlobalExpand?.()}
+            className="rounded-lg border border-interactive/20 bg-interactive-muted px-2.5 py-1.5 text-[10px] font-medium text-interactive hover:bg-interactive/20"
+          >
+            Expand wave
+          </button>
+          <button
+            type="button"
+            title="Collapse to focus neighborhood"
+            onClick={() => onCollapseToFocus?.()}
+            className="rounded-lg border border-overlay-strong bg-overlay-subtle px-2.5 py-1.5 text-[10px] font-medium text-cx-muted hover:text-cx-text"
+          >
+            Collapse to focus
+          </button>
+        </>
+      ) : viewMode === "guide" ? (
         <span
           className="rounded-lg border border-interactive/20 bg-interactive-muted px-2.5 py-1.5 text-[10px] font-medium text-interactive"
           title="Guide view shows direct connections only"

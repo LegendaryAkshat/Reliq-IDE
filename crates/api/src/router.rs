@@ -18,7 +18,8 @@ use reliq_runtime::create_runtime;
 use reliq_terminal::handle_terminal_route;
 use reliq_viewer::{build_viewer_response, get_outline_symbols};
 use reliq_workspace::{
-    EstateQueryEngine, apply_feedback, build_subgraph, create_service, export_estate_cypher_script,
+    EstateQueryEngine, apply_feedback, build_ranked_neighbors, build_subgraph, create_service,
+    export_estate_cypher_script,
     list_feedback, new_feedback, pick_entry_program,
 };
 
@@ -964,6 +965,59 @@ fn handle_subgraph(
             .filter(|s| !s.is_empty())
             .collect()
     });
+
+    if let Some(expand_mode) = query.as_ref().and_then(|q| q.get("expand_mode")) {
+        let visible: std::collections::HashSet<String> = query
+            .as_ref()
+            .and_then(|q| q.get("visible"))
+            .map(|v| {
+                v.split(',')
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty())
+                    .collect()
+            })
+            .unwrap_or_default();
+        let pinned: std::collections::HashSet<String> = query
+            .as_ref()
+            .and_then(|q| q.get("pinned"))
+            .map(|v| {
+                v.split(',')
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty())
+                    .collect()
+            })
+            .unwrap_or_default();
+        let budget = query
+            .as_ref()
+            .and_then(|q| q.get("budget"))
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(12usize);
+        let projection = query
+            .as_ref()
+            .and_then(|q| q.get("projection"))
+            .map(|s| s.as_str())
+            .unwrap_or("guide");
+        let expand_from = query.as_ref().and_then(|q| q.get("expand_from")).map(|s| s.as_str());
+        let mut entry_ids = std::collections::HashSet::new();
+        if let Some(entry) = pick_entry_program(&snap) {
+            entry_ids.insert(entry);
+        }
+        return Ok(build_ranked_neighbors(
+            &snap,
+            root.as_path(),
+            &center_kind,
+            &center_name,
+            expand_mode,
+            &visible,
+            expand_from,
+            projection,
+            budget,
+            kind_filter,
+            &pinned,
+            &entry_ids,
+        ));
+    }
+
     Ok(build_subgraph(
         &snap,
         root.as_path(),

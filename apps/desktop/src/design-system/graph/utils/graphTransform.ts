@@ -16,6 +16,7 @@ export interface GraphPayload {
     depth_from_center?: number;
     expandable?: boolean;
     child_count?: number;
+    hidden_neighbor_count?: number;
   }[];
   edges: { from: string; to: string; rel_type: string; label: string; source_file?: string; line?: number }[];
   center?: SubgraphResponse["center"];
@@ -73,6 +74,7 @@ export function payloadToFlow(
       depth_from_center: n.depth_from_center,
       expandable: n.expandable,
       child_count: n.child_count,
+      hidden_neighbor_count: n.hidden_neighbor_count,
       faded: opts?.fadedNodes?.has(n.id) ?? false,
       highlighted: opts?.highlightedNodes?.has(n.id) ?? false,
     } satisfies GraphNodeData,

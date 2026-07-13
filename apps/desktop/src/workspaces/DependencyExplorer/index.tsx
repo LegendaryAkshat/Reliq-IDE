@@ -22,6 +22,7 @@ import {
 import { progressiveGraphLoader } from "@/design-system/graph/engine/ProgressiveGraphLoader";
 import { subgraphToPayload } from "@/design-system/graph/utils/graphTransform";
 import { resolveGraphPayloadSync } from "./graphPayloadSync";
+import { useRankedGraphExpand } from "./useRankedGraphExpand";
 import { GUIDE_VIEW_KINDS, GUIDE_VIEW_MAX_NODES, groupKindLabel } from "@/design-system/graph/constants/guideViewKinds";
 import { BottomPanelTabs } from "@/shell/BottomPanel";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
@@ -58,6 +59,7 @@ export function DependencyExplorerWorkspace() {
   const viewMode = useGraphStore((s) => s.viewMode);
   const setViewMode = useGraphStore((s) => s.setViewMode);
   const setLayoutKind = useGraphStore((s) => s.setLayoutKind);
+  const pinnedNodeIds = useGraphStore((s) => s.pinnedNodeIds);
   const centerTab = useSettingsStore((s) => s.dependencyCenterTab);
   const setCenterTab = useSettingsStore((s) => s.setDependencyCenterTab);
 
@@ -67,12 +69,15 @@ export function DependencyExplorerWorkspace() {
   const [mapMounted, setMapMounted] = useState(centerTab === "map");
   const [graphPayload, setGraphPayload] = useState<GraphPayload | undefined>();
   const [expandedNodeIds, setExpandedNodeIds] = useState<Set<string>>(() => new Set());
-  const [guideDepthBoost, setGuideDepthBoost] = useState(false);
   const expansionChildrenRef = useRef<Map<string, Set<string>>>(new Map());
   const graphRef = useRef<GraphCanvasHandle>(null);
   const depth = depthPreset;
   const pendingFitRef = useRef(false);
   const lastPayloadKeyRef = useRef<string | null>(null);
+
+  const fitGraphView = useCallback(() => {
+    requestAnimationFrame(() => graphRef.current?.fitView());
+  }, []);
 
   const validCenter = useMemo(() => validGraphCenter(graphCenter), [graphCenter]);
 
@@ -139,8 +144,19 @@ export function DependencyExplorerWorkspace() {
 
   const centerKind = validCenter?.kind ?? "program";
   const centerName = validCenter?.name ?? "";
-  const apiDepth = viewMode === "guide" ? (guideDepthBoost ? 2 : 1) : depthPresetToApi(depth);
+  const useRankedExpand = viewMode === "guide" || depth === 1;
+  const apiDepth = depthPresetToApi(depth);
   const canQuery = !!projectId && !!centerName && (!estateBuilding || hasEstateData);
+
+  const ranked = useRankedGraphExpand({
+    projectId,
+    centerKind,
+    centerName,
+    viewMode,
+    enabled: canQuery && useRankedExpand,
+    pinnedNodeIds,
+    onFitView: fitGraphView,
+  });
 
   useEffect(() => {
     if (centerTab === "map") {
@@ -149,7 +165,7 @@ export function DependencyExplorerWorkspace() {
   }, [centerTab]);
 
   const { data, isLoading, isError, error } = useQuery({
-    queryKey: ["subgraph", projectId, centerKind, centerName, apiDepth, viewMode, guideDepthBoost],
+    queryKey: ["subgraph", projectId, centerKind, centerName, apiDepth, viewMode],
     queryFn: () =>
       api.dependencySubgraph(projectId, centerKind, centerName, apiDepth, {
         kindFilter: viewMode === "guide" ? [...GUIDE_VIEW_KINDS] : undefined,
@@ -160,17 +176,16 @@ export function DependencyExplorerWorkspace() {
               ? 500
               : undefined,
       }),
-    enabled: canQuery,
+    enabled: canQuery && !useRankedExpand,
   });
 
-  useEffect(() => {
-    // #region agent log
-    fetch('http://127.0.0.1:7718/ingest/cc43555e-a824-456f-a063-fc02faae2d92',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'2ded22'},body:JSON.stringify({sessionId:'2ded22',runId:'pre-fix',hypothesisId:'E',location:'DependencyExplorer/index.tsx:guideDepthBoostEffect',message:'reset guideDepthBoost',data:{centerKind,centerName,viewMode,guideDepthBoost},timestamp:Date.now()})}).catch(()=>{});
-    // #endregion
-    setGuideDepthBoost(false);
-  }, [centerKind, centerName, viewMode]);
+  const subgraphMeta = useRankedExpand ? ranked.rankedMeta : data;
+  const graphLoading = useRankedExpand ? ranked.rankedLoading : isLoading;
+  const displayPayload = useRankedExpand ? ranked.graphPayload : graphPayload;
+  const displayExpandedIds = useRankedExpand ? ranked.expandedNodeIds : expandedNodeIds;
 
   useEffect(() => {
+    if (useRankedExpand) return;
     const sync = resolveGraphPayloadSync(
       centerKind,
       centerName,
@@ -201,11 +216,32 @@ export function DependencyExplorerWorkspace() {
     expansionChildrenRef.current.clear();
     setExpandedNodeIds((prev) => (prev.size === 0 ? prev : new Set()));
     setGraphPayload(sync.payload);
-  }, [data, centerKind, centerName, apiDepth, viewMode]);
+  }, [data, centerKind, centerName, apiDepth, viewMode, useRankedExpand]);
 
   const handleExpandNode = useCallback(
     async (nodeId: string, kind: string, name: string) => {
       if (!projectId) return;
+      if (useRankedExpand) {
+        try {
+          const result = await ranked.expandNode(nodeId, kind, name);
+          if (!result.ok) {
+            showToast(
+              "empty" in result && result.empty
+                ? `No new connections for ${name}`
+                : `Could not expand ${name}`,
+              "empty" in result && result.empty ? "info" : "warning",
+            );
+            return;
+          }
+          showToast(
+            `Expanded ${name} (+${result.count} node${result.count === 1 ? "" : "s"})`,
+            "success",
+          );
+        } catch (err) {
+          showToast(err instanceof Error ? err.message : "Expand failed", "error");
+        }
+        return;
+      }
       try {
         const chunk = await api.dependencySubgraph(projectId, kind, name, 1, {
           kindFilter: viewMode === "guide" ? [...GUIDE_VIEW_KINDS] : undefined,
@@ -225,16 +261,21 @@ export function DependencyExplorerWorkspace() {
         expansionChildrenRef.current.set(nodeId, new Set(addedIds));
         setExpandedNodeIds((prev) => new Set([...prev, nodeId]));
         setGraphPayload({ ...merged });
-        requestAnimationFrame(() => graphRef.current?.fitView());
+        fitGraphView();
         showToast(`Expanded ${name} (+${addedIds.length} node${addedIds.length === 1 ? "" : "s"})`, "success");
       } catch (err) {
         showToast(err instanceof Error ? err.message : "Expand failed", "error");
       }
     },
-    [projectId, viewMode],
+    [projectId, viewMode, useRankedExpand, ranked, fitGraphView],
   );
 
-  const handleCollapseNode = useCallback((nodeId: string) => {
+  const handleCollapseNode = useCallback(
+    (nodeId: string) => {
+      if (useRankedExpand) {
+        ranked.collapseNode(nodeId);
+        return;
+      }
     const toRemove = expansionChildrenRef.current.get(nodeId);
     if (!toRemove?.size) return;
     const removeSet = new Set(toRemove);
@@ -252,20 +293,45 @@ export function DependencyExplorerWorkspace() {
       return next;
     });
     setGraphPayload({ ...pruned });
-    requestAnimationFrame(() => graphRef.current?.fitView());
-  }, []);
+    fitGraphView();
+  },
+    [useRankedExpand, ranked, fitGraphView],
+  );
+
+  const handleGlobalExpand = useCallback(async () => {
+    if (!useRankedExpand) return;
+    try {
+      const { added } = await ranked.globalExpand();
+      if (!added) {
+        showToast("No new connections to reveal", "info");
+        return;
+      }
+      showToast(`Expanded wave (+${added} node${added === 1 ? "" : "s"})`, "success");
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Expand failed", "error");
+    }
+  }, [useRankedExpand, ranked]);
+
+  const handleCollapseToFocus = useCallback(async () => {
+    if (!useRankedExpand) return;
+    try {
+      await ranked.collapseToFocus();
+      showToast("Collapsed to focus neighborhood", "success");
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Collapse failed", "error");
+    }
+  }, [useRankedExpand, ranked]);
 
   useEffect(() => {
-    if (!pendingFitRef.current || centerTab !== "map" || !data?.center) return;
+    if (!pendingFitRef.current || centerTab !== "map" || !subgraphMeta?.center) return;
     pendingFitRef.current = false;
     requestAnimationFrame(() => graphRef.current?.fitView());
-  }, [centerTab, data?.center]);
+  }, [centerTab, subgraphMeta?.center]);
 
   function handleOpenMap() {
     setViewMode("guide");
     setLayoutKind("vertical");
     setDepthPreset(1);
-    setGuideDepthBoost(false);
     setMapMounted(true);
     setCenterTab("map");
     pendingFitRef.current = true;
@@ -342,9 +408,9 @@ export function DependencyExplorerWorkspace() {
                 {centerName || (entryProgramLoading ? "Resolving…" : "No program selected")}
               </span>
             </div>
-            {data?.center?.health && (
+            {subgraphMeta?.center?.health && (
               <div className="mt-1.5">
-                <StatusChip status={data.center.health} label={data.center.health} />
+                <StatusChip status={subgraphMeta.center.health} label={subgraphMeta.center.health} />
               </div>
             )}
           </div>
@@ -358,7 +424,7 @@ export function DependencyExplorerWorkspace() {
             Change program
           </Button>
         </PanelSection>
-        {(data?.groups ?? []).map((g) => {
+        {(subgraphMeta?.groups ?? []).map((g) => {
           const hidden = g.hidden_count ?? 0;
           const title =
             hidden > 0
@@ -443,7 +509,7 @@ export function DependencyExplorerWorkspace() {
         />
       );
     }
-  } else if (isLoading) {
+  } else if (graphLoading) {
     centerContent = (
       <div className="flex h-full flex-col items-center justify-center gap-3 text-cx-muted">
         <Loader2 className="animate-spin text-cx-muted" size={32} />
@@ -453,14 +519,14 @@ export function DependencyExplorerWorkspace() {
         </p>
       </div>
     );
-  } else if (isError) {
+  } else if (!useRankedExpand && isError) {
     centerContent = (
       <div className="flex h-full flex-col items-center justify-center gap-2 px-8 text-center">
         <p className="text-sm text-cx-danger">Failed to load graph</p>
         <p className="text-xs text-cx-muted">{error instanceof Error ? error.message : "Unknown error"}</p>
       </div>
     );
-  } else if (data?.error || !data?.center) {
+  } else if (subgraphMeta?.error || !subgraphMeta?.center) {
     centerContent = (
       <div className="flex h-full flex-col items-center justify-center gap-3 px-8 text-center">
         <p className="text-sm text-cx-warning">Program &quot;{centerName}&quot; not found in estate</p>
@@ -516,7 +582,7 @@ export function DependencyExplorerWorkspace() {
               projectId={projectId}
               kind={centerKind}
               name={centerName}
-              subgraphGroups={data.groups}
+              subgraphGroups={subgraphMeta?.groups}
               className="min-h-0 flex-1"
               onSelectEntity={(item) => {
                 setGraphCenter({ kind: item.kind, name: item.name, id: item.id });
@@ -533,7 +599,7 @@ export function DependencyExplorerWorkspace() {
             <div className="min-h-0 flex-1">
             <GraphCanvasView
               ref={graphRef}
-              data={graphPayload ?? data}
+              data={displayPayload ?? subgraphMeta}
               depth={depth}
               onDepthChange={handleDepthChange}
               onSelect={handleGraphSelect}
@@ -541,8 +607,10 @@ export function DependencyExplorerWorkspace() {
               onOpenNode={handleOpenNode}
               onExpandNode={handleExpandNode}
               onCollapseNode={handleCollapseNode}
-              expandedNodeIds={expandedNodeIds}
-              onClusterExpand={() => setGuideDepthBoost(true)}
+              expandedNodeIds={displayExpandedIds}
+              rankedControls={useRankedExpand}
+              onGlobalExpand={handleGlobalExpand}
+              onCollapseToFocus={handleCollapseToFocus}
               selectedEntity={selectedEntity}
               onCloseInspector={clearSelection}
               onOpenSource={handleOpenSource}
@@ -558,11 +626,16 @@ export function DependencyExplorerWorkspace() {
     );
   }
 
-  const centerNodeId = data?.center?.id;
-  const nodeNameById = new Map((data?.nodes ?? []).map((n) => [n.id, n.name]));
-  const crossEdges = (data?.edges ?? []).filter((e) => e.from === centerNodeId || e.to === centerNodeId);
+  const centerNodeId = subgraphMeta?.center?.id;
+  const nodeNameById = new Map((subgraphMeta?.nodes ?? displayPayload?.nodes ?? []).map((n) => [n.id, n.name]));
+  const crossEdges = (subgraphMeta?.edges ?? displayPayload?.edges ?? []).filter(
+    (e) => e.from === centerNodeId || e.to === centerNodeId,
+  );
   const callStack = crossEdges.filter((e) => e.rel_type === "CALLS" || e.label.toLowerCase().includes("call"));
-  const historyNodes = (data?.nodes ?? []).filter((n) => n.modified).sort((a, b) => String(b.modified).localeCompare(String(a.modified)));
+  const historyNodes = (subgraphMeta?.nodes ?? displayPayload?.nodes ?? [])
+    .filter((n) => n.modified)
+    .sort((a, b) => String(b.modified).localeCompare(String(a.modified)));
+  const displayEdges = displayPayload?.edges ?? subgraphMeta?.edges ?? [];
 
   const bottom = (
     <BottomPanelTabs
@@ -577,12 +650,12 @@ export function DependencyExplorerWorkspace() {
     >
       {bottomTab === "references" && (
         <ul className="space-y-0.5 font-mono text-xs">
-          {(data?.edges ?? []).slice(0, 40).map((e, i) => (
+          {(displayEdges).slice(0, 40).map((e, i) => (
             <li key={i} className="rounded-md px-2 py-1.5 transition-colors hover:bg-overlay-subtle">
               {e.label || e.rel_type}: {nodeNameById.get(e.from) ?? e.from} → {nodeNameById.get(e.to) ?? e.to}
             </li>
           ))}
-          {!(data?.edges ?? []).length && <li className="text-cx-muted">No edges in current subgraph.</li>}
+          {!displayEdges.length && <li className="text-cx-muted">No edges in current subgraph.</li>}
         </ul>
       )}
       {bottomTab === "cross" && (
@@ -634,8 +707,13 @@ export function DependencyExplorerWorkspace() {
         </p>
       </div>
       <div className="flex items-center gap-2">
-        {data?.center?.health && <StatusChip status={data.center.health} label={data.center.health} />}
-        <StatusChip status="healthy" label={`${data?.nodes?.length ?? 0} nodes`} />
+        {subgraphMeta?.center?.health && (
+          <StatusChip status={subgraphMeta.center.health} label={subgraphMeta.center.health} />
+        )}
+        <StatusChip
+          status="healthy"
+          label={`${displayPayload?.nodes?.length ?? subgraphMeta?.nodes?.length ?? 0} nodes`}
+        />
       </div>
     </div>
   ) : undefined;

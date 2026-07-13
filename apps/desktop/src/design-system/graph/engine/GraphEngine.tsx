@@ -85,7 +85,14 @@ function enrichNodeData(
   onExpandNode?: (nodeId: string, kind: string, name: string) => void,
   onCollapseNode?: (nodeId: string) => void,
 ): Node {
-  const d = node.data as { kind: string; label: string; expandable?: boolean; child_count?: number };
+  const d = node.data as {
+    kind: string;
+    label: string;
+    expandable?: boolean;
+    child_count?: number;
+    hidden_neighbor_count?: number;
+  };
+  const hiddenCount = d.hidden_neighbor_count ?? d.child_count ?? 0;
   const isExpanded = expandedNodeIds.has(node.id);
   return {
     ...node,
@@ -93,7 +100,7 @@ function enrichNodeData(
       ...node.data,
       is_expanded: isExpanded,
       onExpand:
-        d.expandable && (d.child_count ?? 0) > 0 && !isExpanded && onExpandNode
+        d.expandable && hiddenCount > 0 && !isExpanded && onExpandNode
           ? () => onExpandNode(node.id, d.kind, d.label)
           : undefined,
       onCollapse: isExpanded && onCollapseNode ? () => onCollapseNode(node.id) : undefined,

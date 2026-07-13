@@ -384,6 +384,7 @@ export interface SubgraphNode {
   depth_from_center?: number;
   expandable?: boolean;
   child_count?: number;
+  hidden_neighbor_count?: number;
 }
 
 export interface SubgraphResponse {
@@ -749,7 +750,16 @@ export const api = {
     centerKind: string,
     centerName: string,
     depth = 2,
-    opts?: { maxNodes?: number; kindFilter?: string[] },
+    opts?: {
+      maxNodes?: number;
+      kindFilter?: string[];
+      expandMode?: "seed" | "expand" | "global";
+      visible?: string[];
+      budget?: number;
+      projection?: "guide" | "expert";
+      pinned?: string[];
+      expandFrom?: string;
+    },
   ) => {
     const params = new URLSearchParams({
       center_kind: centerKind,
@@ -758,6 +768,12 @@ export const api = {
     });
     if (opts?.maxNodes) params.set("max_nodes", String(opts.maxNodes));
     if (opts?.kindFilter?.length) params.set("kind_filter", opts.kindFilter.join(","));
+    if (opts?.expandMode) params.set("expand_mode", opts.expandMode);
+    if (opts?.visible?.length) params.set("visible", opts.visible.join(","));
+    if (opts?.budget != null) params.set("budget", String(opts.budget));
+    if (opts?.projection) params.set("projection", opts.projection);
+    if (opts?.pinned?.length) params.set("pinned", opts.pinned.join(","));
+    if (opts?.expandFrom) params.set("expand_from", opts.expandFrom);
     return request<SubgraphResponse>(`/v1/projects/${projectId}/dependency/subgraph?${params}`);
   },
 

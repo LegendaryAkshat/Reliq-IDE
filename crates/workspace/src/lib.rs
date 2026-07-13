@@ -21,7 +21,7 @@ pub use store::{
     dependencies_of, dependents_of, entities_by_kind, entity_id, find_entity_by_name,
     resolve_entity,
 };
-pub use subgraph::build_subgraph;
+pub use subgraph::{build_ranked_neighbors, build_subgraph};
 pub use used_by::{UsedByEntry, collect_file_used_by, used_by_to_json};
 
 pub use error::WorkspaceError;
