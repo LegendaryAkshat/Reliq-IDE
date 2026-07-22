@@ -3,6 +3,7 @@ pub mod business_rules;
 pub mod dependency;
 pub mod explain;
 pub mod impact;
+pub mod modernization;
 pub mod requirement;
 pub mod root_cause;
 

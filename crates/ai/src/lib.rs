@@ -4,8 +4,10 @@
 
 mod answer_sanitize;
 mod browse_context;
+mod claim_verifier;
 mod config;
 pub mod error;
+mod estate_evidence;
 mod graph_retriever;
 mod index_builder;
 pub mod mock;
@@ -19,8 +21,10 @@ mod regex_search;
 mod retrieval;
 pub mod service;
 mod settings;
+mod settings_provider;
 mod vector_store;
 
+pub use claim_verifier::UnverifiableClaim;
 pub use config::{CHAT_MODEL, EMBEDDING_MODEL, rag_cache_dir};
 pub use index_builder::{build_lexical_index, build_rag_index, embed_index};
 pub use orchestrator::{ChatResponse, ChatSource, ChatStreamResult, chat, chat_stream, chat_stream_with_callback};
@@ -39,6 +43,7 @@ pub use settings::{
     get_openai_api_key, is_chat_configured, is_embeddings_configured, load_ai_settings,
     masked_settings, merge_settings_update, save_ai_settings,
 };
+pub use settings_provider::{SettingsLlmProvider, agent_llm_provider};
 
 pub fn test_ai_connection(settings: &AiSettings) -> Result<(), String> {
     providers::test_ai_connection(settings)

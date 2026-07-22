@@ -8,7 +8,7 @@ use reliq_agents::config::RuntimeConfig;
 use reliq_agents::coordinator::ExecutionCoordinator;
 use reliq_agents::registry::AgentRegistry;
 use reliq_agents::runtime::ExecutionState;
-use reliq_ai::mock::MockProvider;
+use reliq_ai::agent_llm_provider;
 use reliq_config::{ensure_dir, project_data_dir};
 use reliq_memory::MemoryService;
 use reliq_planner::graph::{DependencyGraph, NodeId};
@@ -182,7 +182,7 @@ pub fn handle_agents_execute(
     let mut registry = AgentRegistry::new();
     registry.register_builtin_specialists();
     let registry = Arc::new(registry);
-    let provider: Arc<dyn reliq_ai::provider::LlmProvider> = Arc::new(MockProvider);
+    let provider = agent_llm_provider();
     let plan = build_single_task_plan(capability);
 
     let rt = tokio::runtime::Builder::new_current_thread()
@@ -204,12 +204,17 @@ pub fn handle_agents_execute(
     let result = coord_result.result;
     let reuse = coord_result.reuse_report;
     let artifact_keys: Vec<String> = result.artifacts.iter().map(|(k, _)| k.clone()).collect();
+    let mut artifacts_out = serde_json::Map::new();
+    for (key, art) in result.artifacts.iter() {
+        artifacts_out.insert(key.clone(), art.content.clone());
+    }
 
     Ok(json!({
         "state": format!("{:?}", result.state),
         "completed": result.state == ExecutionState::Completed,
         "execution_id": result.manifest.execution_id.to_string(),
         "artifact_keys": artifact_keys,
+        "artifacts": Value::Object(artifacts_out),
         "reuse": {
             "tasks_reused": reuse.tasks_reused,
             "tasks_executed": reuse.tasks_executed,

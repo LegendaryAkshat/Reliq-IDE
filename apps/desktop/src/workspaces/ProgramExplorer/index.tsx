@@ -99,17 +99,11 @@ export function ProgramExplorerWorkspace() {
   });
 
   useEffect(() => {
-    // #region agent log
-    fetch('http://127.0.0.1:7718/ingest/cc43555e-a824-456f-a063-fc02faae2d92',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'2ded22'},body:JSON.stringify({sessionId:'2ded22',runId:'pre-fix2',hypothesisId:'H',location:'ProgramExplorer/index.tsx:syncFromGraphCenter',message:'sync selected from graphCenter',data:{hasSelected:!!selected,graphCenterName:graphCenter?.name??null},timestamp:Date.now()})}).catch(()=>{});
-    // #endregion
     if (selected || !graphCenter?.name) return;
     setSelected(graphCenter);
   }, [selected, graphCenter, setSelected]);
 
   useEffect(() => {
-    // #region agent log
-    fetch('http://127.0.0.1:7718/ingest/cc43555e-a824-456f-a063-fc02faae2d92',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'2ded22'},body:JSON.stringify({sessionId:'2ded22',runId:'pre-fix2',hypothesisId:'H',location:'ProgramExplorer/index.tsx:entryProgramEffect',message:'entry program effect',data:{hasSelected:!!selected,found:entryProgram?.found,programName:entryProgram?.program?.name??null},timestamp:Date.now()})}).catch(()=>{});
-    // #endregion
     if (selected || !entryProgram?.found || !entryProgram.program) return;
     const p = entryProgram.program;
     setSelected({ kind: p.kind, name: p.name, id: p.id });

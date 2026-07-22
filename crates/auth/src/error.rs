@@ -15,4 +15,6 @@ pub enum AuthError {
     LicenseInvalid,
     #[error("authorization required")]
     Unauthorized,
+    #[error("forbidden: {0}")]
+    Forbidden(String),
 }

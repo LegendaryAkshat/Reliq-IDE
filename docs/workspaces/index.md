@@ -17,6 +17,7 @@ Seventeen IDE surfaces switched from the activity bar or command palette (`Ctrl+
 | Operations | `dataset` | Datasets | [datasets.md](datasets.md) |
 | Operations | `compile` | Compile | [compile.md](compile.md) |
 | Intelligence | `investigation` | AI Investigation | [investigation.md](investigation.md) |
+| Intelligence | `impact` | Impact | [impact.md](impact.md) |
 | Intelligence | `execution-memory` | Execution Memory | [execution-memory.md](execution-memory.md) |
 | Intelligence | `entrypoints` | Entry Points | [entry-points.md](entry-points.md) |
 | Intelligence | `knowledge` | Knowledge Base | [knowledge-base.md](knowledge-base.md) |

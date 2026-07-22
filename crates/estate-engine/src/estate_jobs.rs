@@ -49,15 +49,17 @@ pub fn is_building(project_id: &str) -> bool {
 pub fn load_store_from_disk(root: &Path, index: &IndexResult) -> Option<EstateSnapshot> {
     let db = CacheDb::new(root);
     let fp = index_fingerprint(index, None);
-    if let Some(snap) = db.load_estate(Some(&fp))
+    if let Some(mut snap) = db.load_estate(Some(&fp))
         && !snap.entities.is_empty() {
+            snap.rebuild_adjacency();
             return Some(snap);
         }
     let json_path = reliq_config::project_data_dir(root).join("estate_knowledge.json");
     if json_path.is_file()
         && let Ok(content) = std::fs::read_to_string(&json_path)
-            && let Ok(snap) = serde_json::from_str::<EstateSnapshot>(&content)
+            && let Ok(mut snap) = serde_json::from_str::<EstateSnapshot>(&content)
                 && !snap.entities.is_empty() {
+                    snap.rebuild_adjacency();
                     db.save_estate(&snap, &fp);
                     return Some(snap);
                 }

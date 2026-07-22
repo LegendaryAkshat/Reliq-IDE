@@ -12,6 +12,9 @@ reliq-config = { workspace = true }
 reliq-workspace = { workspace = true }
 reliq-cache-db = { workspace = true }
 reliq-graph = { workspace = true }
+reliq-evidence-engine = { workspace = true }
+reliq-knowledge = { workspace = true }
+reliq-knowledge-graph = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }

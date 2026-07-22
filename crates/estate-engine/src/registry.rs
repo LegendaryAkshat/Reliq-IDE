@@ -9,6 +9,10 @@ pub fn engine_for_extension(ext: &str) -> &'static str {
         "py" => "python",
         "cfg" | "ini" | "prm" | "clc" => "config",
         "vbs" | "hta" => "script",
+        "bms" => "bms",
+        "dbd" | "psb" => "ims",
+        "csd" => "csd",
+        "idcams" => "idcams",
         _ => "generic",
     }
 }
@@ -16,6 +20,7 @@ pub fn engine_for_extension(ext: &str) -> &'static str {
 pub fn analyzable_extensions() -> Vec<&'static str> {
     vec![
         "cbl", "cob", "cobol", "sqb", "cpy", "jcl", "prc", "proc", "sql", "sqi", "ddl", "dcl",
-        "sh", "bash", "run", "bat", "py", "cfg", "ini", "prm", "clc", "vbs", "hta",
+        "sh", "bash", "run", "bat", "py", "cfg", "ini", "prm", "clc", "vbs", "hta", "bms", "dbd",
+        "psb", "csd", "idcams",
     ]
 }

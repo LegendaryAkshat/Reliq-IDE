@@ -8,6 +8,10 @@ export interface ReferenceItem {
   name: string;
   kind?: string;
   rel_type?: string;
+  provenance?: string;
+  source_file?: string;
+  line?: number | null;
+  source_method?: string;
 }
 
 function refKindIcon(kind: string) {

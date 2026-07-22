@@ -38,9 +38,6 @@ function validGraphCenter(center: { kind?: string; name?: string; id?: string } 
 }
 
 export function DependencyExplorerWorkspace() {
-  // #region agent log
-  fetch('http://127.0.0.1:7718/ingest/cc43555e-a824-456f-a063-fc02faae2d92',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'2ded22'},body:JSON.stringify({sessionId:'2ded22',runId:'pre-fix',hypothesisId:'A',location:'DependencyExplorer/index.tsx:render',message:'DependencyExplorer render',data:{t:Date.now()},timestamp:Date.now()})}).catch(()=>{});
-  // #endregion
   const projectId = useWorkspaceStore((s) => s.projectId)!;
   const graphCenter = useWorkspaceStore((s) => s.graphCenter);
   const setGraphCenter = useWorkspaceStore((s) => s.setGraphCenter);
@@ -100,9 +97,6 @@ export function DependencyExplorerWorkspace() {
   });
 
   useEffect(() => {
-    // #region agent log
-    fetch('http://127.0.0.1:7718/ingest/cc43555e-a824-456f-a063-fc02faae2d92',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'2ded22'},body:JSON.stringify({sessionId:'2ded22',runId:'pre-fix',hypothesisId:'B',location:'DependencyExplorer/index.tsx:entryProgramEffect',message:'entry-program effect',data:{hasValidCenter:!!validCenter,found:entryProgram?.found,programName:entryProgram?.program?.name??null},timestamp:Date.now()})}).catch(()=>{});
-    // #endregion
     if (validCenter || !entryProgram?.found || !entryProgram.program) return;
     const p = entryProgram.program;
     setGraphCenter({ kind: p.kind, name: p.name, id: p.id });
@@ -110,9 +104,6 @@ export function DependencyExplorerWorkspace() {
   }, [entryProgram, validCenter, setGraphCenter, setSelectedEntity]);
 
   useEffect(() => {
-    // #region agent log
-    fetch('http://127.0.0.1:7718/ingest/cc43555e-a824-456f-a063-fc02faae2d92',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'2ded22'},body:JSON.stringify({sessionId:'2ded22',runId:'pre-fix',hypothesisId:'B',location:'DependencyExplorer/index.tsx:invalidCenterEffect',message:'invalid-center effect',data:{hasGraphCenter:!!graphCenter,graphCenterName:graphCenter?.name??null,hasValidCenter:!!validCenter,willClear:!!(graphCenter&&!validCenter)},timestamp:Date.now()})}).catch(()=>{});
-    // #endregion
     if (graphCenter && !validCenter) {
       setGraphCenter(null);
     }
@@ -194,10 +185,6 @@ export function DependencyExplorerWorkspace() {
       data,
       lastPayloadKeyRef.current,
     );
-
-    // #region agent log
-    fetch('http://127.0.0.1:7718/ingest/cc43555e-a824-456f-a063-fc02faae2d92',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'2ded22'},body:JSON.stringify({sessionId:'2ded22',runId:'pre-fix',hypothesisId:'A',location:'DependencyExplorer/index.tsx:syncEffect',message:'graph payload sync',data:{action:sync.action,key:sync.action==='set'?sync.key:null,lastKey:lastPayloadKeyRef.current,centerKind,centerName,apiDepth,viewMode,hasDataCenter:!!data?.center,nodeCount:data?.nodes?.length??0},timestamp:Date.now()})}).catch(()=>{});
-    // #endregion
 
     if (sync.action === "clear") {
       expansionChildrenRef.current.clear();

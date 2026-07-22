@@ -9,13 +9,13 @@ import {
   Settings,
   Activity,
   LayoutDashboard,
-  Rocket,
   Plug,
   FolderTree,
   Target,
   BookOpen,
   Brain,
   ScrollText,
+  Radar,
 } from "lucide-react";
 
 import { cn } from "@/lib/utils";
@@ -42,13 +42,13 @@ const groups: { label?: string; items: { id: WorkspaceId; icon: typeof Code2; la
       { id: "spool", icon: ScrollText, label: "Spool Viewer" },
       { id: "terminal", icon: Terminal, label: "Terminal" },
       { id: "dataset", icon: Database, label: "Datasets" },
-      { id: "compile", icon: Rocket, label: "Compile" },
     ],
   },
   {
     label: "Intelligence",
     items: [
       { id: "investigation", icon: Sparkles, label: "AI Investigation" },
+      { id: "impact", icon: Radar, label: "Impact" },
       { id: "execution-memory", icon: Brain, label: "Execution Memory" },
       { id: "entrypoints", icon: Target, label: "Entry Points" },
       { id: "knowledge", icon: BookOpen, label: "Knowledge Base" },

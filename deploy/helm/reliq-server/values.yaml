@@ -10,10 +10,13 @@ service:
   port: 8787
 
 auth:
-  required: false
+  # Production default: require JWT. Override to false for local Helm dry-runs.
+  required: true
   jwtSecret: ""
   licenseKey: ""
   tenantId: default
+  # Restrict CORS in production via RELIQ_CORS_ORIGIN (comma-separated origins).
+  # corsOrigin: "https://reliq.example.com"
 
 resources: {}
 

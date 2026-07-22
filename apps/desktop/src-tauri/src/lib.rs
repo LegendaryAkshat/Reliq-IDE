@@ -170,6 +170,7 @@ async fn chat_stream_events(
         let store = service.get_estate(&project_id).ok().or_else(|| {
             root.as_ref()
                 .and_then(|r| index.as_ref().and_then(|i| load_store_from_disk(r, i)))
+                .map(std::sync::Arc::new)
         });
 
         let hist: Vec<(String, String)> = req
@@ -191,7 +192,7 @@ async fn chat_stream_events(
             &hist,
             req.focus.as_ref(),
             ws.as_ref(),
-            store.as_ref(),
+            store.as_deref(),
             root.as_deref(),
             index.as_ref(),
             &mut emit_token,
@@ -206,6 +207,9 @@ async fn chat_stream_events(
                 "actions": actions,
                 "rag_mode": stream.rag_mode,
                 "answer_blocks": stream.answer_blocks,
+                "unverifiable_claims": stream.unverifiable_claims,
+                "verified_citations": stream.verified_citations,
+                "evidence_count": stream.evidence_count,
             }),
         );
 
@@ -230,6 +234,9 @@ async fn chat_stream_events(
             "actions": actions,
             "rag_mode": stream.rag_mode,
             "answer_blocks": stream.answer_blocks,
+            "unverifiable_claims": stream.unverifiable_claims,
+            "verified_citations": stream.verified_citations,
+            "evidence_count": stream.evidence_count,
         }));
         Ok(serde_json::json!({ "events": events }))
     })

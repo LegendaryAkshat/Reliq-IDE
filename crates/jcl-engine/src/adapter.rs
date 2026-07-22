@@ -21,6 +21,7 @@ pub struct AdapterArtifacts {
     pub edges: Vec<DependencyEdge>,
     pub is_entry_point: bool,
     pub errors: Vec<String>,
+    pub parse_warnings: Vec<String>,
 }
 
 fn node_kind(node_type: &str) -> Option<&'static str> {
@@ -71,6 +72,7 @@ pub fn artifacts_from_jcl_analysis(path: &Path, result: &AnalysisResult) -> Adap
         byte_size,
         is_entry_point: ext == "jcl",
         errors: result.errors.clone(),
+        parse_warnings: collect_jcl_parse_warnings(result),
         ..Default::default()
     };
 
@@ -85,6 +87,7 @@ pub fn artifacts_from_jcl_analysis(path: &Path, result: &AnalysisResult) -> Adap
         &id_remap,
         &mut artifacts,
     );
+    attach_jcl_warnings(&mut artifacts);
     artifacts
 }
 
@@ -117,6 +120,7 @@ pub fn analyze_jcl_for_estate(
         byte_size,
         is_entry_point: ext == "jcl",
         errors: result.errors.clone(),
+        parse_warnings: collect_jcl_parse_warnings(&result),
         ..Default::default()
     };
 
@@ -131,8 +135,47 @@ pub fn analyze_jcl_for_estate(
         &id_remap,
         &mut artifacts,
     );
+    attach_jcl_warnings(&mut artifacts);
 
     artifacts
+}
+
+fn collect_jcl_parse_warnings(result: &AnalysisResult) -> Vec<String> {
+    let mut warnings = Vec::new();
+    for job in &result.jobs {
+        for step in &job.steps {
+            if !step.exec_node.is_proc_invocation {
+                continue;
+            }
+            let pname = step
+                .exec_node
+                .proc
+                .clone()
+                .or_else(|| step.original_proc.clone())
+                .unwrap_or_else(|| "UNKNOWN".into());
+            warnings.push(format!(
+                "Unresolved PROC {pname} in step {} — procedure not found in catalog",
+                step.name
+            ));
+        }
+    }
+    warnings.sort();
+    warnings.dedup();
+    warnings
+}
+
+fn attach_jcl_warnings(artifacts: &mut AdapterArtifacts) {
+    if artifacts.parse_warnings.is_empty() {
+        return;
+    }
+    for ent in &mut artifacts.entities {
+        if matches!(ent.kind.as_str(), "jcl_job" | "jcl_proc") {
+            ent.properties.insert(
+                "parse_warnings".to_string(),
+                serde_json::json!(artifacts.parse_warnings.clone()),
+            );
+        }
+    }
 }
 
 fn remap_graph(

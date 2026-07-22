@@ -210,9 +210,6 @@ function GraphEngineInner(
 
   useEffect(() => {
     const flow = structuralFlowRef.current;
-    // #region agent log
-    fetch('http://127.0.0.1:7718/ingest/cc43555e-a824-456f-a063-fc02faae2d92',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'2ded22'},body:JSON.stringify({sessionId:'2ded22',runId:'pre-fix2',hypothesisId:'F',location:'GraphEngine.tsx:layoutEffect',message:'layout effect run',data:{structuralKey,nodeCount:flow.nodes.length,layoutKind,layoutTick,relayoutTick},timestamp:Date.now()})}).catch(()=>{});
-    // #endregion
 
     if (!flow.nodes.length) {
       setNodes([]);
@@ -292,10 +289,6 @@ function GraphEngineInner(
       [...expandedNodeIds].sort().join(","),
       String(nodes.length),
     ].join("|");
-
-    // #region agent log
-    fetch('http://127.0.0.1:7718/ingest/cc43555e-a824-456f-a063-fc02faae2d92',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'2ded22'},body:JSON.stringify({sessionId:'2ded22',runId:'post-fix',hypothesisId:'C',location:'GraphEngine.tsx:enrichEffect',message:'enrich/highlight effect',data:{nodesLength:nodes.length,focusMode,flashNodeId,expandedCount:expandedNodeIds.size,highlightSig,skipped:lastHighlightSigRef.current===highlightSig},timestamp:Date.now()})}).catch(()=>{});
-    // #endregion
 
     if (lastHighlightSigRef.current === highlightSig) {
       return;
@@ -405,9 +398,6 @@ function GraphEngineInner(
       const prev = useGraphStore.getState().selectedNodeIds;
       const same =
         ids.length === prev.length && ids.every((id, i) => id === prev[i]);
-      // #region agent log
-      fetch('http://127.0.0.1:7718/ingest/cc43555e-a824-456f-a063-fc02faae2d92',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'2ded22'},body:JSON.stringify({sessionId:'2ded22',runId:'post-fix',hypothesisId:'D',location:'GraphEngine.tsx:onSelectionChange',message:'selection change',data:{ids,prev,same},timestamp:Date.now()})}).catch(()=>{});
-      // #endregion
       if (same) return;
       setSelectedNodeIds(ids);
     },

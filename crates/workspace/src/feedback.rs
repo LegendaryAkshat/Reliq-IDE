@@ -193,6 +193,54 @@ pub fn apply_feedback(store: &mut EstateSnapshot, fb: &UserFeedback) -> HashMap<
                 ("entity_id".into(), Value::String(eid)),
             ])
         }
+        "annotate" | "sme_annotation" => {
+            let eid = payload
+                .get("id")
+                .or_else(|| payload.get("entity_id"))
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            let text = payload
+                .get("text")
+                .or_else(|| payload.get("annotation"))
+                .and_then(|v| v.as_str())
+                .unwrap_or(fb.note.as_str())
+                .to_string();
+            let author = payload
+                .get("author")
+                .and_then(|v| v.as_str())
+                .unwrap_or("sme")
+                .to_string();
+            let Some(ent) = store.entities.get_mut(&eid) else {
+                return HashMap::from([
+                    ("ok".into(), Value::Bool(false)),
+                    (
+                        "error".into(),
+                        Value::String(format!("Entity not found: {eid}")),
+                    ),
+                ]);
+            };
+            let mut annotations = ent
+                .properties
+                .get("sme_annotations")
+                .and_then(|v| v.as_array())
+                .cloned()
+                .unwrap_or_default();
+            annotations.push(serde_json::json!({
+                "id": fb.id,
+                "text": text,
+                "author": author,
+                "created_at": fb.created_at,
+            }));
+            ent.properties
+                .insert("sme_annotations".into(), Value::Array(annotations));
+            ent.properties
+                .insert("user_modified".into(), Value::Bool(true));
+            HashMap::from([
+                ("ok".into(), Value::Bool(true)),
+                ("entity_id".into(), Value::String(eid)),
+            ])
+        }
         _ => HashMap::from([
             ("ok".into(), Value::Bool(false)),
             (

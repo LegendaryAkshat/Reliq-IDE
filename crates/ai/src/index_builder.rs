@@ -51,11 +51,14 @@ fn chunk_from_entity(ent: &reliq_workspace::EstateEntity, store: &EstateSnapshot
 
 fn chunks_from_files(root: &Path, index: &IndexResult, limit: usize) -> Vec<VectorChunk> {
     let mut chunks = Vec::new();
-    let priority_ext = ["cbl", "sqb", "cpy", "jcl", "prc", "sql", "py", "sh"];
-    let mut count = 0;
+    let priority_ext = [
+        "cbl", "cob", "sqb", "cpy", "copy", "jcl", "prc", "proc", "sql", "bms", "dbd", "psb", "csd",
+    ];
+    const LINES_PER_CHUNK: usize = 120;
+    let mut files_seen = 0usize;
     for ext in priority_ext {
         for entry in index.by_extension.get(ext).into_iter().flatten() {
-            if count >= limit {
+            if files_seen >= limit {
                 return chunks;
             }
             let path = root.join(&entry.relative_path);
@@ -68,21 +71,37 @@ fn chunks_from_files(root: &Path, index: &IndexResult, limit: usize) -> Vec<Vect
             if text.chars().take(5).any(|c| c == '\0') {
                 continue;
             }
-            let header: String = text.lines().take(80).collect::<Vec<_>>().join("\n");
-            let mut metadata = serde_json::Map::new();
-            metadata.insert("path".into(), serde_json::json!(entry.relative_path));
-            metadata.insert("extension".into(), serde_json::json!(ext));
-            metadata.insert("type".into(), serde_json::json!("source"));
-            chunks.push(VectorChunk {
-                id: format!("file:{}", entry.relative_path),
-                text: format!(
-                    "Source file {} ({ext}):\n{}",
-                    path.file_name().unwrap_or_default().to_string_lossy(),
-                    &header.chars().take(6000).collect::<String>()
-                ),
-                metadata,
-            });
-            count += 1;
+            files_seen += 1;
+            let lines: Vec<&str> = text.lines().collect();
+            if lines.is_empty() {
+                continue;
+            }
+            let mut part = 0usize;
+            for start in (0..lines.len()).step_by(LINES_PER_CHUNK) {
+                let end = (start + LINES_PER_CHUNK).min(lines.len());
+                let body = lines[start..end].join("\n");
+                let mut metadata = serde_json::Map::new();
+                metadata.insert("path".into(), serde_json::json!(entry.relative_path));
+                metadata.insert("extension".into(), serde_json::json!(ext));
+                metadata.insert("type".into(), serde_json::json!("source"));
+                metadata.insert("line_start".into(), serde_json::json!(start + 1));
+                metadata.insert("line_end".into(), serde_json::json!(end));
+                chunks.push(VectorChunk {
+                    id: format!("file:{}#{}", entry.relative_path, part),
+                    text: format!(
+                        "Source file {} ({ext}) lines {}-{}:\n{}",
+                        path.file_name().unwrap_or_default().to_string_lossy(),
+                        start + 1,
+                        end,
+                        body.chars().take(8000).collect::<String>()
+                    ),
+                    metadata,
+                });
+                part += 1;
+                if part >= 40 {
+                    break;
+                }
+            }
         }
     }
     chunks
@@ -117,7 +136,14 @@ pub fn collect_rag_chunks(
     for ent in store.entities.values() {
         chunks.push(chunk_from_entity(ent, store));
     }
-    chunks.extend(chunks_from_files(root, index, 150));
+    chunks.extend(chunks_from_files(
+        root,
+        index,
+        reliq_config::hardware_limits()
+            .max_regex_files
+            .saturating_mul(20)
+            .max(500),
+    ));
     chunks
 }
 

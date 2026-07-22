@@ -11,7 +11,6 @@ import {
   GitBranch,
   Play,
   Plug,
-  Rocket,
   ScrollText,
   Search,
   Settings,
@@ -21,6 +20,7 @@ import {
   Zap,
   FolderTree,
   LayoutDashboard,
+  Radar,
 } from "lucide-react";
 
 import { api } from "@/api/client";
@@ -73,16 +73,16 @@ const WORKSPACE_SECTIONS: { label: string; cards: WorkspaceCard[] }[] = [
       { id: "spool", title: "Spool Viewer", desc: "JCL and SYSOUT inspection", icon: ScrollText, color: "text-cx-muted" },
       { id: "terminal", title: "Terminal", desc: "TN3270 session", icon: Terminal, color: "text-cx-muted" },
       { id: "dataset", title: "Datasets", desc: "Dataset browser and preview", icon: Database, color: "text-cx-muted" },
-      { id: "compile", title: "Compile", desc: "Compile and submit workflow", icon: Rocket, color: "text-cx-muted" },
     ],
   },
   {
     label: "Intelligence",
     cards: [
-      { id: "investigation", title: "AI Investigation", desc: "Graph-grounded chat", icon: Sparkles, color: "text-interactive" },
+      { id: "investigation", title: "AI Investigation", desc: "Question → evidence → impact", icon: Sparkles, color: "text-interactive" },
+      { id: "impact", title: "Impact Analysis", desc: "Blast radius across the estate", icon: Radar, color: "text-cx-muted" },
       { id: "execution-memory", title: "Execution Memory", desc: "Reuse metrics and execution artifacts", icon: Brain, color: "text-interactive" },
       { id: "entrypoints", title: "Entry Points", desc: "High-impact program entry", icon: Target, color: "text-cx-muted" },
-      { id: "knowledge", title: "Knowledge Base", desc: "Semantic IR and impact", icon: BookOpen, color: "text-cx-muted" },
+      { id: "knowledge", title: "Knowledge Base", desc: "Estate inventory and Neo4j export", icon: BookOpen, color: "text-cx-muted" },
     ],
   },
   {

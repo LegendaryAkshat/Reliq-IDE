@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ReliqLogo } from '@reliq/icons';
 import { Button } from '@reliq/ui';
 import { useNavigate } from '@tanstack/react-router';
@@ -28,23 +28,64 @@ export function SplashLoginPanel() {
   const [ftpPort, setFtpPort] = useState('');
 
   const [error, setError] = useState<string | null>(null);
+  const [demoWarning, setDemoWarning] = useState(false);
   const [connecting, setConnecting] = useState(false);
+  const [ssoConfigured, setSsoConfigured] = useState(false);
+
+  useEffect(() => {
+    void api
+      .getAuthSettings()
+      .then((s) => setSsoConfigured(Boolean(s.oidc_configured)))
+      .catch(() =>
+        api
+          .health()
+          .then((h) => setSsoConfigured(Boolean(h.oidc_configured)))
+          .catch(() => undefined),
+      );
+  }, []);
 
   const handleSignIn = () => {
     setError(null);
+    setDemoWarning(false);
     if (!email.trim() || !password) {
       setError('Please enter both email and password.');
       return;
     }
-    
-    // Check credentials
-    if (email.trim() === 'admin@reliq.ai' && password === 'password123') {
+
+    const demoUser =
+      (import.meta.env.VITE_RELIQ_DEMO_USER as string | undefined)?.trim() ||
+      (import.meta.env.RELIQ_DEMO_USER as string | undefined)?.trim();
+    const demoPassword =
+      (import.meta.env.VITE_RELIQ_DEMO_PASSWORD as string | undefined) ||
+      (import.meta.env.RELIQ_DEMO_PASSWORD as string | undefined);
+    const demoModeOpen =
+      import.meta.env.VITE_RELIQ_DEMO === '1' ||
+      Boolean(import.meta.env.DEV);
+
+    const enterApp = () => {
       setMainframeConnection(null);
       setMainframeConnectionConfigured(false);
       void navigate({ to: '/welcome' });
-    } else {
-      setError('Invalid credentials. Use: admin@reliq.ai / password123');
+    };
+
+    if (demoUser && demoPassword) {
+      if (email.trim() === demoUser && password === demoPassword) {
+        enterApp();
+      } else {
+        setError('Invalid credentials.');
+      }
+      return;
     }
+
+    if (demoModeOpen) {
+      setDemoWarning(true);
+      enterApp();
+      return;
+    }
+
+    setError(
+      'Demo login is disabled. Set VITE_RELIQ_DEMO_USER and VITE_RELIQ_DEMO_PASSWORD, or enable VITE_RELIQ_DEMO=1.',
+    );
   };
 
   const handleMainframeConnect = async () => {
@@ -139,6 +180,11 @@ export function SplashLoginPanel() {
         <p className="mt-1 text-[length:var(--font-size-xs)] text-white/50">
           Understand legacy. Build the future.
         </p>
+        {ssoConfigured && (
+          <p className="mt-2 rounded border border-[#c5a059]/40 bg-[#c5a059]/10 px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#d4af37]">
+            SSO configured
+          </p>
+        )}
       </div>
 
       {/* Tabs */}
@@ -207,8 +253,15 @@ export function SplashLoginPanel() {
             >
               Sign In
             </Button>
-            <p className="text-center text-[length:var(--font-size-xs)] text-[#d4af37]/70 font-medium">
-              Default login: admin@reliq.ai / password123
+            {demoWarning && (
+              <p className="text-center text-[length:var(--font-size-xs)] text-amber-400/90 font-medium">
+                Demo mode: any non-empty credentials accepted. Do not use in production.
+              </p>
+            )}
+            <p className="text-center text-[length:var(--font-size-xs)] text-[#d4af37]/50 font-medium">
+              {import.meta.env.DEV || import.meta.env.VITE_RELIQ_DEMO === '1'
+                ? 'Dev / demo build: any non-empty email and password signs you in.'
+                : 'Configure VITE_RELIQ_DEMO_USER / VITE_RELIQ_DEMO_PASSWORD for locked demo auth, or VITE_RELIQ_DEMO=1 for open demo.'}
             </p>
           </>
         ) : (

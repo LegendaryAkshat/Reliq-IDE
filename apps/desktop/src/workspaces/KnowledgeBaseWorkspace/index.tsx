@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { Loader2, Database, Download } from "lucide-react";
+import { Loader2, Database, Download, Radar } from "lucide-react";
 import { api } from "@/api/client";
 import { ShellPanels } from "@/design-system/ShellPanels";
 import { AICard } from "@/design-system/AICard";
@@ -8,7 +8,6 @@ import { Card } from "@/design-system/Card";
 import { PageHeader } from "@/design-system/PageHeader";
 import { Button } from "@/design-system/Button";
 import { DataTable } from "@/design-system/DataTable";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/design-system/Select";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { downloadText, showToast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
@@ -20,8 +19,7 @@ export function KnowledgeBaseWorkspace() {
   const setGraphCenter = useWorkspaceStore((s) => s.setGraphCenter);
   const setActiveWorkspace = useWorkspaceStore((s) => s.setActiveWorkspace);
   const [tab, setTab] = useState<(typeof TABS)[number]>("Inventory");
-  const [impactName, setImpactName] = useState("");
-  const [impactType, setImpactType] = useState("program");
+  const [entityName, setEntityName] = useState("");
   const [feedbackNote, setFeedbackNote] = useState("");
 
   const { data: inventory, isLoading: invLoading } = useQuery({
@@ -42,10 +40,6 @@ export function KnowledgeBaseWorkspace() {
     enabled: !!projectId && tab === "Feedback",
   });
 
-  const impactMutation = useMutation({
-    mutationFn: () => api.impactAnalysis(projectId, impactType, impactName),
-  });
-
   const neo4jMutation = useMutation({
     mutationFn: () => api.knowledgeNeo4jExport(projectId),
     onSuccess: (data) => {
@@ -62,13 +56,11 @@ export function KnowledgeBaseWorkspace() {
     onError: (e) => showToast(e instanceof Error ? e.message : "Build failed", "error"),
   });
 
-  const impactRows = ((impactMutation.data as { affected_artifacts?: Record<string, unknown>[] } | undefined)?.affected_artifacts ?? []).slice(0, 50);
-
   const feedbackMutation = useMutation({
     mutationFn: () =>
       api.knowledgeApplyFeedback(projectId, {
         action: "set_property",
-        payload: { id: `program:${impactName.toUpperCase()}`, key: "review_note", value: feedbackNote },
+        payload: { id: `program:${entityName.toUpperCase()}`, key: "review_note", value: feedbackNote },
         note: feedbackNote,
       }),
     onSuccess: () => {
@@ -101,7 +93,7 @@ export function KnowledgeBaseWorkspace() {
 
   const center = (
     <div className="h-full overflow-auto p-8 animate-fade-in">
-      <PageHeader title="Knowledge Base" subtitle="Estate inventory, graph, impact, feedback, and Neo4j export" />
+      <PageHeader title="Knowledge Base" subtitle="Estate inventory, graph, feedback, and Neo4j export" />
       {tab === "Inventory" && (
         invLoading ? (
           <Loader2 className="animate-spin text-cx-muted" />
@@ -163,49 +155,33 @@ export function KnowledgeBaseWorkspace() {
         />
       )}
       {tab === "Impact" && (
-        <div className="max-w-md space-y-4">
-          <input value={impactName} onChange={(e) => setImpactName(e.target.value)} placeholder="Program name" className="input-premium font-mono" />
-          <Select value={impactType} onValueChange={setImpactType}>
-            <SelectTrigger className="w-full">
-              <SelectValue placeholder="Artifact type" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="program">Program</SelectItem>
-              <SelectItem value="copybook">Copybook</SelectItem>
-              <SelectItem value="jcl_job">JCL Job</SelectItem>
-            </SelectContent>
-          </Select>
-          <Button onClick={() => impactName && impactMutation.mutate()} disabled={impactMutation.isPending}>
-            Analyze Impact
-          </Button>
-          {impactMutation.data && (
-            <div className="space-y-3">
-              <p className="text-xs text-cx-muted">
-                {String((impactMutation.data as { impact_summary?: Record<string, unknown> }).impact_summary?.total_affected ?? impactRows.length)} affected artifacts
+        <Card padding="md" className="max-w-lg space-y-4">
+          <div className="flex items-start gap-3">
+            <Radar size={20} className="mt-0.5 shrink-0 text-cx-muted" />
+            <div>
+              <h3 className="text-sm font-semibold text-cx-text">Impact lives in one place</h3>
+              <p className="mt-1 text-xs text-cx-muted leading-relaxed">
+                Use the Impact workspace for blast radius, lineage, dead code, and clones — then open Dependency Explorer or Investigation from there.
               </p>
-              <DataTable
-                columns={[
-                  { key: "name", header: "Name", render: (row) => <span className="font-mono">{row.name}</span> },
-                  { key: "kind", header: "Kind", render: (row) => row.kind },
-                  { key: "depth", header: "Depth", render: (row) => String(row.depth ?? "—") },
-                ]}
-                data={impactRows.map((a) => ({
-                  name: String(a.name ?? a.artifact_name ?? ""),
-                  kind: String(a.kind ?? a.artifact_type ?? ""),
-                  depth: a.depth ?? a.hop_distance,
-                }))}
-                rowKey={(row) => `${row.kind}-${row.name}`}
-              />
             </div>
-          )}
-        </div>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={() => setActiveWorkspace("impact")}>Open Impact</Button>
+            <Button variant="secondary" onClick={() => setActiveWorkspace("investigation")}>
+              Open Investigation
+            </Button>
+            <Button variant="secondary" onClick={() => setActiveWorkspace("dependency")}>
+              Open Dependency Graph
+            </Button>
+          </div>
+        </Card>
       )}
       {tab === "Feedback" && (
         <div className="space-y-4 max-w-lg">
           <textarea value={feedbackNote} onChange={(e) => setFeedbackNote(e.target.value)} placeholder="Review note for entity…" className="input-premium min-h-[80px]" />
           <div className="flex gap-2">
-            <input value={impactName} onChange={(e) => setImpactName(e.target.value)} placeholder="Entity name (e.g. PAYROLL)" className="input-premium font-mono flex-1" />
-            <Button onClick={() => feedbackNote && impactName && feedbackMutation.mutate()} disabled={feedbackMutation.isPending}>
+            <input value={entityName} onChange={(e) => setEntityName(e.target.value)} placeholder="Entity name (e.g. PAYROLL)" className="input-premium font-mono flex-1" />
+            <Button onClick={() => feedbackNote && entityName && feedbackMutation.mutate()} disabled={feedbackMutation.isPending}>
               Submit
             </Button>
           </div>
@@ -228,11 +204,38 @@ export function KnowledgeBaseWorkspace() {
   );
 
   const right = (
-    <div className="p-4">
+    <div className="p-4 space-y-3">
       <AICard title="Knowledge Graph" confidence={92} tools={["estate", "neo4j"]}>
         <Database size={14} className="inline text-cx-muted mr-1" />
-        Deterministic dependency graph — no LLM required for impact analysis.
+        Deterministic dependency graph — impact analysis runs in the Impact workspace.
       </AICard>
+      <div className="space-y-1">
+        <p className="text-[10px] uppercase text-cx-muted font-semibold tracking-wide">Golden path</p>
+        <Button
+          size="sm"
+          variant="secondary"
+          className="w-full justify-start"
+          onClick={() => setActiveWorkspace("investigation")}
+        >
+          Investigation
+        </Button>
+        <Button
+          size="sm"
+          variant="secondary"
+          className="w-full justify-start"
+          onClick={() => setActiveWorkspace("impact")}
+        >
+          Impact
+        </Button>
+        <Button
+          size="sm"
+          variant="secondary"
+          className="w-full justify-start"
+          onClick={() => setActiveWorkspace("dependency")}
+        >
+          Dependency Graph
+        </Button>
+      </div>
     </div>
   );
 

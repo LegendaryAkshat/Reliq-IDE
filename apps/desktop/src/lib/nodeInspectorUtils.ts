@@ -41,7 +41,19 @@ export function findInspectorNode(
 
 export function edgesForNode(
   nodeId: string | undefined,
-  edges: { from: string; to: string; rel_type: string; label: string }[] | undefined,
+  edges:
+    | {
+        from: string;
+        to: string;
+        rel_type: string;
+        label: string;
+        source_file?: string;
+        line?: number | null;
+        source_method?: string;
+        provenance?: string;
+        user_asserted?: boolean;
+      }[]
+    | undefined,
 ) {
   if (!nodeId || !edges) return { outbound: [], inbound: [] };
   return {
@@ -51,7 +63,16 @@ export function edgesForNode(
 }
 
 export function edgesToReferences(
-  edgeList: { from: string; to: string; rel_type: string; label: string }[],
+  edgeList: {
+    from: string;
+    to: string;
+    rel_type: string;
+    label: string;
+    source_file?: string;
+    line?: number | null;
+    source_method?: string;
+    provenance?: string;
+  }[],
   nodes: SubgraphNode[] | undefined,
   direction: "outbound" | "inbound",
 ): ReferenceItem[] {
@@ -63,6 +84,10 @@ export function edgesToReferences(
       name: ref.name,
       kind: ref.kind,
       rel_type: e.rel_type,
+      provenance: e.provenance,
+      source_file: e.source_file,
+      line: e.line,
+      source_method: e.source_method,
     };
   });
 }

@@ -30,7 +30,11 @@ spec:
               value: "8787"
             {{- if .Values.auth.required }}
             - name: RELIQ_AUTH_REQUIRED
-              value: "1"
+              value: "true"
+            {{- end }}
+            {{- if .Values.auth.corsOrigin }}
+            - name: RELIQ_CORS_ORIGIN
+              value: {{ .Values.auth.corsOrigin | quote }}
             {{- end }}
             {{- if .Values.auth.jwtSecret }}
             - name: RELIQ_JWT_SECRET

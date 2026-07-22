@@ -2,7 +2,8 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use chrono::Utc;
-use reliq_cache_db::{CacheDb, index_fingerprint};
+use rayon::prelude::*;
+use reliq_cache_db::{CacheDb, FileAnalysisWrite, index_fingerprint};
 use reliq_cobol_engine::COBOLAnalysisEngine;
 use reliq_jcl_engine::JCLAnalysisEngine;
 use reliq_workspace::{
@@ -65,8 +66,9 @@ impl EstateAnalyzer {
         let fp = index_fingerprint(index, None);
 
         if !force_rebuild
-            && let Some(snap) = db.load_estate(Some(&fp))
+            && let Some(mut snap) = db.load_estate(Some(&fp))
                 && !snap.entities.is_empty() {
+                    snap.rebuild_adjacency();
                     return snap;
                 }
 
@@ -90,74 +92,101 @@ impl EstateAnalyzer {
         }
 
         let total = files.len();
+
+        // Parallel cache lookups. COBOL/JCL engines are not Sync, so uncached
+        // analysis stays sequential below; cached hits only need SQLite reads.
+        let mut cached_by_idx: Vec<Option<AdapterArtifacts>> = vec![None; total];
+        if !force_rebuild {
+            let hits: Vec<(usize, AdapterArtifacts)> = files
+                .par_iter()
+                .enumerate()
+                .filter_map(|(i, path)| {
+                    db.get_file_analysis(path)
+                        .and_then(|cached| artifacts_from_cache(path, &cached))
+                        .map(|art| (i, art))
+                })
+                .collect();
+            for (i, art) in hits {
+                cached_by_idx[i] = Some(art);
+            }
+        }
+
         let mut snap = EstateSnapshot::empty(&self.root);
         let mut jcl_summaries = Vec::new();
         let mut jcl_errors = Vec::new();
+        let mut pending_writes: Vec<FileAnalysisWrite> = Vec::new();
 
         for (i, path) in files.iter().enumerate() {
             if let Some(ref cb) = progress {
                 cb(i + 1, total, &path.to_string_lossy());
             }
-            let art = if !force_rebuild {
-                db.get_file_analysis(path)
-                    .and_then(|cached| artifacts_from_cache(path, &cached))
+
+            let art = if let Some(art) = cached_by_idx[i].take() {
+                art
             } else {
-                None
+                let art = analyze_uncached(path, &self.cobol_engine, &mut self.jcl_engine, &mut jcl_summaries, &mut jcl_errors);
+                let (entities, edges) = artifacts_to_cache(&art);
+                pending_writes.push(FileAnalysisWrite {
+                    path: path.clone(),
+                    engine: art.engine.clone(),
+                    line_count: art.line_count,
+                    is_entry_point: art.is_entry_point,
+                    errors: art.errors.clone(),
+                    entities,
+                    edges,
+                    payload: if art.parse_warnings.is_empty() {
+                        None
+                    } else {
+                        Some(serde_json::json!({ "parse_warnings": art.parse_warnings }))
+                    },
+                });
+                art
             };
-            let art = art.unwrap_or_else(|| {
-                let ext = path
-                    .extension()
-                    .map(|e| e.to_string_lossy().to_lowercase())
-                    .unwrap_or_default();
-                if matches!(ext.as_str(), "jcl" | "prc" | "proc") {
-                    let result = self.jcl_engine.analyze_file(path);
-                    let artifacts = jcl_estate_artifacts_from_analysis(path, &result);
-                    jcl_summaries.extend(result.summaries);
-                    jcl_errors.extend(result.errors);
-                    let (entities, edges) = artifacts_to_cache(&artifacts);
-                    db.put_file_analysis(
-                        path,
-                        &artifacts.engine,
-                        artifacts.line_count,
-                        artifacts.is_entry_point,
-                        &artifacts.errors,
-                        &entities,
-                        &edges,
-                        None,
-                    );
-                    return artifacts;
-                }
-                let mut ctx = EngineContext {
-                    cobol: &self.cobol_engine,
-                    jcl: &mut self.jcl_engine,
-                };
-                let result = analyze_file_for_estate(path, &mut ctx);
-                let (entities, edges) = artifacts_to_cache(&result);
-                db.put_file_analysis(
-                    path,
-                    &result.engine,
-                    result.line_count,
-                    result.is_entry_point,
-                    &result.errors,
-                    &entities,
-                    &edges,
-                    None,
-                );
-                result
-            });
+
             merge_artifacts(&mut snap, &art);
             if let Some(ref cb) = partial
-                && ((i + 1) % 10 == 0 || i + 1 == total) {
-                    cb(&snap);
-                }
+                && ((i + 1) % 10 == 0 || i + 1 == total)
+            {
+                cb(&snap);
+            }
         }
 
+        // Batch SQLite writes for newly analyzed files.
+        db.put_file_analyses(&pending_writes);
+
         infer_entry_points(&mut snap);
+        reliq_workspace::emit_cross_job_lineage_edges(&mut snap);
         recompute_stats(&mut snap);
+        snap.rebuild_adjacency();
         persist_estate(&db, &mut snap, &fp);
         persist_jcl_estate_batch(&db, &jcl_summaries, &jcl_errors, &fp, force_rebuild);
         snap
     }
+}
+
+fn analyze_uncached(
+    path: &Path,
+    cobol: &COBOLAnalysisEngine,
+    jcl: &mut JCLAnalysisEngine,
+    jcl_summaries: &mut Vec<reliq_jcl_engine::models::output::JobSummary>,
+    jcl_errors: &mut Vec<String>,
+) -> AdapterArtifacts {
+    let ext = path
+        .extension()
+        .map(|e| e.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
+    if matches!(ext.as_str(), "jcl" | "prc" | "proc") {
+        let result = jcl.analyze_file(path);
+        let artifacts = jcl_estate_artifacts_from_analysis(path, &result);
+        jcl_summaries.extend(result.summaries);
+        jcl_errors.extend(result.errors);
+        return artifacts;
+    }
+    let mut ctx = EngineContext {
+        cobol,
+        jcl,
+    };
+    analyze_file_for_estate(path, &mut ctx)
 }
 
 fn persist_jcl_estate_batch(
@@ -214,6 +243,24 @@ fn artifacts_from_cache(path: &Path, cached: &serde_json::Value) -> Option<Adapt
                 .unwrap_or(serde_json::json!([])),
         )
         .ok()?,
+        parse_warnings: {
+            let from_field: Vec<String> = serde_json::from_value(
+                cached
+                    .get("parse_warnings")
+                    .cloned()
+                    .unwrap_or(serde_json::json!([])),
+            )
+            .unwrap_or_default();
+            if !from_field.is_empty() {
+                from_field
+            } else {
+                cached
+                    .get("payload")
+                    .and_then(|p| p.get("parse_warnings"))
+                    .and_then(|v| serde_json::from_value::<Vec<String>>(v.clone()).ok())
+                    .unwrap_or_default()
+            }
+        },
         entities,
         edges,
     })
@@ -264,6 +311,7 @@ fn merge_artifacts(snap: &mut EstateSnapshot, art: &AdapterArtifacts) {
             is_entry_point: art.is_entry_point,
             analyzed: art.errors.is_empty(),
             errors: art.errors.clone(),
+            parse_warnings: art.parse_warnings.clone(),
         },
     );
 }
@@ -333,6 +381,7 @@ pub fn recompute_stats(snap: &mut EstateSnapshot) {
 
 fn persist_estate(db: &CacheDb, snap: &mut EstateSnapshot, fp: &str) {
     recompute_stats(snap);
+    snap.rebuild_adjacency();
     db.save_estate(snap, fp);
     let json_path =
         reliq_config::project_data_dir(Path::new(&snap.root)).join("estate_knowledge.json");
@@ -355,15 +404,17 @@ pub fn load_or_build_estate(
     let fp = index_fingerprint(index, None);
 
     if !force_rebuild {
-        if let Some(snap) = db.load_estate(Some(&fp))
+        if let Some(mut snap) = db.load_estate(Some(&fp))
             && !snap.entities.is_empty() {
+                snap.rebuild_adjacency();
                 return snap;
             }
         let json_path = reliq_config::project_data_dir(root).join("estate_knowledge.json");
         if json_path.is_file()
             && let Ok(content) = std::fs::read_to_string(&json_path)
-                && let Ok(snap) = serde_json::from_str::<EstateSnapshot>(&content)
+                && let Ok(mut snap) = serde_json::from_str::<EstateSnapshot>(&content)
                     && snap.root == root.to_string_lossy() && !snap.entities.is_empty() {
+                        snap.rebuild_adjacency();
                         db.save_estate(&snap, &fp);
                         return snap;
                     }

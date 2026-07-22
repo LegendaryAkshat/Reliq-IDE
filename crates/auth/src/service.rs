@@ -85,6 +85,9 @@ impl AuthService {
         if path == "/health" {
             return true;
         }
+        if path == "/v1/settings/auth" && method == "GET" {
+            return true;
+        }
         if path == "/v1/auth/token" && method == "POST" {
             return true;
         }

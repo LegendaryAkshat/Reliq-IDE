@@ -33,10 +33,9 @@ const WORKSPACE_COMMANDS: { id: WorkspaceId; label: string }[] = [
   { id: "investigation", label: "AI Investigation" },
   { id: "execution-memory", label: "Execution Memory" },
   { id: "entrypoints", label: "Entry Points" },
+  { id: "impact", label: "Impact Analysis" },
   { id: "knowledge", label: "Knowledge Base" },
   { id: "search", label: "Global Search" },
-
-  { id: "compile", label: "Compile Wizard" },
 
   { id: "connection", label: "Connection Manager" },
 

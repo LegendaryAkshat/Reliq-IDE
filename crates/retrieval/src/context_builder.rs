@@ -2,9 +2,12 @@ use chrono::Utc;
 use std::sync::Arc;
 
 use reliq_evidence_engine::{
-    BundleId, EvidenceBundle, EvidenceCollector, EvidenceProviderRegistry, EvidenceQuery,
+    AuthorityKind, BundleId, CandidateEvidence, EvidenceBundle, EvidenceProvider,
+    EvidenceProviderRegistry, EvidenceQuery, EvidenceRanker, EvidenceReference, EvidenceType,
+    EvidenceValidator, RankingPolicy,
 };
 use reliq_knowledge::{Confidence, Provenance};
+use reliq_knowledge_graph::schema::NodeId;
 use reliq_knowledge_graph::store::GraphStore;
 
 use crate::context::RetrievalContext;
@@ -15,6 +18,28 @@ use crate::query::RetrievalQuery;
 
 pub struct ContextBuilder {
     store: Arc<dyn GraphStore>,
+}
+
+struct GraphHitProvider {
+    candidates: Vec<CandidateEvidence>,
+}
+
+#[async_trait::async_trait]
+impl EvidenceProvider for GraphHitProvider {
+    fn name(&self) -> &str {
+        "graph-retrieval-hits"
+    }
+
+    fn supports_query(&self, _query: &EvidenceQuery) -> bool {
+        true
+    }
+
+    async fn fetch_evidence(
+        &self,
+        _query: &EvidenceQuery,
+    ) -> anyhow::Result<Vec<CandidateEvidence>> {
+        Ok(self.candidates.clone())
+    }
 }
 
 impl ContextBuilder {
@@ -36,6 +61,7 @@ impl ContextBuilder {
         let mut retrieved_business_rules = Vec::new();
         let mut subgraph_nodes = Vec::new();
         let mut subgraph_edges = Vec::new();
+        let mut candidates = Vec::new();
 
         for res in retrieved_results {
             for edge in &res.edges {
@@ -47,6 +73,21 @@ impl ContextBuilder {
                 if !subgraph_nodes.contains(node) {
                     subgraph_nodes.push(node.clone());
                 }
+                let prov = Provenance::new_system(
+                    "retrieval",
+                    "knowledge-graph",
+                    &node.id.0,
+                    "1.0",
+                    "graph_retriever",
+                );
+                candidates.push(CandidateEvidence {
+                    evidence_type: EvidenceType::Program,
+                    description: format!("Graph node {}", node.id.0),
+                    confidence: Confidence::deterministic(),
+                    provenance: prov,
+                    reference: EvidenceReference::Node(node.id.clone()),
+                    authority_kind: AuthorityKind::Code,
+                });
             }
         }
 
@@ -74,6 +115,21 @@ impl ContextBuilder {
                             retrieved_business_rules.push(node.clone());
                         }
                         retrieved_nodes.push(node);
+                        let prov = Provenance::new_system(
+                            "retrieval",
+                            "knowledge-graph",
+                            &node_id.0,
+                            "1.0",
+                            "fused_result",
+                        );
+                        candidates.push(CandidateEvidence {
+                            evidence_type: EvidenceType::Program,
+                            description: format!("Fused node {}", node_id.0),
+                            confidence: Confidence::new(fused.score.clamp(0.0, 1.0), "fusion", "fused"),
+                            provenance: prov,
+                            reference: EvidenceReference::Node(NodeId::new(node_id.0.clone())),
+                            authority_kind: AuthorityKind::Code,
+                        });
                     }
                 }
                 RetrievalArtifact::Chunk(chunk_id) => {
@@ -90,8 +146,11 @@ impl ContextBuilder {
             }
         }
 
-        let registry = EvidenceProviderRegistry::new();
-        let _collector = EvidenceCollector::new(registry);
+        let mut registry = EvidenceProviderRegistry::new();
+        registry.register(Arc::new(GraphHitProvider {
+            candidates: candidates.clone(),
+        }));
+        let collector = reliq_evidence_engine::EvidenceCollector::new(registry);
         let evidence_query = EvidenceQuery {
             objective: query.objective.clone(),
             targets: query.targets.clone(),
@@ -101,6 +160,11 @@ impl ContextBuilder {
             traversal: None,
             snapshot: query.snapshot,
         };
+        let collected = collector.collect(&evidence_query).await.unwrap_or(candidates);
+        let (audited, conflicts, assumptions, unanswered) =
+            EvidenceValidator::audit(collected);
+        let ranked = EvidenceRanker::rank(audited, &RankingPolicy::default());
+
         let evidence_bundle = EvidenceBundle {
             id: BundleId::new(),
             bundle_version: 1,
@@ -108,10 +172,10 @@ impl ContextBuilder {
             generated_at: Utc::now(),
             query: evidence_query,
             findings: Vec::new(),
-            evidence: Vec::new(),
-            conflicts: Vec::new(),
-            assumptions: Vec::new(),
-            unanswered_questions: Vec::new(),
+            evidence: ranked,
+            conflicts,
+            assumptions,
+            unanswered_questions: unanswered,
             provenance: Provenance::new_system(
                 "context_builder",
                 "retrieval",

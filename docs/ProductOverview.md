@@ -1,5 +1,7 @@
 # RELIQ: Engineering the Future of Legacy Systems
 
+> **Product positioning (July 2026 audits):** Reliq is an **investigation and change intelligence platform** for legacy enterprise systems — not “another AI IDE for COBOL.” See [docs/audits/](audits/README.md) for feature, outcome, and PMF diligence.
+
 RELIQ is an AI-native engineering platform and modern Integrated Development Environment (IDE) designed specifically for IBM Mainframe ecosystems. By bridging the gap between decades-old legacy technologies and state-of-the-art software engineering practices, RELIQ enables enterprises to maintain, analyze, and modernize mainframe codebases with unprecedented speed and safety.
 
 ---

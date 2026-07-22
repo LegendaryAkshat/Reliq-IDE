@@ -1,4 +1,7 @@
 export function domainAnswerHeader(query: string, ragMode?: string): string {
+  if (ragMode === "impact") {
+    return "Impact analysis:";
+  }
   const topic = query.trim().replace(/\?$/, "");
   const modeLabel =
     ragMode === "hybrid"

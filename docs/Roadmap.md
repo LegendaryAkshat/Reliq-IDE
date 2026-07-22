@@ -2,6 +2,8 @@
 
 Product phases below describe platform capabilities. **UI rollout phases 1–4** (graph readability, premium graphite theme, workspace polish) are complete as of July 2026.
 
+**Product diligence (July 2026):** Feature, outcome, and PMF audits — including what to build next for bank pilots — live in [docs/audits/](audits/README.md). Prefer those over feature checklists when prioritizing.
+
 ## Phase 0 — Repository Initialization (Done)
 
 - [x] Cargo workspace with modular Rust crates

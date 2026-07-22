@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::{OnceLock, RwLock};
+use std::sync::{Arc, OnceLock, RwLock};
 
 use rayon::prelude::*;
 
@@ -57,7 +57,7 @@ pub struct ProjectCache {
     pub root: PathBuf,
     pub name: String,
     pub index: Option<IndexResult>,
-    pub estate: Option<crate::EstateSnapshot>,
+    pub estate: Option<Arc<crate::EstateSnapshot>>,
     pub ignore_dirs: Vec<String>,
 }
 
@@ -894,13 +894,14 @@ impl WorkspaceService {
     pub fn cache_estate(
         &self,
         project_id: &str,
-        snap: crate::EstateSnapshot,
+        mut snap: crate::EstateSnapshot,
     ) -> Result<(), WorkspaceError> {
+        snap.rebuild_adjacency();
         let mut map = get_projects()
             .write()
             .map_err(|e| WorkspaceError::OperationFailed(e.to_string()))?;
         if let Some(cache) = map.get_mut(project_id) {
-            cache.estate = Some(snap);
+            cache.estate = Some(Arc::new(snap));
         }
         Ok(())
     }
@@ -925,10 +926,11 @@ impl WorkspaceService {
             return None;
         }
         let content = std::fs::read_to_string(&json_path).ok()?;
-        let snap: crate::EstateSnapshot = serde_json::from_str(&content).ok()?;
+        let mut snap: crate::EstateSnapshot = serde_json::from_str(&content).ok()?;
         if snap.entities.is_empty() {
             return None;
         }
+        snap.rebuild_adjacency();
         Some(snap)
     }
 
@@ -936,12 +938,26 @@ impl WorkspaceService {
         &self,
         project_id: &str,
         force: bool,
-    ) -> Result<crate::EstateSnapshot, WorkspaceError> {
+    ) -> Result<Arc<crate::EstateSnapshot>, WorkspaceError> {
         let _ = force;
         self.get_estate(project_id)
     }
 
-    pub fn get_estate(&self, project_id: &str) -> Result<crate::EstateSnapshot, WorkspaceError> {
+    /// Borrow-style access without cloning the snapshot.
+    pub fn with_estate<R>(
+        &self,
+        project_id: &str,
+        f: impl FnOnce(&crate::EstateSnapshot) -> R,
+    ) -> Result<R, WorkspaceError> {
+        let snap = self.get_estate(project_id)?;
+        Ok(f(&snap))
+    }
+
+    /// Returns a shared handle to the cached estate (no deep clone on hit).
+    pub fn get_estate(
+        &self,
+        project_id: &str,
+    ) -> Result<Arc<crate::EstateSnapshot>, WorkspaceError> {
         {
             let map = get_projects()
                 .read()
@@ -949,19 +965,34 @@ impl WorkspaceService {
             if let Some(cache) = map.get(project_id)
                 && let Some(ref est) = cache.estate
             {
-                return Ok(est.clone());
+                return Ok(Arc::clone(est));
             }
         }
 
         let root = self.resolve_project(project_id)?;
         if let Some(snap) = Self::load_estate_from_json(&root) {
-            self.cache_estate(project_id, snap.clone())?;
-            return Ok(snap);
+            let arc = Arc::new(snap);
+            self.cache_estate_arc(project_id, Arc::clone(&arc))?;
+            return Ok(arc);
         }
 
         Err(WorkspaceError::OperationFailed(
             "Estate not built yet. POST /estate/build first.".to_string(),
         ))
+    }
+
+    fn cache_estate_arc(
+        &self,
+        project_id: &str,
+        snap: Arc<crate::EstateSnapshot>,
+    ) -> Result<(), WorkspaceError> {
+        let mut map = get_projects()
+            .write()
+            .map_err(|e| WorkspaceError::OperationFailed(e.to_string()))?;
+        if let Some(cache) = map.get_mut(project_id) {
+            cache.estate = Some(snap);
+        }
+        Ok(())
     }
 
     pub fn reindex(
@@ -1079,11 +1110,13 @@ impl WorkspaceService {
             std::fs::write(&db_path, serialized)
                 .map_err(|e| WorkspaceError::OperationFailed(e.to_string()))?;
         }
+        let mut owned = snap.clone();
+        owned.rebuild_adjacency();
         let mut map = get_projects()
             .write()
             .map_err(|e| WorkspaceError::OperationFailed(e.to_string()))?;
         if let Some(cache) = map.get_mut(project_id) {
-            cache.estate = Some(snap.clone());
+            cache.estate = Some(Arc::new(owned));
         }
         Ok(())
     }

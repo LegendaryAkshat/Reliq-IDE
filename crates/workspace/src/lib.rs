@@ -4,6 +4,7 @@ mod entry_program;
 mod error;
 mod feedback;
 mod file_preview;
+mod lineage;
 mod neo4j_export;
 mod queries;
 mod service;
@@ -15,6 +16,9 @@ pub use file_preview::{FilePreviewKind, classify_file_preview};
 
 pub use entry_program::pick_entry_program;
 pub use feedback::{apply_feedback, list_feedback, new_feedback};
+pub use lineage::{
+    dataset_lineage, emit_cross_job_lineage_edges, jobs_for_program, normalize_dsn,
+};
 pub use neo4j_export::export_estate_cypher_script;
 pub use queries::EstateQueryEngine;
 pub use store::{
@@ -155,6 +159,8 @@ pub struct AdapterArtifacts {
     pub edges: Vec<DependencyEdge>,
     pub is_entry_point: bool,
     pub errors: Vec<String>,
+    #[serde(default)]
+    pub parse_warnings: Vec<String>,
 }
 
 impl AdapterArtifacts {
@@ -173,6 +179,7 @@ impl AdapterArtifacts {
             edges: Vec::new(),
             is_entry_point: false,
             errors: Vec::new(),
+            parse_warnings: Vec::new(),
         }
     }
 }
@@ -187,6 +194,8 @@ pub struct FileRecord {
     pub is_entry_point: bool,
     pub analyzed: bool,
     pub errors: Vec<String>,
+    #[serde(default)]
+    pub parse_warnings: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -207,6 +216,12 @@ pub struct EstateSnapshot {
     pub feedback: Vec<UserFeedback>,
     pub stats: HashMap<String, serde_json::Value>,
     pub built_at: String,
+    /// Outgoing edge indices keyed by entity id. Rebuilt via [`Self::rebuild_adjacency`].
+    #[serde(skip)]
+    pub adjacency_out: HashMap<String, Vec<usize>>,
+    /// Incoming edge indices keyed by entity id. Rebuilt via [`Self::rebuild_adjacency`].
+    #[serde(skip)]
+    pub adjacency_in: HashMap<String, Vec<usize>>,
 }
 
 impl EstateSnapshot {
@@ -219,6 +234,26 @@ impl EstateSnapshot {
             feedback: Vec::new(),
             stats: HashMap::new(),
             built_at: String::new(),
+            adjacency_out: HashMap::new(),
+            adjacency_in: HashMap::new(),
+        }
+    }
+
+    /// Rebuild `adjacency_out` / `adjacency_in` from `edges` for O(1) neighbor lookups.
+    pub fn rebuild_adjacency(&mut self) {
+        self.adjacency_out.clear();
+        self.adjacency_in.clear();
+        self.adjacency_out.reserve(self.edges.len());
+        self.adjacency_in.reserve(self.edges.len());
+        for (i, edge) in self.edges.iter().enumerate() {
+            self.adjacency_out
+                .entry(edge.from_id.clone())
+                .or_default()
+                .push(i);
+            self.adjacency_in
+                .entry(edge.to_id.clone())
+                .or_default()
+                .push(i);
         }
     }
 }

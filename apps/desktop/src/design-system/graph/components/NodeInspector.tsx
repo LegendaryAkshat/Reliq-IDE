@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ChevronDown,
   ChevronRight,
@@ -58,6 +58,105 @@ function Section({
       </button>
       {open && <div className="pb-3">{children}</div>}
     </div>
+  );
+}
+
+function DataFlowSection({
+  projectId,
+  programName,
+}: {
+  projectId: string | null;
+  programName: string;
+}) {
+  const { data, isLoading } = useQuery({
+    queryKey: ["program-data-flow", projectId, programName],
+    queryFn: () => api.programDataFlow(projectId!, programName),
+    enabled: !!projectId && !!programName && programName !== "—",
+    staleTime: 60_000,
+  });
+  const edges = data?.edges ?? [];
+  return (
+    <Section title="Data flow" defaultOpen={edges.length > 0}>
+      {isLoading && <p className="text-xs text-cx-muted">Loading data-flow…</p>}
+      {!isLoading && edges.length === 0 && (
+        <p className="text-xs text-cx-muted">
+          {data?.warnings?.[0] ?? "No data-flow edges for this program."}
+        </p>
+      )}
+      <ul className="space-y-1">
+        {edges.slice(0, 12).map((e, i) => (
+          <li key={i} className="rounded-md border border-overlay bg-overlay-subtle px-2 py-1 font-mono text-[10px] text-cx-text">
+            <span className="text-interactive">{e.operation ?? "?"}</span>{" "}
+            {e.source} → {e.target}
+            {e.paragraph ? <span className="text-cx-muted"> · {e.paragraph}</span> : null}
+          </li>
+        ))}
+      </ul>
+      {edges.length > 12 && (
+        <p className="mt-1 text-[10px] text-cx-muted">+{edges.length - 12} more</p>
+      )}
+    </Section>
+  );
+}
+
+function SmeAnnotationsSection({
+  projectId,
+  kind,
+  name,
+  enabled,
+}: {
+  projectId: string | null;
+  kind: string;
+  name: string;
+  enabled: boolean;
+}) {
+  const qc = useQueryClient();
+  const [text, setText] = useState("");
+  const { data } = useQuery({
+    queryKey: ["entity-annotations", projectId, kind, name],
+    queryFn: () => api.entityAnnotations(projectId!, kind, name),
+    enabled,
+    staleTime: 30_000,
+  });
+  const mutation = useMutation({
+    mutationFn: () => api.postEntityAnnotation(projectId!, kind, name, { text }),
+    onSuccess: () => {
+      setText("");
+      void qc.invalidateQueries({ queryKey: ["entity-annotations", projectId, kind, name] });
+    },
+  });
+  const annotations = Array.isArray(data?.annotations) ? data.annotations : [];
+  return (
+    <Section title="SME annotations" defaultOpen={annotations.length > 0}>
+      <ul className="mb-2 space-y-1.5">
+        {annotations.map((a, i) => (
+          <li key={a.id ?? i} className="rounded-md border border-overlay bg-overlay-subtle px-2 py-1.5 text-[10px]">
+            <p className="text-cx-text">{a.text}</p>
+            <p className="mt-0.5 text-cx-muted">
+              {a.author ?? "sme"}
+              {a.created_at ? ` · ${String(a.created_at).slice(0, 10)}` : ""}
+            </p>
+          </li>
+        ))}
+        {!annotations.length && <p className="text-xs text-cx-muted">No annotations yet.</p>}
+      </ul>
+      <textarea
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        placeholder="Add SME note…"
+        rows={2}
+        className="mb-1.5 w-full rounded-md border border-overlay bg-surface-panel px-2 py-1.5 text-xs text-cx-text"
+      />
+      <Button
+        variant="secondary"
+        size="sm"
+        className="w-full"
+        disabled={!text.trim() || mutation.isPending || !enabled}
+        onClick={() => mutation.mutate()}
+      >
+        Save annotation
+      </Button>
+    </Section>
   );
 }
 
@@ -171,6 +270,18 @@ export function NodeInspector({
           )}
         </Section>
 
+        {Array.isArray(intel?.parse_warnings) && (intel.parse_warnings as string[]).length > 0 && (
+          <Section title="Parse warnings" defaultOpen>
+            <ul className="space-y-1.5 text-[11px] text-cx-warning">
+              {(intel.parse_warnings as string[]).map((w) => (
+                <li key={w} className="rounded-lg border border-cx-warning/30 bg-cx-warning/10 px-2 py-1.5 leading-snug">
+                  {w}
+                </li>
+              ))}
+            </ul>
+          </Section>
+        )}
+
         <Section title="Business Explanation">
           <AICard
             title="Context"
@@ -203,6 +314,39 @@ export function NodeInspector({
           />
         </Section>
 
+        <Section title="Edge Provenance" defaultOpen={(outbound.length + inbound.length) > 0}>
+          <div className="space-y-2">
+            {[...outbound, ...inbound].slice(0, 12).map((e, i) => {
+              const prov = e.provenance ?? (e.user_asserted ? "USER_ASSERTED" : "EXTRACTED");
+              const cite =
+                e.source_file
+                  ? `${e.source_file}${e.line != null ? `:${e.line}` : ""}`
+                  : "no source span";
+              return (
+                <div
+                  key={`${e.from}-${e.to}-${e.rel_type}-${i}`}
+                  className="rounded-lg border border-overlay bg-overlay-subtle px-2 py-1.5 text-[10px]"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-cx-text">{e.rel_type}</span>
+                    <StatusChip
+                      status={prov === "EXTRACTED" ? "healthy" : prov === "INFERRED" ? "warning" : "queued"}
+                      label={prov}
+                    />
+                  </div>
+                  <p className="mt-0.5 truncate text-cx-muted" title={cite}>
+                    {cite}
+                    {e.source_method ? ` · ${e.source_method}` : ""}
+                  </p>
+                </div>
+              );
+            })}
+            {outbound.length + inbound.length === 0 && (
+              <p className="text-xs text-cx-muted">No edges in this view to show provenance.</p>
+            )}
+          </div>
+        </Section>
+
         <Section title="Impact">
           <div className="flex items-start gap-2 text-xs text-cx-muted">
             <AlertTriangle size={14} className="shrink-0 text-cx-warning" />
@@ -218,6 +362,17 @@ export function NodeInspector({
             </p>
           </div>
         </Section>
+
+        {displayKind === "program" && (
+          <DataFlowSection projectId={projectId} programName={displayName} />
+        )}
+
+        <SmeAnnotationsSection
+          projectId={projectId}
+          kind={displayKind}
+          name={displayName}
+          enabled={hasSelection && !!projectId && displayName !== "—"}
+        />
 
         <Section title="History" defaultOpen={!!node?.modified}>
           {node?.modified ? (

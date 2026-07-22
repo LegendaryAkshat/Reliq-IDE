@@ -1,4 +1,4 @@
-> **Note (2026-07-05):** This document is a **long-range architecture blueprint**. For the **current shipping IDE** (workspaces, API status, routes, mock vs real), start at [README.md](README.md).
+> **Note (2026-07-22):** This document is a **long-range architecture blueprint**. For the **current shipping IDE** (workspaces, API status, routes, mock vs real), start at [README.md](README.md). For **product-market and customer-outcome diligence**, see [audits/README.md](audits/README.md) (change intelligence positioning).
 
     # RELIQ — Application Understanding Platform
     # Complete System Architecture Document
@@ -6,7 +6,7 @@
     > **Classification**: Internal Engineering — Confidential
     > **Version**: 1.0
     > **Status**: Architecture Blueprint
-    > **Product Positioning**: RELIQ is not an IDE with AI. It is an Investigation Workspace for understanding enterprise applications.
+    > **Product Positioning**: RELIQ is not an IDE with AI. It is an Investigation Workspace and **change intelligence platform** for understanding and safely changing enterprise applications.
 
     ---
 

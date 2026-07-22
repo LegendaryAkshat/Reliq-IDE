@@ -142,6 +142,8 @@ export function JobExplorerWorkspace() {
   });
 
   const jobs = (data?.jobs ?? []) as Record<string, unknown>[];
+  const jesRuntime = String((data as { jes_runtime?: string } | undefined)?.jes_runtime ?? "mock");
+  const jesLive = jesRuntime === "live";
 
   const filtered = useMemo(() => {
     let list = jobs;
@@ -180,7 +182,13 @@ export function JobExplorerWorkspace() {
   const left = (
     <div className="flex h-full min-h-0 flex-col overflow-hidden">
       <div className="border-b border-overlay p-4">
-        <h2 className="text-[11px] font-semibold uppercase tracking-wider text-cx-muted">Job Queue</h2>
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-[11px] font-semibold uppercase tracking-wider text-cx-muted">Job Queue</h2>
+          <StatusChip
+            status={jesLive ? "healthy" : "queued"}
+            label={jesLive ? "Live JES" : "Mock"}
+          />
+        </div>
         <div className="relative mt-2">
           <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-cx-muted" />
           <input
@@ -262,7 +270,7 @@ export function JobExplorerWorkspace() {
         <div className="flex flex-1 flex-col items-center justify-center px-8 py-16 text-center">
           <p className="text-sm text-cx-muted">No jobs in the estate index yet.</p>
           <p className="mt-2 text-xs text-cx-muted max-w-md">
-            Run estate build to populate jobs from JCL entities, or submit a compile job from the Compile Wizard.
+            Run estate build to populate jobs from JCL entities.
           </p>
         </div>
       ) : (

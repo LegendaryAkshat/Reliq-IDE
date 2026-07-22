@@ -78,6 +78,8 @@ reliq/
 │
 ├── assets/                         # Static assets
 ├── docs/                           # Documentation
+│   ├── audits/                     # Feature / outcome / PMF product audits
+│   ├── marketing/                  # Website & pitch brief
 │   └── adr/                        # Architecture decision records
 ├── scripts/                        # Development scripts
 ├── TODO/                           # API/integration audit notes
@@ -93,7 +95,7 @@ Each workspace is a top-level module under `workspaces/` registered in `workspac
 | — | Dashboard |
 | Develop | Editor, Program Explorer, Dependency Graph, Search |
 | Operations | Job Explorer, Spool Viewer, Terminal, Datasets, Compile |
-| Intelligence | AI Investigation, Execution Memory, Entry Points, Knowledge Base |
+| Intelligence | AI Investigation, Impact, Execution Memory, Entry Points, Knowledge Base |
 | System | Connections, Settings, Diagnostics |
 
 ## Rust Crate Structure

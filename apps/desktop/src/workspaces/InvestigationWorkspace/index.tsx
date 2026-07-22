@@ -1,10 +1,10 @@
-import { Send, Sparkles, Check, X, Trash2 } from "lucide-react";
+import { Send, Sparkles, Check, X, Trash2, Save, Download, FolderOpen } from "lucide-react";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { api, type AnswerBlock } from "@/api/client";
+import { api, type AnswerBlock, type InvestigationRecord } from "@/api/client";
 
 import { AICard } from "@/design-system/AICard";
 
@@ -26,12 +26,12 @@ import { openEntityInEditor } from "@/lib/workspaceActions";
 
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 
-import { showToast } from "@/lib/toast";
+import { showToast, downloadText } from "@/lib/toast";
 
 import { ChatMessageContent } from "@/components/ChatMessageContent";
 import { RetrievalAnswerCards } from "@/components/RetrievalAnswerCards";
 import { ProgramNavigator } from "@/components/ProgramNavigator";
-import type { InvestigationMessage } from "@/types/investigationChat";
+import type { InvestigationMessage, AgentArtifactPayload } from "@/types/investigationChat";
 
 function formatBusinessSearchAnswer(
   query: string,
@@ -57,6 +57,21 @@ function formatImpactSummary(programName: string, data: Record<string, unknown>)
   const lines = [
     `Impact analysis for ${programName}: ${total} affected artifact(s).`,
   ];
+  const coverageNote = data.coverage_note != null ? String(data.coverage_note) : "";
+  if (coverageNote) {
+    lines.push(coverageNote);
+  } else if (data.truncated || data.edges_scanned != null) {
+    lines.push(
+      [
+        data.truncated ? "Results truncated." : null,
+        data.edges_scanned != null ? `edges_scanned=${data.edges_scanned}` : null,
+        data.entities_considered != null ? `entities_considered=${data.entities_considered}` : null,
+        data.radius != null ? `radius=${data.radius}` : null,
+      ]
+        .filter(Boolean)
+        .join(" "),
+    );
+  }
   if (affected.length) {
     lines.push("Top dependents:");
     for (const item of affected) {
@@ -67,6 +82,119 @@ function formatImpactSummary(programName: string, data: Record<string, unknown>)
     }
   }
   return lines.join("\n");
+}
+
+function wantsBusinessRules(query: string): boolean {
+  const q = query.toLowerCase();
+  return /\b(rules?|eligibility|interest|business\s*rule)\b/.test(q);
+}
+
+function parseAgentArtifacts(
+  capability: string,
+  artifacts: Record<string, unknown> | undefined,
+): AgentArtifactPayload[] {
+  if (!artifacts) return [];
+  const out: AgentArtifactPayload[] = [];
+  for (const [key, value] of Object.entries(artifacts)) {
+    if (!value || typeof value !== "object") continue;
+    const obj = value as Record<string, unknown>;
+    const isExplain = key.includes("explanation") || capability === "explain";
+    const isRules =
+      key.includes("business_rules") ||
+      capability === "business_rules" ||
+      capability === "business_rule_extraction";
+    if (isExplain) {
+      out.push({
+        capability: "explain",
+        summary: typeof obj.summary === "string" ? obj.summary : undefined,
+        purpose: typeof obj.purpose === "string" ? obj.purpose : undefined,
+        inputs: Array.isArray(obj.inputs) ? obj.inputs.map(String) : undefined,
+        outputs: Array.isArray(obj.outputs) ? obj.outputs.map(String) : undefined,
+        dependencies: Array.isArray(obj.dependencies) ? obj.dependencies.map(String) : undefined,
+        business_processes: Array.isArray(obj.business_processes)
+          ? obj.business_processes.map(String)
+          : undefined,
+        raw: obj,
+      });
+    } else if (isRules) {
+      const rules = Array.isArray(obj.rules)
+        ? (obj.rules as Record<string, unknown>[]).map((r) => ({
+            rule_id: r.rule_id != null ? String(r.rule_id) : undefined,
+            description: r.description != null ? String(r.description) : undefined,
+            condition: r.condition != null ? String(r.condition) : undefined,
+            action: r.action != null ? String(r.action) : undefined,
+          }))
+        : undefined;
+      out.push({
+        capability: "business_rules",
+        rules,
+        assumptions: Array.isArray(obj.assumptions) ? obj.assumptions.map(String) : undefined,
+        confidence: typeof obj.confidence === "number" ? obj.confidence : undefined,
+        evidence: Array.isArray(obj.evidence) ? obj.evidence.map(String) : undefined,
+        summary:
+          typeof obj.summary === "string"
+            ? obj.summary
+            : rules?.length
+              ? `Extracted ${rules.length} business rule(s).`
+              : undefined,
+        raw: obj,
+      });
+    } else {
+      out.push({
+        capability,
+        summary: typeof obj.summary === "string" ? obj.summary : `Artifact: ${key}`,
+        raw: obj,
+      });
+    }
+  }
+  return out;
+}
+
+function AgentArtifactsView({ artifacts }: { artifacts: AgentArtifactPayload[] }) {
+  if (!artifacts.length) return null;
+  return (
+    <div className="mt-3 space-y-3 border-t border-overlay pt-3">
+      {artifacts.map((a, i) => (
+        <div key={i} className="rounded-xl border border-cx-ai/25 bg-cx-ai-muted/40 px-3 py-2 text-xs">
+          <p className="mb-1 font-semibold uppercase tracking-wide text-cx-ai">
+            {a.capability === "business_rules" ? "Business rules" : "Program explanation"}
+          </p>
+          {a.summary && <p className="text-cx-text leading-relaxed">{a.summary}</p>}
+          {a.purpose && (
+            <p className="mt-1 text-cx-muted">
+              <span className="font-medium text-cx-text">Purpose:</span> {a.purpose}
+            </p>
+          )}
+          {a.inputs && a.inputs.length > 0 && (
+            <p className="mt-1 text-cx-muted">Inputs: {a.inputs.join(", ")}</p>
+          )}
+          {a.outputs && a.outputs.length > 0 && (
+            <p className="mt-1 text-cx-muted">Outputs: {a.outputs.join(", ")}</p>
+          )}
+          {a.rules && a.rules.length > 0 && (
+            <ul className="mt-2 space-y-1.5">
+              {a.rules.map((r, ri) => (
+                <li key={ri} className="rounded-md border border-overlay bg-surface-card/80 px-2 py-1.5">
+                  <span className="font-mono text-[10px] text-interactive">{r.rule_id ?? `R${ri + 1}`}</span>
+                  {r.description && <p className="text-cx-text">{r.description}</p>}
+                  {(r.condition || r.action) && (
+                    <p className="mt-0.5 text-[10px] text-cx-muted">
+                      {r.condition ? `IF ${r.condition}` : ""}
+                      {r.condition && r.action ? " → " : ""}
+                      {r.action ? `THEN ${r.action}` : ""}
+                    </p>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+          {a.assumptions && a.assumptions.length > 0 && (
+            <p className="mt-1 text-[10px] text-cx-muted">Assumptions: {a.assumptions.join("; ")}</p>
+          )}
+        </div>
+      ))}
+    </div>
+  );
 }
 
 
@@ -94,6 +222,8 @@ export function InvestigationWorkspace() {
   const rootPath = useWorkspaceStore((s) => s.rootPath);
 
   const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [activeInvestigationId, setActiveInvestigationId] = useState<string | null>(null);
   const [agentReuse, setAgentReuse] = useState<{
     tasks_reused: number;
     cache_hits: number;
@@ -103,6 +233,7 @@ export function InvestigationWorkspace() {
   const [navSearch, setNavSearch] = useState("");
   const navScrollRef = useRef<HTMLDivElement>(null);
   const chatScrollRef = useRef<HTMLDivElement>(null);
+  const queryClient = useQueryClient();
 
   const activeTab = openTabs.find((t) => t.path === activePath);
 
@@ -114,6 +245,12 @@ export function InvestigationWorkspace() {
   const { data: ragStatus } = useQuery({
     queryKey: ["rag-status", projectId],
     queryFn: () => api.ragStatus(projectId),
+    enabled: !!projectId,
+  });
+
+  const { data: savedInvestigations } = useQuery({
+    queryKey: ["investigations", projectId],
+    queryFn: () => api.listInvestigations(projectId),
     enabled: !!projectId,
   });
 
@@ -272,6 +409,9 @@ export function InvestigationWorkspace() {
     let assistantText = "";
     let answerBlocks: AnswerBlock[] | undefined;
     let answerHeader: string | undefined;
+    let unverifiableClaims: { claim: string; reason: string }[] | undefined;
+    let evidenceCount: number | undefined;
+    let agentArtifacts: AgentArtifactPayload[] | undefined;
     setInvestigationMessages([...nextHistory, { role: "assistant", content: "" }]);
     try {
       for await (const chunk of api.chatStreamLive(
@@ -282,17 +422,29 @@ export function InvestigationWorkspace() {
       )) {
         if (chunk.token) {
           assistantText += chunk.token;
-          setInvestigationMessages([...nextHistory, { role: "assistant", content: assistantText, answerBlocks, answerHeader }]);
+          setInvestigationMessages([...nextHistory, { role: "assistant", content: assistantText, answerBlocks, answerHeader, unverifiableClaims, evidenceCount, agentArtifacts }]);
         }
         if (chunk.done) {
           if (chunk.answer_blocks?.length) {
             answerBlocks = chunk.answer_blocks;
-            answerHeader = domainAnswerHeader(userMsg, chunk.rag_mode);
-            setInvestigationMessages([
-              ...nextHistory,
-              { role: "assistant", content: assistantText, answerBlocks, answerHeader },
-            ]);
+            const isImpact =
+              chunk.rag_mode === "impact" ||
+              assistantText.trimStart().startsWith("Impact analysis for");
+            answerHeader = isImpact ? undefined : domainAnswerHeader(userMsg, chunk.rag_mode);
+            if (isImpact) {
+              answerBlocks = undefined;
+            }
           }
+          if (chunk.unverifiable_claims?.length) {
+            unverifiableClaims = chunk.unverifiable_claims;
+          }
+          if (typeof chunk.evidence_count === "number") {
+            evidenceCount = chunk.evidence_count;
+          }
+          setInvestigationMessages([
+            ...nextHistory,
+            { role: "assistant", content: assistantText, answerBlocks, answerHeader, unverifiableClaims, evidenceCount, agentArtifacts },
+          ]);
           if (chunk.sources) {
             setLastChatSources(chunk.sources);
           } else if (answerBlocks?.length) {
@@ -308,17 +460,39 @@ export function InvestigationWorkspace() {
         }
       }
       try {
-        const agentResult = await api.agentsExecute(projectId, {
-          capability: "explain",
-          query: userMsg,
-          input: focus ?? {},
-        });
-        if (agentResult.completed) {
-          setAgentReuse({
-            tasks_reused: agentResult.reuse.tasks_reused,
-            cache_hits: agentResult.metrics.cache_hits,
-            execution_id: agentResult.execution_id,
+        const capabilities = wantsBusinessRules(userMsg)
+          ? (["explain", "business_rules"] as const)
+          : (["explain"] as const);
+        const collected: AgentArtifactPayload[] = [];
+        for (const capability of capabilities) {
+          const agentResult = await api.agentsExecute(projectId, {
+            capability,
+            query: userMsg,
+            input: focus ?? {},
           });
+          if (agentResult.completed) {
+            setAgentReuse({
+              tasks_reused: agentResult.reuse.tasks_reused,
+              cache_hits: agentResult.metrics.cache_hits,
+              execution_id: agentResult.execution_id,
+            });
+            collected.push(...parseAgentArtifacts(capability, agentResult.artifacts));
+          }
+        }
+        if (collected.length) {
+          agentArtifacts = collected;
+          setInvestigationMessages([
+            ...nextHistory,
+            {
+              role: "assistant",
+              content: assistantText,
+              answerBlocks,
+              answerHeader,
+              unverifiableClaims,
+              evidenceCount,
+              agentArtifacts,
+            },
+          ]);
         }
       } catch {
         /* agent execute is best-effort alongside chat */
@@ -336,10 +510,18 @@ export function InvestigationWorkspace() {
           {
             role: "assistant",
             content: fallback.answer,
-            answerBlocks: fallback.answer_blocks,
-            answerHeader: fallback.answer_blocks?.length
-              ? domainAnswerHeader(userMsg, fallback.rag_mode)
-              : undefined,
+            answerBlocks:
+              fallback.rag_mode === "impact" || fallback.answer.trimStart().startsWith("Impact analysis for")
+                ? undefined
+                : fallback.answer_blocks,
+            answerHeader:
+              fallback.rag_mode === "impact" || fallback.answer.trimStart().startsWith("Impact analysis for")
+                ? undefined
+                : fallback.answer_blocks?.length
+                  ? domainAnswerHeader(userMsg, fallback.rag_mode)
+                  : undefined,
+            unverifiableClaims: fallback.unverifiable_claims,
+            evidenceCount: fallback.evidence_count,
           },
         ]);
         if (fallback.sources?.length) setLastChatSources(fallback.sources);
@@ -451,8 +633,118 @@ export function InvestigationWorkspace() {
     setGraphCenter({ kind: item.kind, name: item.name });
   }
 
+  function messagesToPayload(msgs: InvestigationMessage[]) {
+    return msgs.map((m) => ({
+      role: m.role,
+      content: m.content,
+      answerBlocks: m.answerBlocks,
+      answerHeader: m.answerHeader,
+      unverifiableClaims: m.unverifiableClaims,
+      evidenceCount: m.evidenceCount,
+    }));
+  }
+
+  function payloadToMessages(raw: unknown): InvestigationMessage[] {
+    if (!Array.isArray(raw)) return [];
+    return raw.map((item) => {
+      const m = item as Record<string, unknown>;
+      return {
+        role: m.role === "assistant" ? "assistant" : "user",
+        content: String(m.content ?? ""),
+        answerBlocks: m.answerBlocks as InvestigationMessage["answerBlocks"],
+        answerHeader: typeof m.answerHeader === "string" ? m.answerHeader : undefined,
+        unverifiableClaims: m.unverifiableClaims as InvestigationMessage["unverifiableClaims"],
+        evidenceCount: typeof m.evidenceCount === "number" ? m.evidenceCount : undefined,
+      };
+    });
+  }
+
+  async function saveCurrentInvestigation(opts?: { silent?: boolean }): Promise<string | null> {
+    if (!messages.length) {
+      if (!opts?.silent) showToast("Nothing to save yet", "warning");
+      return null;
+    }
+    setSaving(true);
+    try {
+      const firstUser = messages.find((m) => m.role === "user");
+      const lastAssistant = [...messages].reverse().find((m) => m.role === "assistant");
+      const queryText = firstUser?.content?.trim() || input.trim() || "Untitled investigation";
+      const saved = await api.saveInvestigation(projectId, {
+        id: activeInvestigationId ?? undefined,
+        title: queryText.slice(0, 72),
+        query: queryText,
+        narrative: lastAssistant?.content ?? "",
+        messages: messagesToPayload(messages),
+        sources: lastChatSources,
+        answer_blocks: lastAssistant?.answerBlocks ?? [],
+        unverifiable_claims: lastAssistant?.unverifiableClaims ?? [],
+        evidence_count: lastAssistant?.evidenceCount ?? 0,
+        agent_artifacts: agentReuse
+          ? [{ type: "execution_reuse", ...agentReuse }]
+          : [],
+      });
+      setActiveInvestigationId(saved.id);
+      await queryClient.invalidateQueries({ queryKey: ["investigations", projectId] });
+      if (!opts?.silent) showToast("Investigation saved", "success");
+      return saved.id;
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : "Failed to save investigation", "error");
+      return null;
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function loadInvestigation(inv: InvestigationRecord) {
+    try {
+      const full = await api.getInvestigation(projectId, inv.id);
+      setActiveInvestigationId(full.id);
+      setInvestigationMessages(payloadToMessages(full.messages));
+      setInvestigationInput("");
+      const sources = Array.isArray(full.sources)
+        ? (full.sources as { kind: string; label: string; detail: string }[])
+        : [];
+      setLastChatSources(sources);
+      showToast(`Loaded “${full.title}”`, "success");
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : "Failed to load investigation", "error");
+    }
+  }
+
+  async function exportInvestigation(investigationId?: string | null) {
+    try {
+      let id = investigationId ?? activeInvestigationId;
+      // Persist current chat when exporting the active session (or a brand-new unsaved chat).
+      if ((!investigationId && messages.length) || (id && id === activeInvestigationId && messages.length)) {
+        const savedId = await saveCurrentInvestigation({ silent: true });
+        if (savedId) id = savedId;
+      }
+      if (!id) {
+        showToast("Save an investigation before exporting", "warning");
+        return;
+      }
+      const { markdown, filename } = await api.exportInvestigation(projectId, id);
+      downloadText(filename, markdown);
+      showToast("Dossier exported", "success");
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : "Export failed", "error");
+    }
+  }
+
+  async function deleteSavedInvestigation(invId: string) {
+    try {
+      await api.deleteInvestigation(projectId, invId);
+      if (activeInvestigationId === invId) setActiveInvestigationId(null);
+      await queryClient.invalidateQueries({ queryKey: ["investigations", projectId] });
+      showToast("Investigation deleted", "success");
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : "Delete failed", "error");
+    }
+  }
+
   const entityCount = Number((inventory?.stats as { entity_count?: number } | undefined)?.entity_count ?? 0);
   const focusName = activeTab?.name.replace(/\.[^.]+$/, "").toUpperCase();
+  const investigationList = savedInvestigations?.investigations ?? [];
 
   const left = (
     <div className="flex h-full min-h-0 flex-col">
@@ -478,6 +770,59 @@ export function InvestigationWorkspace() {
             {entityCount.toLocaleString()} indexed entities in knowledge graph
           </p>
         )}
+        <div>
+          <div className="mb-1.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-cx-muted">
+            <FolderOpen size={11} />
+            Saved investigations
+          </div>
+          {investigationList.length === 0 ? (
+            <p className="text-[10px] text-cx-muted">Save a conversation to build a dossier archive.</p>
+          ) : (
+            <ul className="max-h-40 space-y-1 overflow-auto">
+              {investigationList.map((inv) => (
+                <li key={inv.id}>
+                  <div
+                    className={cn(
+                      "group flex items-start gap-1 rounded-md px-2 py-1.5 transition-colors",
+                      activeInvestigationId === inv.id
+                        ? "bg-interactive/10 text-interactive"
+                        : "hover:bg-overlay-subtle",
+                    )}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => void loadInvestigation(inv)}
+                      className="min-w-0 flex-1 text-left"
+                    >
+                      <span className="block truncate text-[11px] font-medium text-cx-text">
+                        {inv.title || inv.query || "Untitled"}
+                      </span>
+                      <span className="block truncate text-[9px] text-cx-muted">
+                        {inv.evidence_count} evidence · {new Date(inv.updated_at).toLocaleString()}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      title="Export dossier"
+                      onClick={() => void exportInvestigation(inv.id)}
+                      className="rounded p-1 text-cx-muted opacity-0 transition-opacity hover:text-interactive group-hover:opacity-100"
+                    >
+                      <Download size={11} />
+                    </button>
+                    <button
+                      type="button"
+                      title="Delete"
+                      onClick={() => void deleteSavedInvestigation(inv.id)}
+                      className="rounded p-1 text-cx-muted opacity-0 transition-opacity hover:text-cx-danger group-hover:opacity-100"
+                    >
+                      <Trash2 size={11} />
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
         <div>
           <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-cx-muted">Quick prompts</div>
           <ul className="space-y-1">
@@ -521,16 +866,40 @@ export function InvestigationWorkspace() {
             <span className="ml-2 text-cx-muted">— evidence-ranked retrieval with citations</span>
           )}
         </div>
-        {messages.length > 0 && (
-          <button
-            type="button"
-            onClick={clearInvestigationChat}
-            className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[10px] text-cx-muted transition-colors hover:bg-overlay-subtle hover:text-cx-text"
-          >
-            <Trash2 size={12} />
-            Clear chat
-          </button>
-        )}
+        <div className="flex items-center gap-1">
+          {messages.length > 0 && (
+            <>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => void saveCurrentInvestigation()}
+                className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[10px] text-cx-muted transition-colors hover:bg-overlay-subtle hover:text-cx-text disabled:opacity-50"
+              >
+                <Save size={12} />
+                {saving ? "Saving…" : activeInvestigationId ? "Update" : "Save"}
+              </button>
+              <button
+                type="button"
+                onClick={() => void exportInvestigation()}
+                className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[10px] text-cx-muted transition-colors hover:bg-overlay-subtle hover:text-cx-text"
+              >
+                <Download size={12} />
+                Export .md
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  clearInvestigationChat();
+                  setActiveInvestigationId(null);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[10px] text-cx-muted transition-colors hover:bg-overlay-subtle hover:text-cx-text"
+              >
+                <Trash2 size={12} />
+                Clear chat
+              </button>
+            </>
+          )}
+        </div>
       </div>
       {agentReuse && (
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-cx-ai/25 bg-cx-ai-muted px-4 py-2 text-xs">
@@ -551,6 +920,24 @@ export function InvestigationWorkspace() {
           <div className="flex flex-col items-center justify-center py-16 text-center">
             <Sparkles size={32} className="mb-4 text-interactive/40" />
             <p className="text-sm text-cx-muted max-w-md">Ask about programs, dependencies, business logic, or job failures.</p>
+            <p className="mt-4 text-[10px] uppercase tracking-wide text-cx-muted">Golden path</p>
+            <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
+              <Button size="sm" variant="secondary" onClick={() => setActiveWorkspace("impact")}>
+                Impact
+              </Button>
+              <span className="text-cx-muted text-xs">→</span>
+              <Button size="sm" variant="secondary" onClick={() => setActiveWorkspace("dependency")}>
+                Dependency Graph
+              </Button>
+              <span className="text-cx-muted text-xs">→</span>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => void exportInvestigation()}
+              >
+                Export
+              </Button>
+            </div>
           </div>
         )}
         {messages.map((m, i) => (
@@ -563,21 +950,49 @@ export function InvestigationWorkspace() {
                 : "mr-8 bg-surface-card border border-overlay text-cx-text/90 shadow-elevation-1",
             )}
           >
-            {m.role === "assistant" && m.answerBlocks?.length ? (
-              <RetrievalAnswerCards
-                blocks={m.answerBlocks}
-                header={m.answerHeader}
-                onProgramClick={openProgram}
-                onCitationClick={openCitation}
-              />
-            ) : m.role === "assistant" ? (
-              <ChatMessageContent
-                content={m.content}
-                onProgramClick={openProgram}
-                onPathClick={openPath}
-              />
+            {m.role === "assistant" ? (
+              <>
+                {m.answerBlocks?.length ? (
+                  <RetrievalAnswerCards
+                    blocks={m.answerBlocks}
+                    header={m.answerHeader}
+                    onProgramClick={openProgram}
+                    onCitationClick={openCitation}
+                  />
+                ) : null}
+                {m.content.trim() ? (
+                  <div className={m.answerBlocks?.length ? "mt-3 border-t border-overlay pt-3" : undefined}>
+                    <ChatMessageContent
+                      content={m.content}
+                      onProgramClick={openProgram}
+                      onPathClick={openPath}
+                    />
+                  </div>
+                ) : null}
+              </>
             ) : (
               <span className="whitespace-pre-wrap">{m.content}</span>
+            )}
+            {m.role === "assistant" && m.unverifiableClaims && m.unverifiableClaims.length > 0 && (
+              <div className="mt-3 rounded-xl border border-cx-danger/30 bg-cx-danger/10 px-3 py-2 text-xs text-cx-danger">
+                <p className="mb-1 font-semibold uppercase tracking-wide">Unverified claims</p>
+                <ul className="space-y-1">
+                  {m.unverifiableClaims.map((c) => (
+                    <li key={c.claim}>
+                      <span className="font-mono">{c.claim}</span>
+                      <span className="text-cx-muted"> — {c.reason}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {m.role === "assistant" && typeof m.evidenceCount === "number" && (
+              <p className="mt-2 text-[10px] uppercase tracking-wide text-cx-muted">
+                Evidence bundle: {m.evidenceCount} ranked item{m.evidenceCount === 1 ? "" : "s"}
+              </p>
+            )}
+            {m.role === "assistant" && m.agentArtifacts && m.agentArtifacts.length > 0 && (
+              <AgentArtifactsView artifacts={m.agentArtifacts} />
             )}
           </div>
         ))}
@@ -596,6 +1011,23 @@ export function InvestigationWorkspace() {
           placeholder="Investigate this codebase…"
           className="input-premium flex-1"
         />
+        <Button
+          variant="secondary"
+          size="sm"
+          disabled={loading || !input.trim()}
+          onClick={() => {
+            const q = input.trim() || "Extract business rules and eligibility conditions";
+            setInvestigationInput(q.includes("rule") || q.includes("eligib") ? q : `${q} — business rules`);
+            void send(
+              q.toLowerCase().includes("rule") || q.toLowerCase().includes("eligib")
+                ? q
+                : `${q} business rules eligibility`,
+            );
+          }}
+          title="Run business rules extraction"
+        >
+          Rules
+        </Button>
         <Button onClick={() => send()} disabled={loading} icon={<Send size={16} />} />
       </div>
     </div>

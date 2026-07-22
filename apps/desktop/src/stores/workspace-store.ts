@@ -33,6 +33,7 @@ export type WorkspaceId =
   | "connection"
   | "dashboard"
   | "entrypoints"
+  | "impact"
   | "knowledge"
   | "execution-memory";
 
@@ -227,9 +228,6 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     }),
   setBackendReady: (v) => set({ backendReady: v }),
   openFile: (tab) => {
-    // #region agent log
-    fetch('http://127.0.0.1:7718/ingest/cc43555e-a824-456f-a063-fc02faae2d92',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'2ded22'},body:JSON.stringify({sessionId:'2ded22',runId:'pre-fix2',hypothesisId:'G',location:'workspace-store.ts:openFile',message:'openFile called',data:{name:tab.name,ext:tab.ext,path:tab.path,centersGraph:supportsEditorAnalysis(tab.ext)},timestamp:Date.now()})}).catch(()=>{});
-    // #endregion
     const rootPath = get().rootPath;
     const path = normalizeFilePath(tab.path, rootPath);
     const name = tab.name || path.split(/[/\\]/).pop() || path;

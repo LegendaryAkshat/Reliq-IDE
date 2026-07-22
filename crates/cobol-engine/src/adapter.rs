@@ -43,6 +43,8 @@ pub struct AdapterArtifacts {
     pub edges: Vec<DependencyEdge>,
     pub is_entry_point: bool,
     pub errors: Vec<String>,
+    #[serde(default)]
+    pub parse_warnings: Vec<String>,
 }
 
 fn node_kind(node_type: &str) -> Option<&'static str> {
@@ -332,7 +334,58 @@ pub fn analyze_cobol_for_estate(
         }
     }
 
+    artifacts.parse_warnings = collect_cobol_parse_warnings(&result);
+    if !artifacts.parse_warnings.is_empty() {
+        for ent in &mut artifacts.entities {
+            if ent.kind == "program" {
+                ent.properties.insert(
+                    "parse_warnings".to_string(),
+                    serde_json::json!(artifacts.parse_warnings.clone()),
+                );
+            }
+        }
+    }
+
     artifacts
+}
+
+fn collect_cobol_parse_warnings(result: &crate::output::AnalysisResult) -> Vec<String> {
+    let mut warnings = Vec::new();
+    for prog in &result.programs {
+        for copy in &prog.copies {
+            if copy.replacing.is_some() {
+                warnings.push(format!(
+                    "COPY {} uses REPLACING — substitution is not fully expanded in the estate graph",
+                    copy.name
+                ));
+            }
+            if copy.resolved_path.is_none() {
+                warnings.push(format!(
+                    "Unresolved COPY {} — copybook not found in catalog",
+                    copy.name
+                ));
+            }
+        }
+    }
+    for cb in &result.copybooks {
+        for copy in &cb.copies {
+            if copy.replacing.is_some() {
+                warnings.push(format!(
+                    "COPY {} uses REPLACING — substitution is not fully expanded in the estate graph",
+                    copy.name
+                ));
+            }
+            if copy.resolved_path.is_none() {
+                warnings.push(format!(
+                    "Unresolved COPY {} — copybook not found in catalog",
+                    copy.name
+                ));
+            }
+        }
+    }
+    warnings.sort();
+    warnings.dedup();
+    warnings
 }
 
 fn add_copybook_entity(artifacts: &mut AdapterArtifacts, cb: &CopybookNode) {

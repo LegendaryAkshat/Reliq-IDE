@@ -21,6 +21,7 @@ impl AgentRegistry {
         use crate::specialists::dependency::agent::DependencyAnalysisAgent;
         use crate::specialists::explain::agent::ExplainProgramAgent;
         use crate::specialists::impact::agent::ImpactAnalysisAgent;
+        use crate::specialists::modernization::agent::ModernizationAssessmentAgent;
         use crate::specialists::requirement::agent::RequirementTraceAgent;
         use crate::specialists::root_cause::agent::RootCauseAnalysisAgent;
 
@@ -30,6 +31,7 @@ impl AgentRegistry {
         self.register(Arc::new(DependencyAnalysisAgent::default()));
         self.register(Arc::new(RootCauseAnalysisAgent::default()));
         self.register(Arc::new(ImpactAnalysisAgent::default()));
+        self.register(Arc::new(ModernizationAssessmentAgent::default()));
     }
 
     /// Registers a new agent in the registry.

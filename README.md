@@ -97,6 +97,7 @@ The splash and login screens use intentional dark/gold branding. The IDE shell u
 Start at **[docs/README.md](docs/README.md)** — full index of IDE workspaces, API, shell, and backend docs.
 
 - [Documentation index](docs/README.md)
+- [Product audits](docs/audits/README.md) — feature, outcome, PMF (July 2026)
 - [Workflows](docs/Workflows.md)
 - [API reference](docs/API.md)
 - [Workspaces](docs/workspaces/index.md)
@@ -105,6 +106,7 @@ Start at **[docs/README.md](docs/README.md)** — full index of IDE workspaces, 
 - [Platform Architecture](docs/PLATFORM_ARCHITECTURE.md)
 - [Frontend & UI](docs/Frontend.md)
 - [Product Overview](docs/ProductOverview.md)
+- [Website & pitch](docs/marketing/RELIQ_WEBSITE_AND_PITCH.md)
 - [Contributing](docs/Contributing.md)
 - [Coding Standards](docs/CodingStandards.md)
 - [Folder Structure](docs/FolderStructure.md)

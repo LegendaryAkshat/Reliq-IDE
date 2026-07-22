@@ -9,19 +9,16 @@ import { DatasetExplorerWorkspace } from "./DatasetExplorer";
 import { SpoolViewerWorkspace } from "./SpoolViewer";
 import { InvestigationWorkspace } from "./InvestigationWorkspace";
 import { SearchWorkspace } from "./SearchWorkspace";
-import { CompileWizardWorkspace } from "./CompileWizard";
 import { EntryPointsWorkspace } from "./EntryPointsWorkspace";
 import { KnowledgeBaseWorkspace } from "./KnowledgeBaseWorkspace";
 import { ConnectionManagerWorkspace } from "./ConnectionManager";
 import { SettingsWorkspace } from "./SettingsWorkspace";
 import { DiagnosticsWorkspace } from "./DiagnosticsWorkspace";
 import { ExecutionMemoryWorkspace } from "./ExecutionMemoryWorkspace";
+import { ImpactWorkspace } from "./ImpactWorkspace";
 
 export function ActiveWorkspace() {
   const ws = useWorkspaceStore((s) => s.activeWorkspace);
-  // #region agent log
-  fetch('http://127.0.0.1:7718/ingest/cc43555e-a824-456f-a063-fc02faae2d92',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'2ded22'},body:JSON.stringify({sessionId:'2ded22',runId:'pre-fix2',hypothesisId:'G',location:'workspaces/index.tsx:ActiveWorkspace',message:'ActiveWorkspace render',data:{ws},timestamp:Date.now()})}).catch(()=>{});
-  // #endregion
 
   switch (ws) {
     case "dashboard":
@@ -45,7 +42,8 @@ export function ActiveWorkspace() {
     case "search":
       return <SearchWorkspace />;
     case "compile":
-      return <CompileWizardWorkspace />;
+      // Hidden: mock submit eroded trust — redirect until live JES exists
+      return <WorkspaceDashboard />;
     case "connection":
       return <ConnectionManagerWorkspace />;
     case "settings":
@@ -54,6 +52,8 @@ export function ActiveWorkspace() {
       return <DiagnosticsWorkspace />;
     case "entrypoints":
       return <EntryPointsWorkspace />;
+    case "impact":
+      return <ImpactWorkspace />;
     case "knowledge":
       return <KnowledgeBaseWorkspace />;
     case "execution-memory":

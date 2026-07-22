@@ -8,7 +8,7 @@ import {
 
 const SETTINGS_KEY = "reliq-settings";
 
-export type GraphViewMode = "guide" | "expert";
+export type GraphViewMode = "guide" | "expert" | "io";
 export type DependencyCenterTab = "brief" | "map";
 
 export interface AppSettings {
@@ -47,7 +47,10 @@ function loadSettings(): AppSettings {
     return {
       autoBuildEstate: parsed.autoBuildEstate ?? defaults.autoBuildEstate,
       theme: normalizeTheme(parsed.theme),
-      graphViewMode: parsed.graphViewMode === "expert" ? "expert" : "guide",
+      graphViewMode:
+        parsed.graphViewMode === "expert" || parsed.graphViewMode === "io"
+          ? parsed.graphViewMode
+          : "guide",
       dependencyCenterTab: parsed.dependencyCenterTab === "map" ? "map" : "brief",
       demoMode: parsed.demoMode ?? defaults.demoMode,
       logLevel: parsed.logLevel ?? defaults.logLevel,

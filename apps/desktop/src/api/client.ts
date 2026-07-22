@@ -370,6 +370,25 @@ export interface ChatResponse {
   context_preview?: string;
   rag_mode?: string;
   answer_blocks?: AnswerBlock[];
+  unverifiable_claims?: { claim: string; reason: string }[];
+  verified_citations?: string[];
+  evidence_count?: number;
+}
+
+export interface InvestigationRecord {
+  id: string;
+  title: string;
+  query: string;
+  narrative: string;
+  messages: unknown;
+  sources: unknown;
+  answer_blocks: unknown;
+  unverifiable_claims: unknown;
+  evidence_count: number;
+  agent_artifacts: unknown;
+  created_at: string;
+  updated_at: string;
+  fingerprint?: string | null;
 }
 
 export interface SubgraphNode {
@@ -390,7 +409,18 @@ export interface SubgraphNode {
 export interface SubgraphResponse {
   center: { id: string; kind: string; name: string; health: string; dependency_count: number; modified?: string | null } | null;
   nodes: SubgraphNode[];
-  edges: { from: string; to: string; rel_type: string; label: string }[];
+  edges: {
+    from: string;
+    to: string;
+    rel_type: string;
+    label: string;
+    source_file?: string;
+    line?: number | null;
+    source_method?: string;
+    confidence?: number;
+    provenance?: "EXTRACTED" | "INFERRED" | "USER_ASSERTED" | string;
+    user_asserted?: boolean;
+  }[];
   groups: { kind: string; count: number; hidden_count?: number; status: string; items: SubgraphNode[] }[];
   meta?: { total_nodes: number; visible_nodes: number; filtered: boolean };
   error?: string;
@@ -437,7 +467,67 @@ export const api = {
       };
       memory_ready?: boolean;
       memory_migration_version?: number;
+      oidc_configured?: boolean;
+      oidc_issuer?: string | null;
+      jes_runtime?: "live" | "mock" | string;
     }>("/health"),
+
+  getAuthSettings: () =>
+    request<{
+      oidc_configured: boolean;
+      oidc_issuer?: string | null;
+      client_id_set?: boolean;
+    }>("/v1/settings/auth"),
+
+  auditLog: (limit = 100) =>
+    request<{ events: Record<string, unknown>[]; limit: number }>(
+      `/v1/audit?limit=${limit}`,
+    ),
+
+  externalDocs: (q: string) =>
+    request<{
+      query: string;
+      documents: { source: string; id: string; title: string; snippet: string; url: string }[];
+      messages: string[];
+      jira_configured: boolean;
+      confluence_configured: boolean;
+    }>(`/v1/knowledge/external-docs?q=${encodeURIComponent(q)}`),
+
+  programDataFlow: (projectId: string, programName: string) =>
+    request<{
+      program?: string;
+      source?: string;
+      edges?: {
+        source?: string;
+        target?: string;
+        operation?: string;
+        paragraph?: string | null;
+        expression?: string | null;
+      }[];
+      edge_count?: number;
+      warnings?: string[];
+    }>(`/v1/projects/${projectId}/programs/${encodeURIComponent(programName)}/data-flow`),
+
+  entityAnnotations: (projectId: string, kind: string, name: string) =>
+    request<{
+      entity_id: string;
+      kind: string;
+      name: string;
+      annotations: { id?: string; text?: string; author?: string; created_at?: string }[];
+    }>(
+      `/v1/projects/${projectId}/entities/${encodeURIComponent(kind)}/${encodeURIComponent(name)}/annotations`,
+    ),
+
+  postEntityAnnotation: (
+    projectId: string,
+    kind: string,
+    name: string,
+    body: { text: string; author?: string },
+  ) =>
+    request<{ result: Record<string, unknown> }>(
+      `/v1/projects/${projectId}/entities/${encodeURIComponent(kind)}/${encodeURIComponent(name)}/annotations`,
+      { method: "POST", body: JSON.stringify(body) },
+    ),
 
   getAiSettings: () => request<AiSettingsPublic>("/v1/settings/ai"),
 
@@ -523,6 +613,42 @@ export const api = {
       progress_pct?: number;
     }>(`/v1/projects/${projectId}/estate/build?force=${force}`, { method: "POST" }),
 
+  estateEntities: (
+    projectId: string,
+    opts?: { offset?: number; limit?: number; kind?: string },
+  ) => {
+    const params = new URLSearchParams();
+    if (opts?.offset != null) params.set("offset", String(opts.offset));
+    if (opts?.limit != null) params.set("limit", String(opts.limit));
+    if (opts?.kind) params.set("kind", opts.kind);
+    const qs = params.toString();
+    return request<{
+      items: Record<string, unknown>[];
+      total: number;
+      offset: number;
+      limit: number;
+      truncated: boolean;
+    }>(`/v1/projects/${projectId}/estate/entities${qs ? `?${qs}` : ""}`);
+  },
+
+  estateEdges: (
+    projectId: string,
+    opts?: { offset?: number; limit?: number; rel_type?: string },
+  ) => {
+    const params = new URLSearchParams();
+    if (opts?.offset != null) params.set("offset", String(opts.offset));
+    if (opts?.limit != null) params.set("limit", String(opts.limit));
+    if (opts?.rel_type) params.set("rel_type", opts.rel_type);
+    const qs = params.toString();
+    return request<{
+      items: Record<string, unknown>[];
+      total: number;
+      offset: number;
+      limit: number;
+      truncated: boolean;
+    }>(`/v1/projects/${projectId}/estate/edges${qs ? `?${qs}` : ""}`);
+  },
+
   chat: (projectId: string, message: string, history: { role: string; content: string }[], focus?: Record<string, string>) =>
     request<ChatResponse>(`/v1/projects/${projectId}/chat`, {
       method: "POST",
@@ -541,6 +667,8 @@ export const api = {
     actions?: { type: string; name: string }[];
     rag_mode?: string;
     answer_blocks?: AnswerBlock[];
+    unverifiable_claims?: ChatResponse["unverifiable_claims"];
+    evidence_count?: number;
   }> {
     const res = await request<{
       events: {
@@ -550,6 +678,8 @@ export const api = {
         actions?: { type: string; name: string }[];
         rag_mode?: string;
         answer_blocks?: AnswerBlock[];
+        unverifiable_claims?: ChatResponse["unverifiable_claims"];
+        evidence_count?: number;
       }[];
     }>(
       `/v1/projects/${projectId}/chat/stream`,
@@ -576,6 +706,8 @@ export const api = {
     actions?: { type: string; name: string }[];
     rag_mode?: string;
     answer_blocks?: AnswerBlock[];
+    unverifiable_claims?: ChatResponse["unverifiable_claims"];
+    evidence_count?: number;
   }> {
     const remoteUrl = resolveRemoteApiUrl();
     if (remoteUrl || !isTauri()) {
@@ -593,6 +725,8 @@ export const api = {
       actions?: { type: string; name: string }[];
       rag_mode?: string;
       answer_blocks?: AnswerBlock[];
+      unverifiable_claims?: ChatResponse["unverifiable_claims"];
+      evidence_count?: number;
     };
 
     let done = false;
@@ -622,6 +756,8 @@ export const api = {
           actions?: { type: string; name: string }[];
           rag_mode?: string;
           answer_blocks?: AnswerBlock[];
+          unverifiable_claims?: ChatResponse["unverifiable_claims"];
+          evidence_count?: number;
         };
       }) => {
         const chunk: ChatChunk = {
@@ -630,6 +766,8 @@ export const api = {
           actions: event.payload.actions,
           rag_mode: event.payload.rag_mode,
           answer_blocks: event.payload.answer_blocks,
+          unverifiable_claims: event.payload.unverifiable_claims,
+          evidence_count: event.payload.evidence_count,
         };
         tokenQueue.push(chunk);
         sawDone = true;
@@ -730,6 +868,44 @@ export const api = {
       body: JSON.stringify({ artifact_type, artifact_name, radius }),
     }),
 
+  fieldImpact: (projectId: string, copybook: string, field: string, radius = 3) =>
+    request<Record<string, unknown>>(`/v1/projects/${projectId}/impact/field`, {
+      method: "POST",
+      body: JSON.stringify({ copybook, field, radius }),
+    }),
+
+  programJobs: (projectId: string, programName: string) =>
+    request<{ program: string; jobs: Record<string, unknown>[]; count: number }>(
+      `/v1/projects/${projectId}/programs/${encodeURIComponent(programName)}/jobs`,
+    ),
+
+  datasetLineage: (projectId: string, dsn: string) =>
+    request<Record<string, unknown>>(
+      `/v1/projects/${projectId}/datasets/${encodeURIComponent(dsn)}/lineage`,
+    ),
+
+  analyzeDeadCode: (projectId: string) =>
+    request<Record<string, unknown>>(`/v1/projects/${projectId}/analyze/dead-code`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    }),
+
+  analyzeClones: (projectId: string) =>
+    request<Record<string, unknown>>(`/v1/projects/${projectId}/analyze/clones`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    }),
+
+  federatedSearch: (q: string, projectId?: string) => {
+    const params = new URLSearchParams({ q });
+    if (projectId) params.set("project_id", projectId);
+    return request<{
+      repos: { projectId: string; results: Record<string, unknown>[] }[];
+      note: string;
+      q: string;
+    }>(`/v1/search/federated?${params}`);
+  },
+
   estateGraph: (projectId: string, limit = 300) =>
     request<{ entities: Record<string, unknown>[]; edges: Record<string, unknown>[]; total_entities: number }>(
       `/v1/projects/${projectId}/estate/graph?limit=${limit}`,
@@ -756,7 +932,7 @@ export const api = {
       expandMode?: "seed" | "expand" | "global";
       visible?: string[];
       budget?: number;
-      projection?: "guide" | "expert";
+      projection?: "guide" | "expert" | "io";
       pinned?: string[];
       expandFrom?: string;
     },
@@ -826,11 +1002,10 @@ export const api = {
   buildSemanticIr: (projectId: string) =>
     request<{ ir_count: number }>(`/v1/projects/${projectId}/build_semantic_ir`, { method: "POST" }),
 
-  jobsSubmit: (programName?: string) =>
-    request<{ job_id: string; job_name?: string }>("/jobs/submit", {
-      method: "POST",
-      body: JSON.stringify({ program_name: programName }),
-    }),
+  jobsSubmit: (_programName?: string) =>
+    Promise.reject(
+      new Error("Job submit is disabled until a live JES runtime is configured. Use Job Explorer for estate-indexed jobs."),
+    ),
 
   datasetPermissions: (projectId: string, datasetName: string) =>
     request<{ dataset: string; label: string; entries: { principal: string; access: string }[] }>(
@@ -850,23 +1025,14 @@ export const api = {
     }),
 
   /** Deferred: live FTP dataset browse — use datasetsExplorer for estate-indexed datasets. */
-  datasetsList: (patterns?: string[]) =>
-    request<{ datasets: { name: string; dsorg: string; recfm: string; lrecl: number }[]; denied_patterns: unknown[] }>(
-      "/datasets",
-      {
-        method: "GET",
-        body: JSON.stringify({ pattern: patterns ?? ["*"] }),
-      },
-    ),
+  datasetsList: (_patterns?: string[]) =>
+    Promise.reject(new Error("Top-level /datasets mock browse is removed. Use Datasets explorer (estate-indexed).")),
 
-  datasetMembers: (datasetName: string) =>
-    request<{ members: { name: string; version: string; changed: string; size: number }[] }>(
-      `/datasets/${encodeURIComponent(datasetName)}/members`,
-      { method: "GET" },
-    ),
+  datasetMembers: (_datasetName: string) =>
+    Promise.reject(new Error("Top-level /datasets members mock is removed. Use Datasets explorer.")),
 
-  datasetRead: (datasetName: string) =>
-    request<{ content: string }>(`/datasets/${encodeURIComponent(datasetName)}`, { method: "GET" }),
+  datasetRead: (_datasetName: string) =>
+    Promise.reject(new Error("Top-level /datasets read mock is removed. Use Datasets explorer.")),
 
   terminalDisconnect: () =>
     request<{ status: string }>("/terminal/disconnect", { method: "POST" }),
@@ -1062,6 +1228,7 @@ export const api = {
       completed: boolean;
       execution_id: string;
       artifact_keys: string[];
+      artifacts?: Record<string, unknown>;
       reuse: {
         tasks_reused: number;
         tasks_executed: number;
@@ -1078,6 +1245,48 @@ export const api = {
       method: "POST",
       body: JSON.stringify(body),
     }),
+
+  listInvestigations: (projectId: string) =>
+    request<{ investigations: InvestigationRecord[] }>(
+      `/v1/projects/${projectId}/investigations`,
+    ),
+
+  getInvestigation: (projectId: string, investigationId: string) =>
+    request<InvestigationRecord>(
+      `/v1/projects/${projectId}/investigations/${encodeURIComponent(investigationId)}`,
+    ),
+
+  saveInvestigation: (
+    projectId: string,
+    body: {
+      id?: string;
+      title?: string;
+      query?: string;
+      narrative?: string;
+      messages?: unknown;
+      sources?: unknown;
+      answer_blocks?: unknown;
+      unverifiable_claims?: unknown;
+      evidence_count?: number;
+      agent_artifacts?: unknown;
+      fingerprint?: string;
+    },
+  ) =>
+    request<InvestigationRecord>(`/v1/projects/${projectId}/investigations`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  deleteInvestigation: (projectId: string, investigationId: string) =>
+    request<{ deleted: boolean; id: string }>(
+      `/v1/projects/${projectId}/investigations/${encodeURIComponent(investigationId)}`,
+      { method: "DELETE" },
+    ),
+
+  exportInvestigation: (projectId: string, investigationId: string) =>
+    request<{ markdown: string; filename: string }>(
+      `/v1/projects/${projectId}/investigations/${encodeURIComponent(investigationId)}/export`,
+    ),
 };
 
 function formatInvokeError(error: unknown): string {

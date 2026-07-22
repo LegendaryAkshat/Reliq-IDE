@@ -24,13 +24,19 @@
 
 ## One-Liner
 
-**RELIQ helps mainframe teams understand COBOL and JCL estates before they change them — with local indexing, dependency graphs, and AI answers backed by clickable citations.**
+**RELIQ is the change intelligence platform for legacy enterprise systems** — it reconstructs how mission-critical software connects, proves what a change will affect, and gives engineers evidence-backed confidence before they touch production.
+
+*(Alternate short form: RELIQ helps mainframe teams understand COBOL and JCL estates before they change them — with local indexing, dependency graphs, and AI answers backed by clickable citations.)*
+
+## Diligence
+
+Full feature / outcome / PMF audits: [docs/audits/](../audits/README.md).
 
 ## Executive Summary
 
 Mainframes still run payroll, payments, insurance, and government benefits. The code works. The people who understand it are retiring. The tools they use were built for editing, not for answering *"what breaks if we change this?"*
 
-**RELIQ is the Investigation Workspace for that gap.**
+**RELIQ is the Investigation Workspace and change intelligence layer for that gap.**
 
 Point it at a source folder. RELIQ parses COBOL and JCL locally, builds a property graph of programs, copybooks, jobs, datasets, and tables, and lets teams investigate the estate in plain language — with answers linked to real files and graph relationships, not AI guesses.
 

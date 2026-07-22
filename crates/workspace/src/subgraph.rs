@@ -22,6 +22,44 @@ fn rel_label(rel_type: &str) -> String {
     }
 }
 
+fn edge_json(edge: &crate::DependencyEdge) -> Value {
+    let source_method = edge
+        .properties
+        .get("source_method")
+        .and_then(|v| v.as_str())
+        .unwrap_or(if edge.user_asserted {
+            "user_asserted"
+        } else {
+            "parser"
+        });
+    let confidence = edge
+        .properties
+        .get("confidence")
+        .cloned()
+        .unwrap_or_else(|| json!(1.0));
+    let provenance = if source_method.contains("infer")
+        || source_method.contains("rule_extractor")
+    {
+        "INFERRED"
+    } else if edge.user_asserted {
+        "USER_ASSERTED"
+    } else {
+        "EXTRACTED"
+    };
+    json!({
+        "from": edge.from_id,
+        "to": edge.to_id,
+        "rel_type": edge.rel_type,
+        "label": rel_label(&edge.rel_type),
+        "source_file": edge.source_file,
+        "line": edge.line,
+        "source_method": source_method,
+        "confidence": confidence,
+        "provenance": provenance,
+        "user_asserted": edge.user_asserted,
+    })
+}
+
 fn kind_group(kind: &str) -> &str {
     match kind {
         "program" | "called_program" => "programs",
@@ -97,14 +135,7 @@ pub fn build_subgraph(
                 edge.rel_type.clone(),
             );
             if edge_keys.insert(key) {
-                collected_edges.push(json!({
-                    "from": edge.from_id,
-                    "to": edge.to_id,
-                    "rel_type": edge.rel_type,
-                    "label": rel_label(&edge.rel_type),
-                    "source_file": edge.source_file,
-                    "line": edge.line,
-                }));
+                collected_edges.push(edge_json(edge));
             }
             if visited.insert(other_id.clone()) {
                 node_ids.insert(other_id.clone());
@@ -265,6 +296,20 @@ fn edge_allowed_for_projection(rel_type: &str, projection: &str) -> bool {
                 | "UPDATES_TABLE"
                 | "DELETES_TABLE"
                 | "INCLUDES"
+                | "FEEDS_INTO"
+        ),
+        "io" => matches!(
+            rel_type,
+            "CALLS"
+                | "EXECUTES"
+                | "USES_COPYBOOK"
+                | "PERFORMS"
+                | "READS_FILE"
+                | "WRITES_FILE"
+                | "READS_TABLE"
+                | "WRITES_TABLE"
+                | "UPDATES_TABLE"
+                | "DELETES_TABLE"
         ),
         _ => matches!(
             rel_type,
@@ -565,14 +610,7 @@ pub fn build_ranked_neighbors(
                 edge.rel_type.clone(),
             );
             if edge_keys.insert(key) {
-                collected_edges.push(json!({
-                    "from": edge.from_id,
-                    "to": edge.to_id,
-                    "rel_type": edge.rel_type,
-                    "label": rel_label(&edge.rel_type),
-                    "source_file": edge.source_file,
-                    "line": edge.line,
-                }));
+                collected_edges.push(edge_json(edge));
             }
         }
     }

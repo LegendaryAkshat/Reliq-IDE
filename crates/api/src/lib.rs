@@ -2,6 +2,7 @@
 
 #![allow(clippy::type_complexity)]
 pub mod index_cache;
+mod investigations;
 mod memory;
 pub mod router;
 

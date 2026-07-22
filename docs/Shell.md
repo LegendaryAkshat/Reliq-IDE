@@ -69,7 +69,8 @@ Shows project path, backend health, estate build status, RAG status, memory stat
 |-----------|------|-----|
 | `ShellPanels` | `design-system/ShellPanels.tsx` | 3-pane resizable workspace layout |
 | `BottomPanelTabs` | `shell/BottomPanel.tsx` | Tabbed bottom panel chrome |
-| `SidePanels` | `components/SidePanels.tsx` | Assistant side panels (search snippets) |
+
+~~`SidePanels`~~ — deleted (duplicate investigation surfaces; see [audits](audits/README.md)).
 
 ## Shared dialogs & pickers
 

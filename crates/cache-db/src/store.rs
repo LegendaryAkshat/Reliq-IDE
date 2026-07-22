@@ -21,6 +21,19 @@ pub struct ViewerCacheHit {
     pub related: Value,
 }
 
+/// One row for [`CacheDb::put_file_analyses`] batch writes.
+#[derive(Debug, Clone)]
+pub struct FileAnalysisWrite {
+    pub path: PathBuf,
+    pub engine: String,
+    pub line_count: usize,
+    pub is_entry_point: bool,
+    pub errors: Vec<String>,
+    pub entities: Vec<Value>,
+    pub edges: Vec<Value>,
+    pub payload: Option<Value>,
+}
+
 const SCHEMA_SQL: &str = r#"
 CREATE TABLE IF NOT EXISTS meta (
     key TEXT PRIMARY KEY,
@@ -121,7 +134,53 @@ CREATE TABLE IF NOT EXISTS jcl_estate_cache (
     built_at TEXT,
     index_fingerprint TEXT
 );
+CREATE TABLE IF NOT EXISTS investigations (
+    id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    query TEXT NOT NULL DEFAULT '',
+    narrative TEXT NOT NULL DEFAULT '',
+    messages_json TEXT NOT NULL DEFAULT '[]',
+    sources_json TEXT NOT NULL DEFAULT '[]',
+    answer_blocks_json TEXT NOT NULL DEFAULT '[]',
+    unverifiable_claims_json TEXT NOT NULL DEFAULT '[]',
+    evidence_count INTEGER DEFAULT 0,
+    agent_artifacts_json TEXT NOT NULL DEFAULT '[]',
+    fingerprint TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_investigations_updated
+    ON investigations(updated_at DESC);
 "#;
+
+/// Persisted investigation dossier (Zero-Gap P0).
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct InvestigationRecord {
+    pub id: String,
+    pub title: String,
+    #[serde(default)]
+    pub query: String,
+    #[serde(default)]
+    pub narrative: String,
+    #[serde(default)]
+    pub messages: Value,
+    #[serde(default)]
+    pub sources: Value,
+    #[serde(default)]
+    pub answer_blocks: Value,
+    #[serde(default)]
+    pub unverifiable_claims: Value,
+    #[serde(default)]
+    pub evidence_count: i64,
+    #[serde(default)]
+    pub agent_artifacts: Value,
+    #[serde(default)]
+    pub created_at: String,
+    #[serde(default)]
+    pub updated_at: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fingerprint: Option<String>,
+}
 
 pub struct CacheDb {
     root: PathBuf,
@@ -386,36 +445,66 @@ impl CacheDb {
         edges: &[Value],
         payload: Option<&Value>,
     ) {
-        let path = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
-        let Ok((mtime, size)) = file_sig(&path) else {
+        self.put_file_analyses(&[FileAnalysisWrite {
+            path: path.to_path_buf(),
+            engine: engine.to_string(),
+            line_count,
+            is_entry_point,
+            errors: errors.to_vec(),
+            entities: entities.to_vec(),
+            edges: edges.to_vec(),
+            payload: payload.cloned(),
+        }]);
+    }
+
+    /// Batch-write file analysis rows in a single SQLite transaction.
+    pub fn put_file_analyses(&self, items: &[FileAnalysisWrite]) {
+        if items.is_empty() {
+            return;
+        }
+        let Ok(mut conn) = self.conn() else {
             return;
         };
-        let Ok(conn) = self.conn() else { return };
-        let _ = conn.execute(
-            r#"INSERT INTO file_analysis(
-                file_path, engine, mtime, size_bytes, line_count, analyzed_at,
-                is_entry_point, errors_json, entities_json, edges_json, payload_json
-            ) VALUES(?,?,?,?,?,?,?,?,?,?,?)
-            ON CONFLICT(file_path) DO UPDATE SET
-                engine=excluded.engine, mtime=excluded.mtime, size_bytes=excluded.size_bytes,
-                line_count=excluded.line_count, analyzed_at=excluded.analyzed_at,
-                is_entry_point=excluded.is_entry_point, errors_json=excluded.errors_json,
-                entities_json=excluded.entities_json, edges_json=excluded.edges_json,
-                payload_json=excluded.payload_json"#,
-            params![
-                path.to_string_lossy().to_string(),
-                engine,
-                mtime,
-                size as i64,
-                line_count as i64,
-                Utc::now().to_rfc3339(),
-                is_entry_point as i32,
-                serde_json::to_string(errors).unwrap_or_else(|_| "[]".into()),
-                serde_json::to_string(entities).unwrap_or_else(|_| "[]".into()),
-                serde_json::to_string(edges).unwrap_or_else(|_| "[]".into()),
-                payload.map(|p| serde_json::to_string(p).unwrap_or_default()),
-            ],
-        );
+        let Ok(tx) = conn.transaction() else {
+            return;
+        };
+        for item in items {
+            let path = item
+                .path
+                .canonicalize()
+                .unwrap_or_else(|_| item.path.clone());
+            let Ok((mtime, size)) = file_sig(&path) else {
+                continue;
+            };
+            let _ = tx.execute(
+                r#"INSERT INTO file_analysis(
+                    file_path, engine, mtime, size_bytes, line_count, analyzed_at,
+                    is_entry_point, errors_json, entities_json, edges_json, payload_json
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?)
+                ON CONFLICT(file_path) DO UPDATE SET
+                    engine=excluded.engine, mtime=excluded.mtime, size_bytes=excluded.size_bytes,
+                    line_count=excluded.line_count, analyzed_at=excluded.analyzed_at,
+                    is_entry_point=excluded.is_entry_point, errors_json=excluded.errors_json,
+                    entities_json=excluded.entities_json, edges_json=excluded.edges_json,
+                    payload_json=excluded.payload_json"#,
+                params![
+                    path.to_string_lossy().to_string(),
+                    item.engine,
+                    mtime,
+                    size as i64,
+                    item.line_count as i64,
+                    Utc::now().to_rfc3339(),
+                    item.is_entry_point as i32,
+                    serde_json::to_string(&item.errors).unwrap_or_else(|_| "[]".into()),
+                    serde_json::to_string(&item.entities).unwrap_or_else(|_| "[]".into()),
+                    serde_json::to_string(&item.edges).unwrap_or_else(|_| "[]".into()),
+                    item.payload
+                        .as_ref()
+                        .map(|p| serde_json::to_string(p).unwrap_or_default()),
+                ],
+            );
+        }
+        let _ = tx.commit();
     }
 
     pub fn save_estate(&self, snapshot: &EstateSnapshot, index_fp: &str) {
@@ -565,12 +654,34 @@ impl CacheDb {
                             &row.get::<_, String>(7).unwrap_or_else(|_| "[]".into()),
                         )
                         .unwrap_or_default(),
+                        parse_warnings: Vec::new(),
                     },
                 ))
             })
             .ok()?;
         for (k, v) in file_rows.flatten() {
             files.insert(k, v);
+        }
+        // Recover parse_warnings from entity properties when estate_files has none.
+        for ent in entities.values() {
+            let Some(warnings) = ent.properties.get("parse_warnings").and_then(|v| v.as_array())
+            else {
+                continue;
+            };
+            let warnings: Vec<String> = warnings
+                .iter()
+                .filter_map(|v| v.as_str().map(str::to_string))
+                .collect();
+            if warnings.is_empty() {
+                continue;
+            }
+            for sf in &ent.source_files {
+                if let Some(rec) = files.get_mut(sf)
+                    && rec.parse_warnings.is_empty()
+                {
+                    rec.parse_warnings = warnings.clone();
+                }
+            }
         }
         let mut feedback = Vec::new();
         let mut fb_stmt = conn.prepare("SELECT * FROM estate_feedback").ok()?;
@@ -600,7 +711,7 @@ impl CacheDb {
             .and_then(|(s, _)| serde_json::from_str(s).ok())
             .unwrap_or_default();
         let built_at = stats_row.map(|(_, b)| b).unwrap_or_default();
-        Some(EstateSnapshot {
+        let mut snap = EstateSnapshot {
             root,
             entities,
             edges,
@@ -608,7 +719,11 @@ impl CacheDb {
             feedback,
             stats,
             built_at,
-        })
+            adjacency_out: HashMap::new(),
+            adjacency_in: HashMap::new(),
+        };
+        snap.rebuild_adjacency();
+        Some(snap)
     }
 
     pub fn clear_estate(&self) {
@@ -884,4 +999,270 @@ impl CacheDb {
         let errors: Vec<String> = serde_json::from_str(&row.1).unwrap_or_default();
         Some((summaries, errors))
     }
+
+    fn map_investigation_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<InvestigationRecord> {
+        let messages_json: String = row.get(4)?;
+        let sources_json: String = row.get(5)?;
+        let answer_blocks_json: String = row.get(6)?;
+        let unverifiable_claims_json: String = row.get(7)?;
+        let agent_artifacts_json: String = row.get(9)?;
+        Ok(InvestigationRecord {
+            id: row.get(0)?,
+            title: row.get(1)?,
+            query: row.get(2)?,
+            narrative: row.get(3)?,
+            messages: serde_json::from_str(&messages_json).unwrap_or(json!([])),
+            sources: serde_json::from_str(&sources_json).unwrap_or(json!([])),
+            answer_blocks: serde_json::from_str(&answer_blocks_json).unwrap_or(json!([])),
+            unverifiable_claims: serde_json::from_str(&unverifiable_claims_json)
+                .unwrap_or(json!([])),
+            evidence_count: row.get(8)?,
+            agent_artifacts: serde_json::from_str(&agent_artifacts_json).unwrap_or(json!([])),
+            fingerprint: row.get(10)?,
+            created_at: row.get(11)?,
+            updated_at: row.get(12)?,
+        })
+    }
+
+    pub fn list_investigations(&self) -> Result<Vec<InvestigationRecord>, String> {
+        let conn = self.conn().map_err(|e| e.to_string())?;
+        let mut stmt = conn
+            .prepare(
+                r#"SELECT id, title, query, narrative, messages_json, sources_json,
+                          answer_blocks_json, unverifiable_claims_json, evidence_count,
+                          agent_artifacts_json, fingerprint, created_at, updated_at
+                   FROM investigations
+                   ORDER BY updated_at DESC"#,
+            )
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map([], Self::map_investigation_row)
+            .map_err(|e| e.to_string())?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row.map_err(|e| e.to_string())?);
+        }
+        Ok(out)
+    }
+
+    pub fn get_investigation(&self, id: &str) -> Result<Option<InvestigationRecord>, String> {
+        let conn = self.conn().map_err(|e| e.to_string())?;
+        let mut stmt = conn
+            .prepare(
+                r#"SELECT id, title, query, narrative, messages_json, sources_json,
+                          answer_blocks_json, unverifiable_claims_json, evidence_count,
+                          agent_artifacts_json, fingerprint, created_at, updated_at
+                   FROM investigations WHERE id=?1"#,
+            )
+            .map_err(|e| e.to_string())?;
+        let mut rows = stmt
+            .query_map(params![id], Self::map_investigation_row)
+            .map_err(|e| e.to_string())?;
+        match rows.next() {
+            Some(Ok(rec)) => Ok(Some(rec)),
+            Some(Err(e)) => Err(e.to_string()),
+            None => Ok(None),
+        }
+    }
+
+    pub fn upsert_investigation(
+        &self,
+        record: &InvestigationRecord,
+    ) -> Result<InvestigationRecord, String> {
+        let conn = self.conn().map_err(|e| e.to_string())?;
+        let now = Utc::now().to_rfc3339();
+        let existing = self.get_investigation(&record.id)?;
+        let created_at = existing
+            .as_ref()
+            .map(|e| e.created_at.clone())
+            .unwrap_or_else(|| {
+                if record.created_at.is_empty() {
+                    now.clone()
+                } else {
+                    record.created_at.clone()
+                }
+            });
+        let updated_at = now;
+        conn.execute(
+            r#"INSERT INTO investigations(
+                    id, title, query, narrative, messages_json, sources_json,
+                    answer_blocks_json, unverifiable_claims_json, evidence_count,
+                    agent_artifacts_json, fingerprint, created_at, updated_at
+               ) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13)
+               ON CONFLICT(id) DO UPDATE SET
+                    title=excluded.title,
+                    query=excluded.query,
+                    narrative=excluded.narrative,
+                    messages_json=excluded.messages_json,
+                    sources_json=excluded.sources_json,
+                    answer_blocks_json=excluded.answer_blocks_json,
+                    unverifiable_claims_json=excluded.unverifiable_claims_json,
+                    evidence_count=excluded.evidence_count,
+                    agent_artifacts_json=excluded.agent_artifacts_json,
+                    fingerprint=excluded.fingerprint,
+                    updated_at=excluded.updated_at"#,
+            params![
+                record.id,
+                record.title,
+                record.query,
+                record.narrative,
+                serde_json::to_string(&record.messages).unwrap_or_else(|_| "[]".into()),
+                serde_json::to_string(&record.sources).unwrap_or_else(|_| "[]".into()),
+                serde_json::to_string(&record.answer_blocks).unwrap_or_else(|_| "[]".into()),
+                serde_json::to_string(&record.unverifiable_claims).unwrap_or_else(|_| "[]".into()),
+                record.evidence_count,
+                serde_json::to_string(&record.agent_artifacts).unwrap_or_else(|_| "[]".into()),
+                record.fingerprint,
+                created_at,
+                updated_at,
+            ],
+        )
+        .map_err(|e| e.to_string())?;
+        self.get_investigation(&record.id)?
+            .ok_or_else(|| "Failed to read investigation after upsert".into())
+    }
+
+    pub fn delete_investigation(&self, id: &str) -> Result<bool, String> {
+        let conn = self.conn().map_err(|e| e.to_string())?;
+        let n = conn
+            .execute("DELETE FROM investigations WHERE id=?1", params![id])
+            .map_err(|e| e.to_string())?;
+        Ok(n > 0)
+    }
+
+    /// Build a markdown dossier string and suggested filename for an investigation.
+    pub fn export_investigation_markdown(
+        &self,
+        id: &str,
+    ) -> Result<Option<(String, String)>, String> {
+        let Some(rec) = self.get_investigation(id)? else {
+            return Ok(None);
+        };
+        Ok(Some(investigation_to_markdown(&rec)))
+    }
+}
+
+fn json_array_len(value: &Value) -> usize {
+    value.as_array().map(|a| a.len()).unwrap_or(0)
+}
+
+fn investigation_to_markdown(rec: &InvestigationRecord) -> (String, String) {
+    let mut md = String::new();
+    md.push_str(&format!("# {}\n\n", rec.title));
+    md.push_str(&format!("**Query:** {}\n\n", rec.query));
+    md.push_str(&format!("**Created:** {}\n", rec.created_at));
+    md.push_str(&format!("**Updated:** {}\n", rec.updated_at));
+    md.push_str(&format!("**Evidence count:** {}\n", rec.evidence_count));
+    if let Some(fp) = &rec.fingerprint {
+        if !fp.is_empty() {
+            md.push_str(&format!("**Fingerprint:** `{fp}`\n"));
+        }
+    }
+    md.push('\n');
+
+    if !rec.narrative.trim().is_empty() {
+        md.push_str("## Narrative\n\n");
+        md.push_str(rec.narrative.trim());
+        md.push_str("\n\n");
+    }
+
+    md.push_str("## Messages\n\n");
+    if let Some(msgs) = rec.messages.as_array() {
+        if msgs.is_empty() {
+            md.push_str("_No messages._\n\n");
+        } else {
+            for (i, msg) in msgs.iter().enumerate() {
+                let role = msg
+                    .get("role")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("unknown");
+                let content = msg.get("content").and_then(|v| v.as_str()).unwrap_or("");
+                md.push_str(&format!("### {}. {}\n\n", i + 1, role));
+                md.push_str(content);
+                md.push_str("\n\n");
+            }
+        }
+    } else {
+        md.push_str("_No messages._\n\n");
+    }
+
+    md.push_str("## Citations / Sources\n\n");
+    if let Some(sources) = rec.sources.as_array() {
+        if sources.is_empty() {
+            md.push_str("_None._\n\n");
+        } else {
+            for s in sources {
+                let kind = s.get("kind").and_then(|v| v.as_str()).unwrap_or("source");
+                let label = s.get("label").and_then(|v| v.as_str()).unwrap_or("");
+                let detail = s.get("detail").and_then(|v| v.as_str()).unwrap_or("");
+                if detail.is_empty() {
+                    md.push_str(&format!("- **{kind}:** {label}\n"));
+                } else {
+                    md.push_str(&format!("- **{kind}:** {label} — {detail}\n"));
+                }
+            }
+            md.push('\n');
+        }
+    } else {
+        md.push_str("_None._\n\n");
+    }
+
+    md.push_str("## Unverifiable Claims\n\n");
+    if let Some(claims) = rec.unverifiable_claims.as_array() {
+        if claims.is_empty() {
+            md.push_str("_None._\n\n");
+        } else {
+            for c in claims {
+                let claim = c.get("claim").and_then(|v| v.as_str()).unwrap_or("");
+                let reason = c.get("reason").and_then(|v| v.as_str()).unwrap_or("");
+                md.push_str(&format!("- `{claim}` — {reason}\n"));
+            }
+            md.push('\n');
+        }
+    } else {
+        md.push_str("_None._\n\n");
+    }
+
+    if json_array_len(&rec.answer_blocks) > 0 {
+        md.push_str("## Answer Blocks\n\n");
+        md.push_str("```json\n");
+        md.push_str(
+            &serde_json::to_string_pretty(&rec.answer_blocks).unwrap_or_else(|_| "[]".into()),
+        );
+        md.push_str("\n```\n\n");
+    }
+
+    if json_array_len(&rec.agent_artifacts) > 0 {
+        md.push_str("## Agent Artifacts\n\n");
+        md.push_str("```json\n");
+        md.push_str(
+            &serde_json::to_string_pretty(&rec.agent_artifacts).unwrap_or_else(|_| "[]".into()),
+        );
+        md.push_str("\n```\n\n");
+    }
+
+    let slug: String = rec
+        .title
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() {
+                c.to_ascii_lowercase()
+            } else if c.is_whitespace() || c == '-' || c == '_' {
+                '-'
+            } else {
+                '_'
+            }
+        })
+        .collect::<String>()
+        .trim_matches('-')
+        .chars()
+        .take(48)
+        .collect();
+    let slug = if slug.is_empty() {
+        "investigation".to_string()
+    } else {
+        slug
+    };
+    let filename = format!("{slug}-{}.md", &rec.id[..rec.id.len().min(8)]);
+    (md, filename)
 }

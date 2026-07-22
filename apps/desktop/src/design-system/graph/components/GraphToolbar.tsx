@@ -124,6 +124,19 @@ export function GraphToolbar({
         >
           Expert
         </button>
+        <button
+          type="button"
+          title="I/O lens — file and table read/write edges"
+          onClick={() => handleViewModeChange("io")}
+          className={cn(
+            "rounded-md px-2.5 py-1 text-[10px] font-semibold transition-colors",
+            viewMode === "io"
+              ? "bg-overlay-muted text-cx-text ring-1 ring-overlay-strong"
+              : "text-cx-muted hover:text-cx-text",
+          )}
+        >
+          I/O
+        </button>
       </div>
 
       {viewMode === "guide" && totalCount > visibleCount && (

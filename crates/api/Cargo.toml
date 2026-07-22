@@ -26,6 +26,8 @@ reliq-agents = { workspace = true }
 reliq-memory = { workspace = true }
 reliq-planner = { workspace = true }
 reliq-core = { workspace = true }
+reliq-auth = { workspace = true }
+reliq-document-ingestion = { workspace = true }
 tokio = { workspace = true }
 
 [dev-dependencies]
