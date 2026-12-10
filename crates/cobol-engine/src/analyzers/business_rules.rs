@@ -41,15 +41,15 @@ fn describe_if(cond: &str, paragraph: Option<&str>) -> String {
     let ctx = paragraph.map(|p| format!(" in {p}")).unwrap_or_default();
     format!(
         "Business condition{ctx}: {}",
-        &cond.chars().take(80).collect::<String>()
+        cond.chars().take(80).collect::<String>()
     )
 }
 
 fn describe_evaluate(subject: &str, when: &str) -> String {
     format!(
         "Evaluate {} when {}",
-        &subject.chars().take(40).collect::<String>(),
-        &when.chars().take(40).collect::<String>()
+        subject.chars().take(40).collect::<String>(),
+        when.chars().take(40).collect::<String>()
     )
 }
 
