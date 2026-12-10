@@ -30,7 +30,7 @@ const EMPTY: MainframeConnectionConfig = {
 export function MainframeConnectionDialog({
   open,
   title = "Mainframe connection",
-  description = "Enter TN3270 and FTP credentials for your LPAR or emulator.",
+  description = "Enter TN3270 and FTP credentials. Your password is kept for this app session.",
   initial,
   submitLabel = "Connect",
   overlay = "panel",

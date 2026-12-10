@@ -15,13 +15,14 @@ export function loadStoredMainframeConnection(): MainframeConnectionConfig | nul
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as MainframeConnectionConfig;
+    if (Object.hasOwn(parsed, "password")) saveStoredMainframeConnection(parsed);
     if (!parsed.host?.trim() || !parsed.user?.trim()) return null;
     return {
       host: parsed.host,
       tn3270Port: Number(parsed.tn3270Port) || 3270,
       ftpPort: Number(parsed.ftpPort) || 2121,
       user: parsed.user,
-      password: parsed.password ?? "",
+      password: "",
     };
   } catch {
     return null;
@@ -29,7 +30,8 @@ export function loadStoredMainframeConnection(): MainframeConnectionConfig | nul
 }
 
 export function saveStoredMainframeConnection(config: MainframeConnectionConfig) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
+  const { host, tn3270Port, ftpPort, user } = config;
+  localStorage.setItem(STORAGE_KEY, JSON.stringify({ host, tn3270Port, ftpPort, user }));
 }
 
 export function clearStoredMainframeConnection() {
