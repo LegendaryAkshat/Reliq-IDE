@@ -6,7 +6,7 @@ RELIQ is an AI-native engineering platform and IDE for IBM Mainframe ecosystems.
 
 [Try the browser demo](https://legendaryakshat.github.io/Reliq-IDE/) to explore a sample COBOL payroll system, trace change impact, and export a Markdown investigation. The demo runs in your browser with no installation or account.
 
-[![Animated TAXCALC walkthrough showing program selection, NETPAY and PAYRUN impact, and Markdown export](assets/reliq-taxcalc-walkthrough.gif)](https://legendaryakshat.github.io/Reliq-IDE/)
+[![Animated TAXCALC walkthrough showing the dependency graph, a click through to highlighted COBOL source, and the Markdown report export](assets/reliq-taxcalc-walkthrough.gif)](https://legendaryakshat.github.io/Reliq-IDE/)
 
 ## Current Capabilities
 
