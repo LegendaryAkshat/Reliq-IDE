@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { GitBranch, Loader2, Radar } from "lucide-react";
 import { api } from "@/api/client";
 import { PanelScrollArea } from "@/design-system/PanelScrollArea";
@@ -75,8 +75,27 @@ function CoverageBanner({ data }: { data: Record<string, unknown> | undefined })
 
 export function ImpactWorkspace() {
   const projectId = useWorkspaceStore((s) => s.projectId)!;
+  const estate = useQuery({
+    queryKey: ["impact-estate-status", projectId],
+    queryFn: () => api.estateStatus(projectId),
+    enabled: Boolean(projectId),
+    refetchInterval: 5000,
+  });
   const setGraphCenter = useWorkspaceStore((s) => s.setGraphCenter);
   const setActiveWorkspace = useWorkspaceStore((s) => s.setActiveWorkspace);
+
+  const estateStatus = estate.data;
+  const indexStatus = estate.isError
+    ? "Index status unavailable"
+    : estateStatus?.build_error
+      ? "Index build failed"
+      : estateStatus?.building
+        ? `Indexing estate (${estateStatus.progress_pct}%)`
+        : estateStatus?.built
+          ? `${estateStatus.entity_count.toLocaleString()} indexed entities`
+          : estateStatus
+            ? "Estate index has not been built"
+            : "Checking estate index";
 
   const [tab, setTab] = useState<TabId>("impact");
   const [entityType, setEntityType] = useState<string>("program");
@@ -272,6 +291,9 @@ export function ImpactWorkspace() {
 
           {data && (
             <div className="space-y-3">
+              <p role="status" className="px-4 py-2 text-xs text-cx-muted">
+            {indexStatus}. Index size does not establish dependency coverage.
+          </p>
               <CoverageBanner data={data} />
               <p className="text-sm text-cx-muted mb-2">
                 {Object.entries(summary)
