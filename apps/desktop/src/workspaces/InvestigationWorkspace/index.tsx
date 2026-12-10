@@ -81,6 +81,16 @@ function formatImpactSummary(programName: string, data: Record<string, unknown>)
       lines.push(`- ${name} [${kind}]${depth}`);
     }
   }
+  const tests = data.test_recommendations as
+    | { name?: string; kind?: string; reason?: string }[]
+    | undefined;
+  if (tests?.length) {
+    lines.push("", "Recommended regression tests:");
+    for (const test of tests) {
+      lines.push(`- ${test.name || test.kind || "Regression test"}${test.reason ? `: ${test.reason}` : ""}`);
+    }
+  }
+
   return lines.join("\n");
 }
 

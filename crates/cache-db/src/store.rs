@@ -1166,6 +1166,11 @@ fn investigation_to_markdown(rec: &InvestigationRecord) -> (String, String) {
         md.push_str("\n\n");
     }
 
+    md.push_str("## Review checklist\n\n");
+    md.push_str("- Confirm the analyzed source revision against the proposed change.\n");
+    md.push_str("- Check unresolved dependencies and any reported analysis limits.\n");
+    md.push_str("- Verify claims against the cited sources and confirm regression test coverage.\n\n");
+
     md.push_str("## Messages\n\n");
     if let Some(msgs) = rec.messages.as_array() {
         if msgs.is_empty() {
