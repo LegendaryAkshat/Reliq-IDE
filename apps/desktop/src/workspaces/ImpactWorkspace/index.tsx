@@ -297,6 +297,8 @@ export function ImpactWorkspace() {
             {estateStatus?.indexed_at
               ? ` Last indexed ${new Date(estateStatus.indexed_at).toLocaleString()}.`
               : " Last index time unavailable."}
+            {estateStatus?.unresolved_dependencies != null &&
+              ` ${estateStatus.unresolved_dependencies.toLocaleString()} dependencies lack an indexed target.`}
           </p>
               <CoverageBanner data={data} />
               <p className="text-sm text-cx-muted mb-2">

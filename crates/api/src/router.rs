@@ -496,6 +496,7 @@ fn handle_estate_status(
     Ok(json!({
         "project_id": project_id,
         "entity_count": entity_count,
+        "unresolved_dependencies": store.as_ref().map(|s| s.unresolved_dependency_count()),
         "indexed_at": store.as_ref().map(|s| s.built_at.as_str()).filter(|v| !v.is_empty()),
         "cache": stats,
         "built": entity_count > 0,

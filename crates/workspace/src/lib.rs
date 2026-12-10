@@ -239,6 +239,16 @@ impl EstateSnapshot {
         }
     }
 
+    /// Count graph edges whose target has no indexed definition.
+    pub fn unresolved_dependency_count(&self) -> usize {
+        self.edges.iter().filter(|edge| {
+            self.entities.get(&edge.to_id).is_none_or(|target| {
+                matches!(target.kind.as_str(), "program" | "copybook" | "procedure")
+                    && target.source_files.is_empty()
+            })
+        }).count()
+    }
+
     /// Rebuild `adjacency_out` / `adjacency_in` from `edges` for O(1) neighbor lookups.
     pub fn rebuild_adjacency(&mut self) {
         self.adjacency_out.clear();

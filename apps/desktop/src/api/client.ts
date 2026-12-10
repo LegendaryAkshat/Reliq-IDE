@@ -598,6 +598,7 @@ export const api = {
       current_file: string;
       build_error: string;
       indexed_at?: string | null;
+      unresolved_dependencies?: number | null;
     }>(`/v1/projects/${projectId}/estate/status`),
 
   entryProgram: (projectId: string) =>
