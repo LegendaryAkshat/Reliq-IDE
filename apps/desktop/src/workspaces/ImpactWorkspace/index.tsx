@@ -293,7 +293,10 @@ export function ImpactWorkspace() {
           {data && (
             <div className="space-y-3">
               <p role="status" className="px-4 py-2 text-xs text-cx-muted">
-            {indexStatus}. Index size does not establish dependency coverage.
+            {indexStatus}.
+            {estateStatus?.indexed_at
+              ? ` Last indexed ${new Date(estateStatus.indexed_at).toLocaleString()}.`
+              : " Last index time unavailable."}
           </p>
               <CoverageBanner data={data} />
               <p className="text-sm text-cx-muted mb-2">

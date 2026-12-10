@@ -597,6 +597,7 @@ export const api = {
       progress_pct: number;
       current_file: string;
       build_error: string;
+      indexed_at?: string | null;
     }>(`/v1/projects/${projectId}/estate/status`),
 
   entryProgram: (projectId: string) =>
