@@ -4,6 +4,8 @@
 
 RELIQ is an AI-native engineering platform and IDE for IBM Mainframe ecosystems. The desktop app indexes local code estates, builds dependency graphs, and overlays Graph RAG investigation on top of a full developer shell with Monaco editing, terminal emulation, and 17 workspaces.
 
+[Try the browser demo](https://legendaryakshat.github.io/Reliq-IDE/) to explore a sample COBOL payroll system, trace change impact, and export a Markdown investigation. The demo runs in your browser with no installation or account.
+
 ## Current Capabilities
 
 - **Local estate indexing** — COBOL/JCL static analysis, SQLite cache, dependency property graphs
