@@ -1,9 +1,7 @@
 * text=auto eol=lf
-
 *.rs linguist-language=Rust
 *.tsx linguist-language=TypeScript
 *.ts linguist-language=TypeScript
-
 *.png binary
 *.jpg binary
 *.jpeg binary
@@ -11,5 +9,5 @@
 *.ico binary
 *.woff binary
 *.woff2 binary
-
 Cargo.lock merge=union
+crates/lib3270-ffi/lib3270.dll filter=lfs diff=lfs merge=lfs -text
