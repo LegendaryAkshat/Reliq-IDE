@@ -17,7 +17,7 @@
     <section class="intro" aria-labelledby="title">
       <p class="eyebrow">INTERACTIVE BROWSER DEMO</p>
       <h1 id="title">Trace a COBOL change.</h1>
-      <p>Explore a sample payroll system. Select a program to see who calls it, what it calls, and which programs might be affected by a change.</p>
+      <p>Explore a sample payroll system. Select a program in the dependency graph to see who calls it, what it calls, and which programs might be affected by a change.</p>
     </section>
     <section class="workspace" aria-label="Sample payroll investigation">
       <nav class="panel files" aria-label="Sample programs">
@@ -25,8 +25,21 @@
         <div id="programs"></div>
       </nav>
       <section class="panel trace" aria-labelledby="program">
+        <section class="graph" aria-labelledby="graph-title">
+          <h2 id="graph-title">Dependency graph</h2>
+          <p id="graph-help" class="muted">Arrows point from caller to callee. Select a program to trace its impact.</p>
+          <div id="graph-stage" class="graph-stage" role="group" aria-label="Payroll program graph" aria-describedby="graph-help">
+            <canvas id="graph-edges" aria-hidden="true"></canvas>
+          </div>
+          <ul class="graph-legend" aria-label="Graph legend">
+            <li><span class="legend-selected"></span> Selected</li>
+            <li><span class="legend-impact"></span> Affected caller</li>
+            <li><span class="legend-unresolved"></span> Unresolved target</li>
+          </ul>
+        </section>
         <p class="eyebrow">SELECTED PROGRAM</p>
         <h2 id="program"></h2>
+        <p id="selection-summary" class="sr-only" role="status"></p>
         <div class="dependencies">
           <section><h3>Called by</h3><ul id="callers"></ul></section>
           <section><h3>Calls</h3><ul id="calls"></ul></section>

@@ -32,6 +32,30 @@ h1 { font-size: clamp(2.4rem, 6vw, 5rem); letter-spacing: -.065em; line-height: 
 h2 { font-size: 1.25rem; margin: 0 0 .75rem; }
 h3 { font-size: .94rem; margin: 0 0 .4rem; }
 .trace h2 { margin: .4rem 0 1.25rem; font-size: clamp(1.6rem, 4vw, 2.3rem); font-family: ui-monospace, monospace; }
+.trace .graph h2 { font: inherit; font-weight: 750; font-size: 1.25rem; margin: 0 0 .35rem; }
+.graph { margin-bottom: 1.25rem; }
+.graph-stage {
+  position: relative; height: 18rem; border: 1px solid var(--line); border-radius: .6rem;
+  background: radial-gradient(circle, #344054 1px, transparent 1px) 0 0 / 18px 18px, var(--bg);
+}
+#graph-edges { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.graph-node {
+  position: absolute; transform: translate(-50%, -50%); min-height: 2.75rem;
+  display: grid; place-items: center; padding: .45rem clamp(.25rem, 1vw, .65rem);
+  border: 1px solid #526783; border-radius: .4rem; background: #1b2636; color: var(--ink);
+  white-space: nowrap; font: 700 clamp(.7rem, 2.5vw, .88rem)/1.2 ui-monospace, monospace;
+}
+.graph-node:hover:not(.unresolved) { border-color: var(--accent); }
+.graph-node[aria-pressed="true"] { border-color: var(--accent); background: #16413f; color: #c9fff5; }
+.graph-node.affected { border-color: #f2bf79; background: #362b20; color: #ffdfb3; }
+.graph-node.unresolved { border-style: dashed; color: var(--muted); background: var(--bg); }
+.graph-legend { display: flex; flex-wrap: wrap; gap: .35rem .9rem; margin-top: .5rem; font-size: .85rem; color: var(--muted); }
+.graph-legend li { display: inline-flex; align-items: center; gap: .4rem; margin: 0; }
+.graph-legend span { width: .7rem; height: .7rem; border-radius: .18rem; border: 1px solid; }
+.legend-selected { color: var(--accent); background: #16413f; }
+.legend-impact { color: #f2bf79; background: #362b20; }
+.graph-legend .legend-unresolved { border-style: dashed; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .workspace { display: grid; grid-template-columns: 12rem minmax(0, 1fr) minmax(16rem, 20rem); gap: 1rem; }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: .85rem; padding: 1.25rem; min-width: 0; }
 .dependencies { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; margin-bottom: 1.25rem; }
