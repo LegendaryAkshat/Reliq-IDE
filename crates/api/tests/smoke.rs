@@ -566,8 +566,8 @@ fn chat_hybrid_mode_without_key() {
     .expect("chat");
     assert_eq!(
         chat["rag_mode"].as_str(),
-        Some("hybrid"),
-        "expected hybrid rag_mode without API key when lexical index exists: {chat}"
+        Some("hybrid+evidence"),
+        "expected evidence-backed hybrid retrieval without API key when lexical index exists: {chat}"
     );
 }
 
