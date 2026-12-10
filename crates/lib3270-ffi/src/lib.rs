@@ -1319,6 +1319,7 @@ mod tests {
     use super::*;
 
     #[test]
+    #[cfg(target_os = "windows")]
     fn test_load_and_init() {
         // Load the API dynamically from extracted bytes
         let api = Lib3270Api::load().expect("Failed to load DLL");
