@@ -7,10 +7,7 @@ const host = process.env.TAURI_DEV_HOST;
 
 export default defineConfig({
   plugins: [
-    react({
-      // Skip react-refresh Babel pass in production builds.
-      babel: process.env.NODE_ENV === 'development' ? undefined : false,
-    }),
+    react(),
     tailwindcss(),
   ],
   resolve: {
