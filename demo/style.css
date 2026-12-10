@@ -77,7 +77,7 @@ h3 { font-size: .94rem; margin: 0 0 .4rem; }
 .legend-impact { color: #f2bf79; background: #362b20; }
 .graph-legend .legend-unresolved { border-style: dashed; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.workspace { grid-template-columns: 11rem minmax(0, 1fr) minmax(17rem, 22rem); }
+.workspace { display: grid; grid-template-columns: 11rem minmax(0, 1fr) minmax(17rem, 22rem); gap: 1rem; }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: .85rem; padding: 1.25rem; min-width: 0; }
 .walkthrough-action { padding: .65rem 1rem; border-radius: .42rem; border: 1px solid var(--accent); color: #071e21; background: var(--accent); font-weight: 750; }
 .walkthrough-action:hover { background: #bbf8ee; }
