@@ -1158,10 +1158,10 @@ fn investigation_to_markdown(rec: &InvestigationRecord) -> (String, String) {
     md.push_str(&format!("**Created:** {}\n", rec.created_at));
     md.push_str(&format!("**Updated:** {}\n", rec.updated_at));
     md.push_str(&format!("**Evidence count:** {}\n", rec.evidence_count));
-    if let Some(fp) = &rec.fingerprint {
-        if !fp.is_empty() {
-            md.push_str(&format!("**Fingerprint:** `{fp}`\n"));
-        }
+    if let Some(fp) = &rec.fingerprint
+        && !fp.is_empty()
+    {
+        md.push_str(&format!("**Fingerprint:** `{fp}`\n"));
     }
     md.push('\n');
 

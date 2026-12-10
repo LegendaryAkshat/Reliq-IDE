@@ -159,17 +159,16 @@ async fn api_dispatch(
                 || path.ends_with("/impact/field")
                 || path.ends_with("/impact_analysis")
                 || path.ends_with("/agents/execute"))
+            && let Err(e) = reliq_auth::require_role(&claims, reliq_auth::Role::Analyst)
         {
-            if let Err(e) = reliq_auth::require_role(&claims, reliq_auth::Role::Analyst) {
-                reliq_auth::append_event(
-                    "rbac_denied",
-                    &actor,
-                    &path,
-                    json!({ "required": "analyst", "error": e.to_string() }),
-                    "denied",
-                );
-                return Err(e.into());
-            }
+            reliq_auth::append_event(
+                "rbac_denied",
+                &actor,
+                &path,
+                json!({ "required": "analyst", "error": e.to_string() }),
+                "denied",
+            );
+            return Err(e.into());
         }
     }
 

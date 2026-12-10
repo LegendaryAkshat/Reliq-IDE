@@ -4,6 +4,7 @@
 //! The HTTP server (`apps/server`) reads `RELIQ_CORS_ORIGIN`:
 //! - unset / `*` — allow any origin (dev-friendly; avoid in production)
 //! - comma-separated origins — allow only those origins
+//!
 //! Production deployments should set an explicit origin list.
 
 mod audit;

@@ -31,7 +31,7 @@ impl AgentRegistry {
         self.register(Arc::new(DependencyAnalysisAgent::default()));
         self.register(Arc::new(RootCauseAnalysisAgent::default()));
         self.register(Arc::new(ImpactAnalysisAgent::default()));
-        self.register(Arc::new(ModernizationAssessmentAgent::default()));
+        self.register(Arc::new(ModernizationAssessmentAgent));
     }
 
     /// Registers a new agent in the registry.

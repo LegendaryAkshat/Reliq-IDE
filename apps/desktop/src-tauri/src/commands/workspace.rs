@@ -12,10 +12,10 @@ pub fn get_workspace_status() -> WorkspaceStatusResponse {
     #[cfg(feature = "full-local")]
     {
         let service = reliq_workspace::create_service();
-        return WorkspaceStatusResponse {
+        WorkspaceStatusResponse {
             status: service.status().to_string(),
             workspace_name: String::from("default"),
-        };
+        }
     }
     #[cfg(not(feature = "full-local"))]
     {

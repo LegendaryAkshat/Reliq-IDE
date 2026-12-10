@@ -92,9 +92,9 @@ async fn call_codebase_api(
     #[cfg(feature = "full-local")]
     {
         use reliq_api::dispatch;
-        return tauri::async_runtime::spawn_blocking(move || dispatch(method, path, query, body))
+        tauri::async_runtime::spawn_blocking(move || dispatch(method, path, query, body))
             .await
-            .map_err(|e| format!("API worker panicked: {e}"))?;
+            .map_err(|e| format!("API worker panicked: {e}"))?
     }
 
     #[cfg(not(feature = "full-local"))]

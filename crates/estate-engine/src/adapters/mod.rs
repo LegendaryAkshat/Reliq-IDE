@@ -35,11 +35,11 @@ pub fn analyze_file_for_estate(path: &Path, ctx: &mut EngineContext<'_>) -> Adap
         }
         "jcl" => {
             let mut art = from_jcl(analyze_jcl_for_estate(path, Some(ctx.jcl)));
-            if let Ok(content) = std::fs::read_to_string(path) {
-                if content.to_uppercase().contains("DEFINE CLUSTER") {
-                    let idcams = analyze_idcams_for_estate(path, &content);
-                    merge_adapter(&mut art, idcams);
-                }
+            if let Ok(content) = std::fs::read_to_string(path)
+                && content.to_uppercase().contains("DEFINE CLUSTER")
+            {
+                let idcams = analyze_idcams_for_estate(path, &content);
+                merge_adapter(&mut art, idcams);
             }
             art
         }

@@ -38,7 +38,7 @@ pub fn get_diagnostics() -> DiagnosticsResponse {
 fn workspace_service_status() -> String {
     #[cfg(feature = "full-local")]
     {
-        return reliq_workspace::create_service().status().to_string();
+        reliq_workspace::create_service().status().to_string()
     }
     #[cfg(not(feature = "full-local"))]
     {

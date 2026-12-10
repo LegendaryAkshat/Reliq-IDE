@@ -525,6 +525,7 @@ fn build_node_json(
 }
 
 /// Ranked neighbor expansion for progressive graph loading (seed / local / global).
+#[allow(clippy::too_many_arguments)]
 pub fn build_ranked_neighbors(
     store: &EstateSnapshot,
     root: &Path,
@@ -564,9 +565,7 @@ pub fn build_ranked_neighbors(
         _ => vec![focus_id.clone()],
     };
 
-    let base_visible: HashSet<String> = if expand_mode == "seed" && visible_ids.is_empty() {
-        HashSet::from([focus_id.clone()])
-    } else if visible_ids.is_empty() {
+    let base_visible: HashSet<String> = if visible_ids.is_empty() {
         HashSet::from([focus_id.clone()])
     } else {
         visible_ids.clone()

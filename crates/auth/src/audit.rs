@@ -96,7 +96,7 @@ pub fn list_events(limit: usize) -> Vec<AuditEvent> {
     let reader = BufReader::new(file);
     let mut events: Vec<AuditEvent> = reader
         .lines()
-        .filter_map(|l| l.ok())
+        .map_while(Result::ok)
         .filter_map(|line| serde_json::from_str(&line).ok())
         .collect();
     if events.len() > limit {
@@ -135,7 +135,7 @@ pub fn oidc_status() -> OidcStatus {
 /// accept any valid JWT (handshake itself is stubbed). Returns Ok when OIDC is not configured.
 pub fn enforce_oidc_stub(claims_features: &[String]) -> Result<(), crate::AuthError> {
     let status = oidc_status();
-    if !status.issuer.is_some() {
+    if status.issuer.is_none() {
         return Ok(());
     }
     // Minimum stub: require RELIQ_OIDC_CLIENT_ID to be present (already checked via oidc_configured
