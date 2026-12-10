@@ -325,6 +325,10 @@ mod tests {
         assert_eq!(reg.name, "TestProject");
         assert_eq!(reg.status, "active");
 
+        // The API populates the index before reading workspace status.
+        let index = service.reindex(&reg.project_id, None).unwrap();
+        set_project_index(&reg.project_id, index, Vec::new());
+
         // 2. Get workspace status
         let ws = service.get_workspace(&reg.project_id).unwrap();
         assert_eq!(ws.project_id, reg.project_id);
