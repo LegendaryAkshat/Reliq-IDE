@@ -40,28 +40,33 @@ export function indexSample(programs) {
   ]));
   const callers = target => Object.keys(calls).filter(name =>
     calls[name].some(call => call.target === target));
-  const affected = target => {
-    const visited = new Set([target]);
+  const impactPaths = target => {
+    const paths = new Map([[target, []]]);
     const queue = [target];
     for (const current of queue) {
       for (const name of callers(current)) {
-        if (!visited.has(name)) {
-          visited.add(name);
+        if (!paths.has(name)) {
+          const call = calls[name].find(edge => edge.target === current);
+          paths.set(name, [{ caller: name, ...call }, ...paths.get(current)]);
           queue.push(name);
         }
       }
     }
-    return queue.slice(1);
+    paths.delete(target);
+    return paths;
   };
+  const affected = target => [...impactPaths(target).keys()];
   const unresolved = Object.values(calls).flat().filter(call => !Object.hasOwn(programs, call.target)).length;
-  return { calls, callers, affected, unresolved };
+  return { calls, callers, affected, impactPaths, unresolved };
 }
 
 export function investigationMarkdown(program, index, built, revision) {
   const dependencies = index.calls[program].map(({ target, line }) =>
     "- " + target + " (" + program + ".cbl:" + line + ")" +
     (Object.hasOwn(index.calls, target) ? "" : " — unresolved"));
-  const impacted = index.affected(program).map(name => "- " + name);
+  const impacted = [...index.impactPaths(program)].map(([name, path]) =>
+    "- " + name + " — " + path.map(edge =>
+      edge.caller + ".cbl:" + edge.line + " calls " + edge.target).join("; "));
   return [
     "# RELIQ investigation: " + program, "",
     "Sample payroll estate. Analysis covers literal CALL statements in the bundled COBOL source.", "",
