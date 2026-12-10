@@ -728,6 +728,15 @@ export function DependencyExplorerWorkspace() {
         leftOpen={leftOpen}
         center={
           <div className="relative flex h-full flex-col">
+            {validCenter?.kind === "program" && (
+              <button
+                type="button"
+                className="self-end px-4 py-2 text-xs text-interactive"
+                onClick={() => useWorkspaceStore.getState().setActiveWorkspace("impact")}
+              >
+                Assess impact of {validCenter.name}
+              </button>
+            )}
             {estateBuilding && hasEstateData && (
               <div className="shrink-0 border-b border-interactive/20 bg-interactive-muted px-4 py-2 text-xs text-interactive">
                 Re-indexing estate ({estateStatus?.progress_pct ?? "…"}%) — graph may update as indexing continues.

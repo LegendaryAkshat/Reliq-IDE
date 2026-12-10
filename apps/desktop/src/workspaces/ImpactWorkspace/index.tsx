@@ -99,7 +99,8 @@ export function ImpactWorkspace() {
 
   const [tab, setTab] = useState<TabId>("impact");
   const [entityType, setEntityType] = useState<string>("program");
-  const [name, setName] = useState("");
+  const graphCenter = useWorkspaceStore((s) => s.graphCenter);
+  const [name, setName] = useState(graphCenter?.kind === "program" ? graphCenter.name : "");
   const [radius, setRadius] = useState(3);
   const [fieldMode, setFieldMode] = useState(false);
   const [copybook, setCopybook] = useState("");
@@ -548,7 +549,15 @@ export function ImpactWorkspace() {
         variant="secondary"
         size="sm"
         className="w-full justify-start gap-2"
-        onClick={() => setActiveWorkspace("investigation")}
+        onClick={() => {
+          const subject = name.trim() || copybook.trim();
+          if (subject) {
+            useWorkspaceStore.getState().setInvestigationPrefill(
+              `What could a change to ${subject} affect? Cite the evidence, identify coverage gaps, and recommend tests.`,
+            );
+          }
+          setActiveWorkspace("investigation");
+        }}
       >
         Continue in Investigation
       </Button>
