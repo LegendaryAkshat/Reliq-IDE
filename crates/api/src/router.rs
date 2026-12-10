@@ -711,6 +711,34 @@ fn chat_context(
     (ws, root, index, store)
 }
 
+/// Attach metadata from the exact estate snapshot supplied to the chat engine.
+pub fn append_analysis_metadata(
+    sources: &mut Vec<reliq_ai::ChatSource>,
+    store: Option<&reliq_workspace::EstateSnapshot>,
+) {
+    let Some(store) = store.filter(|s| !s.built_at.is_empty()) else {
+        return;
+    };
+    for (label, detail) in [
+        (
+            "Analyzed index revision",
+            store.stats.get("analyzed_revision")
+                .and_then(Value::as_str)
+                .unwrap_or("Unavailable for this snapshot")
+                .to_string(),
+        ),
+        ("Index built at", store.built_at.clone()),
+        ("Unresolved dependencies", store.unresolved_dependency_count().to_string()),
+    ] {
+        sources.push(reliq_ai::ChatSource {
+            kind: "analysis_metadata".into(),
+            label: label.into(),
+            detail,
+            score: None,
+        });
+    }
+}
+
 fn handle_chat(
     project_id: &str,
     service: &reliq_workspace::WorkspaceService,
@@ -718,7 +746,7 @@ fn handle_chat(
 ) -> Result<Value, String> {
     let (message, hist, focus) = parse_chat_request(body);
     let (ws, root, index, store) = chat_context(project_id, service);
-    let resp = chat(
+    let mut resp = chat(
         &message,
         &hist,
         focus.as_ref(),
@@ -727,6 +755,7 @@ fn handle_chat(
         root.as_deref(),
         index.as_ref(),
     );
+    append_analysis_metadata(&mut resp.sources, store.as_deref());
     Ok(json!({
         "answer": resp.answer,
         "sources": resp.sources,
@@ -747,7 +776,7 @@ fn handle_chat_stream(
     let (message, hist, focus) = parse_chat_request(body);
     let (ws, root, index, store) = chat_context(project_id, service);
 
-    let stream = chat_stream(
+    let mut stream = chat_stream(
         &message,
         &hist,
         focus.as_ref(),
@@ -756,6 +785,7 @@ fn handle_chat_stream(
         root.as_deref(),
         index.as_ref(),
     );
+    append_analysis_metadata(&mut stream.sources, store.as_deref());
     let actions = extract_chat_actions(&stream.answer);
     let mut events: Vec<Value> = stream
         .tokens

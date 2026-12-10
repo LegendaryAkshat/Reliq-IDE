@@ -1166,6 +1166,21 @@ fn investigation_to_markdown(rec: &InvestigationRecord) -> (String, String) {
         md.push_str("\n\n");
     }
 
+    md.push_str("## Analysis snapshot\n\n");
+    let mut has_metadata = false;
+    if let Some(sources) = rec.sources.as_array() {
+        for source in sources.iter().filter(|s| s["kind"] == "analysis_metadata") {
+            if let (Some(label), Some(detail)) = (source["label"].as_str(), source["detail"].as_str()) {
+                md.push_str(&format!("- **{label}:** {detail}\n"));
+                has_metadata = true;
+            }
+        }
+    }
+    if !has_metadata {
+        md.push_str("Snapshot metadata was not recorded for this investigation.\n");
+    }
+    md.push('\n');
+
     md.push_str("## Review checklist\n\n");
     md.push_str("- Confirm the analyzed source revision against the proposed change.\n");
     md.push_str("- Check unresolved dependencies and any reported analysis limits.\n");
@@ -1196,7 +1211,7 @@ fn investigation_to_markdown(rec: &InvestigationRecord) -> (String, String) {
         if sources.is_empty() {
             md.push_str("_None._\n\n");
         } else {
-            for s in sources {
+            for s in sources.iter().filter(|s| s["kind"] != "analysis_metadata") {
                 let kind = s.get("kind").and_then(|v| v.as_str()).unwrap_or("source");
                 let label = s.get("label").and_then(|v| v.as_str()).unwrap_or("");
                 let detail = s.get("detail").and_then(|v| v.as_str()).unwrap_or("");

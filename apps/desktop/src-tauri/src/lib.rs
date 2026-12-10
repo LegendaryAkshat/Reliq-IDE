@@ -187,7 +187,7 @@ async fn chat_stream_events(
             );
         };
 
-        let stream = chat_stream_with_callback(
+        let mut stream = chat_stream_with_callback(
             &req.message,
             &hist,
             req.focus.as_ref(),
@@ -198,6 +198,7 @@ async fn chat_stream_events(
             &mut emit_token,
         );
 
+        reliq_api::router::append_analysis_metadata(&mut stream.sources, store.as_deref());
         let actions = extract_chat_actions(&stream.answer);
         let _ = app_handle.emit(
             "chat://done",

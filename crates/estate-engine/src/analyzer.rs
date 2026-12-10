@@ -382,6 +382,7 @@ pub fn recompute_stats(snap: &mut EstateSnapshot) {
 fn persist_estate(db: &CacheDb, snap: &mut EstateSnapshot, fp: &str) {
     recompute_stats(snap);
     snap.rebuild_adjacency();
+    snap.stats.insert("analyzed_revision".into(), serde_json::json!(fp));
     db.save_estate(snap, fp);
     let json_path =
         reliq_config::project_data_dir(Path::new(&snap.root)).join("estate_knowledge.json");
