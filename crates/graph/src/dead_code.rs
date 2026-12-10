@@ -74,9 +74,12 @@ pub fn analyze_dead_code(store: &EstateSnapshot) -> Value {
             continue;
         }
         let inbound = dependents_of(store, &ent.id);
-        let has_use = inbound
-            .iter()
-            .any(|e| matches!(e.rel_type.as_str(), "USES_COPYBOOK" | "INCLUDES" | "REFERENCES"));
+        let has_use = inbound.iter().any(|e| {
+            matches!(
+                e.rel_type.as_str(),
+                "USES_COPYBOOK" | "INCLUDES" | "REFERENCES"
+            )
+        });
         if has_use {
             continue;
         }

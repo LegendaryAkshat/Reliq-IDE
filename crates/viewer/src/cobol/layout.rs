@@ -799,9 +799,10 @@ pub fn layout_cobol_flowchart(result: &AnalysisResult, catalog: Option<&CopyCata
                         used_by: Vec::new(),
                     });
                     if let Some(res) = all_res.get_mut(&rid)
-                        && !res.used_by.contains(&para.name) {
-                            res.used_by.push(para.name.clone());
-                        }
+                        && !res.used_by.contains(&para.name)
+                    {
+                        res.used_by.push(para.name.clone());
+                    }
                 }
             } else if block.kind == "CICS" {
                 for res_name in &block.resources {
@@ -815,9 +816,10 @@ pub fn layout_cobol_flowchart(result: &AnalysisResult, catalog: Option<&CopyCata
                         used_by: Vec::new(),
                     });
                     if let Some(res) = all_res.get_mut(&rid)
-                        && !res.used_by.contains(&para.name) {
-                            res.used_by.push(para.name.clone());
-                        }
+                        && !res.used_by.contains(&para.name)
+                    {
+                        res.used_by.push(para.name.clone());
+                    }
                 }
             }
         }
@@ -836,9 +838,10 @@ pub fn layout_cobol_flowchart(result: &AnalysisResult, catalog: Option<&CopyCata
                 used_by: Vec::new(),
             });
             if let Some(res) = all_res.get_mut(&rid)
-                && !res.used_by.contains(&para.name) {
-                    res.used_by.push(para.name.clone());
-                }
+                && !res.used_by.contains(&para.name)
+            {
+                res.used_by.push(para.name.clone());
+            }
         }
         for call in &para.calls {
             let rid = format!("call:{}", call.program.to_uppercase());
@@ -851,9 +854,10 @@ pub fn layout_cobol_flowchart(result: &AnalysisResult, catalog: Option<&CopyCata
                 used_by: Vec::new(),
             });
             if let Some(res) = all_res.get_mut(&rid)
-                && !res.used_by.contains(&para.name) {
-                    res.used_by.push(para.name.clone());
-                }
+                && !res.used_by.contains(&para.name)
+            {
+                res.used_by.push(para.name.clone());
+            }
         }
     }
 
@@ -1127,33 +1131,33 @@ pub fn layout_cobol_flowchart(result: &AnalysisResult, catalog: Option<&CopyCata
                 && let Some(grp) = thru_groups
                     .iter()
                     .find(|g| g.get("id").and_then(|v| v.as_str()) == Some(bid.as_str()))
-                    && let Some(lbl) = grp
-                        .get("label")
-                        .and_then(|v| v.as_str())
-                        .filter(|s| !s.is_empty())
-                    {
-                        condition = lbl.to_string();
-                    }
+                && let Some(lbl) = grp
+                    .get("label")
+                    .and_then(|v| v.as_str())
+                    .filter(|s| !s.is_empty())
+            {
+                condition = lbl.to_string();
+            }
             if condition.is_empty()
-                && let Some(thru_name) = thru {
-                    if !hidden.contains(thru_name) {
-                        let parts: Vec<&str> = thru_name.split('-').collect();
-                        let short =
-                            if parts.len() >= 2 && parts[0].chars().all(|c| c.is_ascii_digit()) {
-                                parts[1..].join("-")
-                            } else {
-                                thru_name.to_string()
-                            };
-                        if !short.is_empty() && short.to_uppercase() != "EXIT" {
-                            condition =
-                                format!("THRU {}", &short.chars().take(18).collect::<String>());
-                        } else {
-                            condition = "PERFORM".into();
-                        }
-                    } else if thru.is_some() {
+                && let Some(thru_name) = thru
+            {
+                if !hidden.contains(thru_name) {
+                    let parts: Vec<&str> = thru_name.split('-').collect();
+                    let short = if parts.len() >= 2 && parts[0].chars().all(|c| c.is_ascii_digit())
+                    {
+                        parts[1..].join("-")
+                    } else {
+                        thru_name.to_string()
+                    };
+                    if !short.is_empty() && short.to_uppercase() != "EXIT" {
+                        condition = format!("THRU {}", &short.chars().take(18).collect::<String>());
+                    } else {
                         condition = "PERFORM".into();
                     }
+                } else if thru.is_some() {
+                    condition = "PERFORM".into();
                 }
+            }
         }
 
         perform_edges.push(json!({
@@ -1288,9 +1292,10 @@ pub fn layout_cobol_flowchart(result: &AnalysisResult, catalog: Option<&CopyCata
             .collect();
         for r in &mut res_nodes_mut {
             if let Some(c) = r.get("col").and_then(|v| v.as_u64())
-                && let Some(&new_c) = col_remap.get(&(c as usize)) {
-                    r["col"] = json!(new_c);
-                }
+                && let Some(&new_c) = col_remap.get(&(c as usize))
+            {
+                r["col"] = json!(new_c);
+            }
         }
         layout["res_nodes"] = json!(res_nodes_mut);
 

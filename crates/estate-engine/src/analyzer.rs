@@ -67,10 +67,11 @@ impl EstateAnalyzer {
 
         if !force_rebuild
             && let Some(mut snap) = db.load_estate(Some(&fp))
-                && !snap.entities.is_empty() {
-                    snap.rebuild_adjacency();
-                    return snap;
-                }
+            && !snap.entities.is_empty()
+        {
+            snap.rebuild_adjacency();
+            return snap;
+        }
 
         if force_rebuild {
             db.clear_estate();
@@ -124,7 +125,13 @@ impl EstateAnalyzer {
             let art = if let Some(art) = cached_by_idx[i].take() {
                 art
             } else {
-                let art = analyze_uncached(path, &self.cobol_engine, &mut self.jcl_engine, &mut jcl_summaries, &mut jcl_errors);
+                let art = analyze_uncached(
+                    path,
+                    &self.cobol_engine,
+                    &mut self.jcl_engine,
+                    &mut jcl_summaries,
+                    &mut jcl_errors,
+                );
                 let (entities, edges) = artifacts_to_cache(&art);
                 pending_writes.push(FileAnalysisWrite {
                     path: path.clone(),
@@ -182,10 +189,7 @@ fn analyze_uncached(
         jcl_errors.extend(result.errors);
         return artifacts;
     }
-    let mut ctx = EngineContext {
-        cobol,
-        jcl,
-    };
+    let mut ctx = EngineContext { cobol, jcl };
     analyze_file_for_estate(path, &mut ctx)
 }
 
@@ -382,7 +386,8 @@ pub fn recompute_stats(snap: &mut EstateSnapshot) {
 fn persist_estate(db: &CacheDb, snap: &mut EstateSnapshot, fp: &str) {
     recompute_stats(snap);
     snap.rebuild_adjacency();
-    snap.stats.insert("analyzed_revision".into(), serde_json::json!(fp));
+    snap.stats
+        .insert("analyzed_revision".into(), serde_json::json!(fp));
     db.save_estate(snap, fp);
     let json_path =
         reliq_config::project_data_dir(Path::new(&snap.root)).join("estate_knowledge.json");
@@ -406,19 +411,22 @@ pub fn load_or_build_estate(
 
     if !force_rebuild {
         if let Some(mut snap) = db.load_estate(Some(&fp))
-            && !snap.entities.is_empty() {
-                snap.rebuild_adjacency();
-                return snap;
-            }
+            && !snap.entities.is_empty()
+        {
+            snap.rebuild_adjacency();
+            return snap;
+        }
         let json_path = reliq_config::project_data_dir(root).join("estate_knowledge.json");
         if json_path.is_file()
             && let Ok(content) = std::fs::read_to_string(&json_path)
-                && let Ok(mut snap) = serde_json::from_str::<EstateSnapshot>(&content)
-                    && snap.root == root.to_string_lossy() && !snap.entities.is_empty() {
-                        snap.rebuild_adjacency();
-                        db.save_estate(&snap, &fp);
-                        return snap;
-                    }
+            && let Ok(mut snap) = serde_json::from_str::<EstateSnapshot>(&content)
+            && snap.root == root.to_string_lossy()
+            && !snap.entities.is_empty()
+        {
+            snap.rebuild_adjacency();
+            db.save_estate(&snap, &fp);
+            return snap;
+        }
     }
 
     let mut analyzer = EstateAnalyzer::new(root);

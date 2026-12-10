@@ -103,9 +103,7 @@ async fn validate_token(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Json<Value>, ApiFailure> {
-    let auth_header = headers
-        .get("authorization")
-        .and_then(|v| v.to_str().ok());
+    let auth_header = headers.get("authorization").and_then(|v| v.to_str().ok());
     let claims = state.auth.validate_bearer(auth_header)?;
     Ok(Json(json!({
         "valid": true,
@@ -127,9 +125,7 @@ async fn api_dispatch(
     let path = uri.path().to_string();
     let mut actor = "anonymous".to_string();
     if !AuthService::is_public_path(method.as_str(), &path) {
-        let auth_header = headers
-            .get("authorization")
-            .and_then(|v| v.to_str().ok());
+        let auth_header = headers.get("authorization").and_then(|v| v.to_str().ok());
         let claims = match state.auth.validate_bearer(auth_header) {
             Ok(c) => c,
             Err(e) => {
@@ -177,18 +173,15 @@ async fn api_dispatch(
         }
     }
 
-    let query_opt = if query.is_empty() {
-        None
-    } else {
-        Some(query)
-    };
+    let query_opt = if query.is_empty() { None } else { Some(query) };
 
     let body_json = if body.is_empty() {
         None
     } else {
-        Some(serde_json::from_slice(&body).map_err(|e| {
-            ApiFailure::bad_request(format!("invalid JSON body: {e}"))
-        })?)
+        Some(
+            serde_json::from_slice(&body)
+                .map_err(|e| ApiFailure::bad_request(format!("invalid JSON body: {e}")))?,
+        )
     };
 
     let audit_action = audit_action_for(&method, &path);
@@ -301,10 +294,6 @@ impl From<AuthError> for ApiFailure {
 
 impl IntoResponse for ApiFailure {
     fn into_response(self) -> Response {
-        (
-            self.status,
-            Json(json!({ "error": self.message })),
-        )
-            .into_response()
+        (self.status, Json(json!({ "error": self.message }))).into_response()
     }
 }

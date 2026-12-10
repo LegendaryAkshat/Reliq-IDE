@@ -37,8 +37,7 @@ fn edge_json(edge: &crate::DependencyEdge) -> Value {
         .get("confidence")
         .cloned()
         .unwrap_or_else(|| json!(1.0));
-    let provenance = if source_method.contains("infer")
-        || source_method.contains("rule_extractor")
+    let provenance = if source_method.contains("infer") || source_method.contains("rule_extractor")
     {
         "INFERRED"
     } else if edge.user_asserted {
@@ -557,9 +556,11 @@ pub fn build_ranked_neighbors(
 
     let roots: Vec<String> = match expand_mode {
         "global" if !visible_ids.is_empty() => visible_ids.iter().cloned().collect(),
-        "expand" => vec![expand_from
-            .map(String::from)
-            .unwrap_or_else(|| focus_id.clone())],
+        "expand" => vec![
+            expand_from
+                .map(String::from)
+                .unwrap_or_else(|| focus_id.clone()),
+        ],
         _ => vec![focus_id.clone()],
     };
 
@@ -655,8 +656,8 @@ pub fn build_ranked_neighbors(
         nodes.push(node);
     }
 
-    let center_dep_count =
-        store::dependencies_of(store, &focus_id).len() + store::dependents_of(store, &focus_id).len();
+    let center_dep_count = store::dependencies_of(store, &focus_id).len()
+        + store::dependents_of(store, &focus_id).len();
     let center_modified = center.source_files.first().and_then(|sf| {
         let p = root.join(sf);
         p.metadata()
@@ -757,7 +758,8 @@ mod tests {
         );
         for i in 1..=10 {
             let id = format!("program:N{i}");
-            snap.entities.insert(id.clone(), entity(&id, "program", &format!("N{i}")));
+            snap.entities
+                .insert(id.clone(), entity(&id, "program", &format!("N{i}")));
             snap.edges.push(crate::DependencyEdge::new(
                 "program:HUB",
                 &id,
@@ -796,7 +798,11 @@ mod tests {
             &HashSet::from(["program:HUB".to_string()]),
         );
         let nodes = result.get("nodes").and_then(|v| v.as_array()).unwrap();
-        assert!(nodes.len() <= 9, "seed budget 8 + focus = at most 9 nodes, got {}", nodes.len());
+        assert!(
+            nodes.len() <= 9,
+            "seed budget 8 + focus = at most 9 nodes, got {}",
+            nodes.len()
+        );
     }
 
     #[test]
@@ -819,12 +825,18 @@ mod tests {
         let hub = result
             .get("nodes")
             .and_then(|v| v.as_array())
-            .and_then(|arr| arr.iter().find(|n| n.get("name").and_then(|v| v.as_str()) == Some("HUB")));
+            .and_then(|arr| {
+                arr.iter()
+                    .find(|n| n.get("name").and_then(|v| v.as_str()) == Some("HUB"))
+            });
         let hidden = hub
             .and_then(|n| n.get("hidden_neighbor_count"))
             .and_then(|v| v.as_u64())
             .unwrap_or(0);
-        assert!(hidden >= 3, "hub should report hidden neighbors after partial expand, got {hidden}");
+        assert!(
+            hidden >= 3,
+            "hub should report hidden neighbors after partial expand, got {hidden}"
+        );
     }
 
     #[test]
@@ -857,8 +869,14 @@ mod tests {
         let has_dataset = result
             .get("nodes")
             .and_then(|v| v.as_array())
-            .map(|arr| arr.iter().any(|n| n.get("kind").and_then(|v| v.as_str()) == Some("dataset")))
+            .map(|arr| {
+                arr.iter()
+                    .any(|n| n.get("kind").and_then(|v| v.as_str()) == Some("dataset"))
+            })
             .unwrap_or(false);
-        assert!(!has_dataset, "guide projection should not include dataset neighbors");
+        assert!(
+            !has_dataset,
+            "guide projection should not include dataset neighbors"
+        );
     }
 }

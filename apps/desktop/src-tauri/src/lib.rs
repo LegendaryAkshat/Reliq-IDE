@@ -127,9 +127,8 @@ struct ChatMessage {
 
 #[cfg(feature = "full-local")]
 fn extract_chat_actions(answer: &str) -> Vec<serde_json::Value> {
-    let re = regex::Regex::new(r"\b([A-Z][A-Z0-9]{3,})\b").unwrap_or_else(|_| {
-        regex::Regex::new(r"\b(\x00)\b").unwrap()
-    });
+    let re = regex::Regex::new(r"\b([A-Z][A-Z0-9]{3,})\b")
+        .unwrap_or_else(|_| regex::Regex::new(r"\b(\x00)\b").unwrap());
     let skip: std::collections::HashSet<&str> = [
         "COBOL", "COPY", "JCL", "EXEC", "DATA", "FILE", "THIS", "THAT", "WITH", "FROM",
     ]
@@ -181,10 +180,7 @@ async fn chat_stream_events(
 
         let emit_handle = app_handle.clone();
         let mut emit_token = move |_idx: usize, token: &str| {
-            let _ = emit_handle.emit(
-                "chat://token",
-                serde_json::json!({ "token": token }),
-            );
+            let _ = emit_handle.emit("chat://token", serde_json::json!({ "token": token }));
         };
 
         let mut stream = chat_stream_with_callback(

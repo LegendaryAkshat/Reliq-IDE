@@ -21,7 +21,8 @@ pub struct DisplayCacheStore {
 
 impl DisplayCacheStore {
     pub fn open(path: &Path) -> Result<Self, DisplayCacheError> {
-        let conn = Connection::open(path).map_err(|e| DisplayCacheError::Database(e.to_string()))?;
+        let conn =
+            Connection::open(path).map_err(|e| DisplayCacheError::Database(e.to_string()))?;
         conn.execute_batch(
             "PRAGMA journal_mode=WAL;
              CREATE TABLE IF NOT EXISTS display_snapshots (
@@ -58,11 +59,7 @@ impl DisplayCacheStore {
         Ok(())
     }
 
-    pub fn get(
-        &self,
-        project_id: &str,
-        cache_key: &str,
-    ) -> Result<Value, DisplayCacheError> {
+    pub fn get(&self, project_id: &str, cache_key: &str) -> Result<Value, DisplayCacheError> {
         let mut stmt = self
             .conn
             .prepare(
@@ -123,7 +120,11 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let store = DisplayCacheStore::open(&dir.path().join("cache.db")).unwrap();
         store
-            .put("p1", "estate/graph", &json!({ "entities": [], "edges": [] }))
+            .put(
+                "p1",
+                "estate/graph",
+                &json!({ "entities": [], "edges": [] }),
+            )
             .unwrap();
         let got = store.get("p1", "estate/graph").unwrap();
         assert_eq!(got["entities"], json!([]));

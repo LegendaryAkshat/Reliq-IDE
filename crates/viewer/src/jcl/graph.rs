@@ -103,18 +103,18 @@ fn build_jcl_ext_map(related: &HashMap<String, Value>) -> Value {
             && let Some(stem) = std::path::Path::new(name)
                 .file_stem()
                 .and_then(|s| s.to_str())
-            {
-                ext_map.insert(stem.to_lowercase(), json!(normalized));
-            }
+        {
+            ext_map.insert(stem.to_lowercase(), json!(normalized));
+        }
         if let Some(node_ids) = info.get("node_ids").and_then(|n| n.as_array()) {
             for nid in node_ids {
                 if let Some(name) = info.get("name").and_then(|n| n.as_str())
                     && let Some(stem) = std::path::Path::new(name)
                         .file_stem()
                         .and_then(|s| s.to_str())
-                    {
-                        ext_map.insert(stem.to_lowercase(), json!(normalized));
-                    }
+                {
+                    ext_map.insert(stem.to_lowercase(), json!(normalized));
+                }
                 let _ = nid;
             }
         }

@@ -106,13 +106,16 @@ fn main() {
             continue;
         }
 
-        if !text.contains("ISPF") && !invoked_ispf
-            && text.contains("SESSION ESTABLISHED") && text.matches("READY").count() <= 1 {
-                step("pressing Enter to invoke ISPF");
-                screen = aid(&mut poll_stall, "[ENTER]");
-                invoked_ispf = true;
-                continue;
-            }
+        if !text.contains("ISPF")
+            && !invoked_ispf
+            && text.contains("SESSION ESTABLISHED")
+            && text.matches("READY").count() <= 1
+        {
+            step("pressing Enter to invoke ISPF");
+            screen = aid(&mut poll_stall, "[ENTER]");
+            invoked_ispf = true;
+            continue;
+        }
 
         if TsoLogon::is_user_in_use(&text) {
             step("HERC01 in use — retry logon with RECONNECT");

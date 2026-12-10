@@ -21,7 +21,9 @@ fn require_live() -> bool {
 
 #[test]
 fn live_tn3270_connect_and_screen() {
-    if !require_live() { return; }
+    if !require_live() {
+        return;
+    }
     set_mainframe_config(hercules_config());
 
     let connect = handle_terminal_route(
@@ -56,7 +58,9 @@ fn live_tn3270_connect_and_screen() {
 
 #[test]
 fn live_tn3270_aid_and_input() {
-    if !require_live() { return; }
+    if !require_live() {
+        return;
+    }
     set_mainframe_config(hercules_config());
     let _ = handle_terminal_route("disconnect", None);
     handle_terminal_route(
@@ -126,7 +130,9 @@ fn live_tn3270_aid_and_input() {
 
 #[test]
 fn live_tn3270_logon_input() {
-    if !require_live() { return; }
+    if !require_live() {
+        return;
+    }
     set_mainframe_config(hercules_config());
     let _ = handle_terminal_route("disconnect", None);
     handle_terminal_route(
@@ -196,7 +202,9 @@ fn live_tn3270_logon_input() {
 
 #[test]
 fn live_logon_screen_content() {
-    if !require_live() { return; }
+    if !require_live() {
+        return;
+    }
     set_mainframe_config(hercules_config());
     let _ = handle_terminal_route("disconnect", None);
     handle_terminal_route(
@@ -260,7 +268,9 @@ fn live_logon_screen_content() {
 
 #[test]
 fn live_ftp_list_datasets() {
-    if !require_live() { return; }
+    if !require_live() {
+        return;
+    }
     let cfg = hercules_config();
     set_mainframe_config(cfg.clone());
     let mut ftp = MainframeFtp::connect(&cfg).expect("ftp connect");

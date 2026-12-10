@@ -12,8 +12,9 @@ use crate::retrieval::{AnswerBlock, RetrievalHit};
 static PROGRAM_TOKEN_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\b([A-Z][A-Z0-9]{2,}(?:-[A-Z0-9]+)*)\b").unwrap());
 
-static FILE_LINE_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?i)\b([\w./\\-]+\.(?:cbl|cob|cpy|jcl|prc|sql))(?::(\d+))?\b").unwrap());
+static FILE_LINE_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)\b([\w./\\-]+\.(?:cbl|cob|cpy|jcl|prc|sql))(?::(\d+))?\b").unwrap()
+});
 
 static CALLS_CLAIM_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)\b([A-Z][A-Z0-9-]{2,})\b(?:\s+(?:calls?|invokes?|executes?|links?\s+to)\s+|\s*→\s*|\s*->\s*)\b([A-Z][A-Z0-9-]{2,})\b")
@@ -96,22 +97,42 @@ pub fn verify_answer(
     for cap in FILE_LINE_RE.captures_iter(answer) {
         let path = cap.get(1).map(|m| m.as_str()).unwrap_or("");
         let norm = normalize_cite(path);
-        let known = citations.iter().any(|c| normalize_cite(c).contains(&norm) || norm.contains(&normalize_cite(c)));
-        let in_files = store.files.keys().any(|p| normalize_cite(p).contains(&norm));
+        let known = citations
+            .iter()
+            .any(|c| normalize_cite(c).contains(&norm) || norm.contains(&normalize_cite(c)));
+        let in_files = store
+            .files
+            .keys()
+            .any(|p| normalize_cite(p).contains(&norm));
         if known || in_files {
-            verified.push(cap.get(0).map(|m| m.as_str().to_string()).unwrap_or_default());
+            verified.push(
+                cap.get(0)
+                    .map(|m| m.as_str().to_string())
+                    .unwrap_or_default(),
+            );
         } else {
             unverifiable.push(UnverifiableClaim {
-                claim: cap.get(0).map(|m| m.as_str().to_string()).unwrap_or_default(),
+                claim: cap
+                    .get(0)
+                    .map(|m| m.as_str().to_string())
+                    .unwrap_or_default(),
                 reason: "Cited file path not found in retrieved evidence or estate files".into(),
             });
         }
     }
 
     for cap in CALLS_CLAIM_RE.captures_iter(answer) {
-        let from = cap.get(1).map(|m| m.as_str().to_uppercase()).unwrap_or_default();
-        let to = cap.get(2).map(|m| m.as_str().to_uppercase()).unwrap_or_default();
-        let stop = ["THE", "AND", "FOR", "WITH", "FROM", "THIS", "THAT", "WHEN", "THEN", "ELSE"];
+        let from = cap
+            .get(1)
+            .map(|m| m.as_str().to_uppercase())
+            .unwrap_or_default();
+        let to = cap
+            .get(2)
+            .map(|m| m.as_str().to_uppercase())
+            .unwrap_or_default();
+        let stop = [
+            "THE", "AND", "FOR", "WITH", "FROM", "THIS", "THAT", "WHEN", "THEN", "ELSE",
+        ];
         if stop.contains(&from.as_str()) || stop.contains(&to.as_str()) {
             continue;
         }
@@ -136,13 +157,57 @@ pub fn verify_answer(
 
     // Flag program tokens mentioned that are neither in estate nor evidence
     for cap in PROGRAM_TOKEN_RE.captures_iter(answer) {
-        let tok = cap.get(1).map(|m| m.as_str().to_uppercase()).unwrap_or_default();
+        let tok = cap
+            .get(1)
+            .map(|m| m.as_str().to_uppercase())
+            .unwrap_or_default();
         let stop = [
-            "COBOL", "JCL", "DB2", "CICS", "IMS", "VSAM", "EXEC", "PROC", "COPY", "CALL", "PERFORM",
-            "PROGRAM", "TABLE", "FILE", "JOB", "STEP", "DD", "DSN", "SQL", "SELECT", "INSERT",
-            "UPDATE", "DELETE", "FROM", "WHERE", "THEN", "ELSE", "WHEN", "END", "DIVISION",
-            "SECTION", "WORKING", "STORAGE", "LINKAGE", "PROCEDURE", "IDENTIFICATION", "ENVIRONMENT",
-            "DATA", "RELIQ", "BASED", "ADDITIONAL", "CONTEXT", "NONE", "TRUE", "FALSE", "NULL",
+            "COBOL",
+            "JCL",
+            "DB2",
+            "CICS",
+            "IMS",
+            "VSAM",
+            "EXEC",
+            "PROC",
+            "COPY",
+            "CALL",
+            "PERFORM",
+            "PROGRAM",
+            "TABLE",
+            "FILE",
+            "JOB",
+            "STEP",
+            "DD",
+            "DSN",
+            "SQL",
+            "SELECT",
+            "INSERT",
+            "UPDATE",
+            "DELETE",
+            "FROM",
+            "WHERE",
+            "THEN",
+            "ELSE",
+            "WHEN",
+            "END",
+            "DIVISION",
+            "SECTION",
+            "WORKING",
+            "STORAGE",
+            "LINKAGE",
+            "PROCEDURE",
+            "IDENTIFICATION",
+            "ENVIRONMENT",
+            "DATA",
+            "RELIQ",
+            "BASED",
+            "ADDITIONAL",
+            "CONTEXT",
+            "NONE",
+            "TRUE",
+            "FALSE",
+            "NULL",
         ];
         if stop.contains(&tok.as_str()) || tok.len() < 4 {
             continue;

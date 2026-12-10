@@ -664,7 +664,10 @@ impl CacheDb {
         }
         // Recover parse_warnings from entity properties when estate_files has none.
         for ent in entities.values() {
-            let Some(warnings) = ent.properties.get("parse_warnings").and_then(|v| v.as_array())
+            let Some(warnings) = ent
+                .properties
+                .get("parse_warnings")
+                .and_then(|v| v.as_array())
             else {
                 continue;
             };
@@ -755,7 +758,9 @@ impl CacheDb {
         };
         let _ = tx.execute("DELETE FROM vector_chunks", []);
         {
-            let mut stmt = match tx.prepare("INSERT INTO vector_chunks(id,text,metadata_json,embedding) VALUES(?,?,?,?)") {
+            let mut stmt = match tx.prepare(
+                "INSERT INTO vector_chunks(id,text,metadata_json,embedding) VALUES(?,?,?,?)",
+            ) {
                 Ok(s) => s,
                 Err(_) => return,
             };
@@ -1170,7 +1175,9 @@ fn investigation_to_markdown(rec: &InvestigationRecord) -> (String, String) {
     let mut has_metadata = false;
     if let Some(sources) = rec.sources.as_array() {
         for source in sources.iter().filter(|s| s["kind"] == "analysis_metadata") {
-            if let (Some(label), Some(detail)) = (source["label"].as_str(), source["detail"].as_str()) {
+            if let (Some(label), Some(detail)) =
+                (source["label"].as_str(), source["detail"].as_str())
+            {
                 md.push_str(&format!("- **{label}:** {detail}\n"));
                 has_metadata = true;
             }
@@ -1184,7 +1191,9 @@ fn investigation_to_markdown(rec: &InvestigationRecord) -> (String, String) {
     md.push_str("## Review checklist\n\n");
     md.push_str("- Confirm the analyzed source revision against the proposed change.\n");
     md.push_str("- Check unresolved dependencies and any reported analysis limits.\n");
-    md.push_str("- Verify claims against the cited sources and confirm regression test coverage.\n\n");
+    md.push_str(
+        "- Verify claims against the cited sources and confirm regression test coverage.\n\n",
+    );
 
     md.push_str("## Messages\n\n");
     if let Some(msgs) = rec.messages.as_array() {

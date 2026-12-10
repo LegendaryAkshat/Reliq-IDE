@@ -73,10 +73,7 @@ impl JiraAdapter {
                     .and_then(|v| v.as_str())
                     .unwrap_or("UNKNOWN");
                 let fields = issue.get("fields").cloned().unwrap_or(Value::Null);
-                let summary = fields
-                    .get("summary")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("");
+                let summary = fields.get("summary").and_then(|v| v.as_str()).unwrap_or("");
                 let description = fields
                     .get("description")
                     .and_then(|v| v.as_str())

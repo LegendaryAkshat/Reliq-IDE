@@ -116,9 +116,10 @@ impl LayoutCtx {
         let nid = node["id"].as_str().unwrap_or("").to_string();
         if let Some(ref gid) = self.current_proc_group
             && node.get("procGroupId").is_none()
-                && let Some(obj) = node.as_object_mut() {
-                    obj.insert("procGroupId".into(), json!(gid));
-                }
+            && let Some(obj) = node.as_object_mut()
+        {
+            obj.insert("procGroupId".into(), json!(gid));
+        }
         if !self.node_index.contains_key(&nid) {
             self.node_index.insert(nid.clone(), node.clone());
             self.nodes.push(node);
@@ -356,10 +357,11 @@ pub fn compact_graph_sections(nodes: &mut [Value]) -> (Vec<Value>, i32) {
             .and_then(|s| s.as_u64())
             .map(|u| u as usize)
             && let (Some(&nx), Some(&nw)) = (sec_x.get(&sec), sec_w.get(&sec))
-                && let Some(obj) = node.as_object_mut() {
-                    obj.insert("x".into(), json!(nx));
-                    obj.insert("w".into(), json!(nw));
-                }
+            && let Some(obj) = node.as_object_mut()
+        {
+            obj.insert("x".into(), json!(nx));
+            obj.insert("w".into(), json!(nw));
+        }
     }
 
     (sections_out, x + 40)
@@ -473,25 +475,27 @@ fn layout_one_step(
     let mut exec_anchor = step_id.clone();
 
     if let Some(proc_name) = proc
-        && step.exec_node.is_proc_invocation && !step.expanded {
-            let proc_id = format!("PROC:{}.{}", step.name, proc_name.to_uppercase());
-            ctx.add_node(json!({
-                "id": proc_id,
-                "label": proc_name,
-                "type": "PROC",
-                "x": COL_UTILITY,
-                "y": step_y,
-                "w": SUB_W,
-                "h": NODE_H,
-                "line": step.span.line,
-                "file": "primary",
-                "externalKey": proc_name.to_lowercase(),
-                "section": 5,
-            }));
-            ctx.add_edge(&step_id, &proc_id, "INVOKES", false, Some("exec"));
-            utility_id = Some(proc_id.clone());
-            exec_anchor = proc_id;
-        }
+        && step.exec_node.is_proc_invocation
+        && !step.expanded
+    {
+        let proc_id = format!("PROC:{}.{}", step.name, proc_name.to_uppercase());
+        ctx.add_node(json!({
+            "id": proc_id,
+            "label": proc_name,
+            "type": "PROC",
+            "x": COL_UTILITY,
+            "y": step_y,
+            "w": SUB_W,
+            "h": NODE_H,
+            "line": step.span.line,
+            "file": "primary",
+            "externalKey": proc_name.to_lowercase(),
+            "section": 5,
+        }));
+        ctx.add_edge(&step_id, &proc_id, "INVOKES", false, Some("exec"));
+        utility_id = Some(proc_id.clone());
+        exec_anchor = proc_id;
+    }
 
     if let Some(launcher_name) = launcher {
         let exec_id = step_exec_id(&step.name, launcher_name);
@@ -543,54 +547,56 @@ fn layout_one_step(
         }
 
         if let Some(prog) = program
-            && prog.to_uppercase() != launcher_name.to_uppercase() {
-                let app_id = format!("Exec:{}.{}", step.name, prog.to_uppercase());
-                ctx.add_node(json!({
-                    "id": app_id,
-                    "label": prog,
-                    "type": exec_node_type(prog),
-                    "x": COL_PROGRAM,
-                    "y": step_y,
-                    "w": SUB_W,
-                    "h": NODE_H,
-                    "line": step.span.line,
-                    "file": "primary",
-                    "externalKey": prog.to_lowercase(),
-                    "section": 6,
-                }));
-                if let Some(ref uid) = utility_id {
-                    ctx.add_edge(uid, &app_id, "RUNS", false, Some("runs"));
-                } else {
-                    ctx.add_edge(&step_id, &app_id, "RUNS", false, Some("runs"));
-                }
-                program_id = Some(app_id.clone());
-                exec_anchor = app_id;
-            }
-    }
-
-    if let Some(ss) = ss
-        && let Some(ref psb) = ss.psb {
-            let psb_id = format!("PSB:{}.{}", step.name, psb.to_uppercase());
+            && prog.to_uppercase() != launcher_name.to_uppercase()
+        {
+            let app_id = format!("Exec:{}.{}", step.name, prog.to_uppercase());
             ctx.add_node(json!({
-                "id": psb_id,
-                "label": psb,
-                "type": "PSB",
-                "x": COL_PSB,
+                "id": app_id,
+                "label": prog,
+                "type": exec_node_type(prog),
+                "x": COL_PROGRAM,
                 "y": step_y,
                 "w": SUB_W,
                 "h": NODE_H,
                 "line": step.span.line,
                 "file": "primary",
-                "externalKey": psb.to_lowercase(),
-                "section": 7,
+                "externalKey": prog.to_lowercase(),
+                "section": 6,
             }));
-            let anchor = program_id
-                .as_deref()
-                .or(utility_id.as_deref())
-                .unwrap_or(&step_id);
-            ctx.add_edge(anchor, &psb_id, "USES_PSB", false, None);
-            exec_anchor = psb_id;
+            if let Some(ref uid) = utility_id {
+                ctx.add_edge(uid, &app_id, "RUNS", false, Some("runs"));
+            } else {
+                ctx.add_edge(&step_id, &app_id, "RUNS", false, Some("runs"));
+            }
+            program_id = Some(app_id.clone());
+            exec_anchor = app_id;
         }
+    }
+
+    if let Some(ss) = ss
+        && let Some(ref psb) = ss.psb
+    {
+        let psb_id = format!("PSB:{}.{}", step.name, psb.to_uppercase());
+        ctx.add_node(json!({
+            "id": psb_id,
+            "label": psb,
+            "type": "PSB",
+            "x": COL_PSB,
+            "y": step_y,
+            "w": SUB_W,
+            "h": NODE_H,
+            "line": step.span.line,
+            "file": "primary",
+            "externalKey": psb.to_lowercase(),
+            "section": 7,
+        }));
+        let anchor = program_id
+            .as_deref()
+            .or(utility_id.as_deref())
+            .unwrap_or(&step_id);
+        ctx.add_edge(anchor, &psb_id, "USES_PSB", false, None);
+        exec_anchor = psb_id;
+    }
 
     for (sec, feeds) in inputs_by_sec.iter_mut() {
         let col = COL_X.get(*sec).copied().unwrap_or(COL_INPUT);
@@ -640,40 +646,41 @@ fn build_layout_segments(steps: &[StepNode]) -> Vec<Segment<'_>> {
     while i < steps.len() {
         let step = &steps[i];
         if step.expanded
-            && let Some(ref original_proc) = step.original_proc {
-                let caller = step
-                    .name
-                    .rsplit_once('.')
-                    .map(|(c, _)| c.to_string())
-                    .unwrap_or_else(|| step.name.clone());
-                let proc = original_proc.to_uppercase();
-                let mut group_steps = Vec::new();
-                let prefix = format!("{caller}.");
-                while i < steps.len() {
-                    let s = &steps[i];
-                    if !s.expanded {
-                        break;
-                    }
-                    let s_proc = s.original_proc.as_deref().unwrap_or("").to_uppercase();
-                    if s_proc != proc {
-                        break;
-                    }
-                    if !s.name.starts_with(&prefix) {
-                        break;
-                    }
-                    group_steps.push(s);
-                    i += 1;
+            && let Some(ref original_proc) = step.original_proc
+        {
+            let caller = step
+                .name
+                .rsplit_once('.')
+                .map(|(c, _)| c.to_string())
+                .unwrap_or_else(|| step.name.clone());
+            let proc = original_proc.to_uppercase();
+            let mut group_steps = Vec::new();
+            let prefix = format!("{caller}.");
+            while i < steps.len() {
+                let s = &steps[i];
+                if !s.expanded {
+                    break;
                 }
-                segments.push(Segment::ProcGroup {
-                    id: format!("ProcGroup:{caller}:{proc}"),
-                    proc_name: proc,
-                    caller: caller.to_string(),
-                    steps: group_steps,
-                    expanded_proc: true,
-                    spine_in: None,
-                });
-                continue;
+                let s_proc = s.original_proc.as_deref().unwrap_or("").to_uppercase();
+                if s_proc != proc {
+                    break;
+                }
+                if !s.name.starts_with(&prefix) {
+                    break;
+                }
+                group_steps.push(s);
+                i += 1;
             }
+            segments.push(Segment::ProcGroup {
+                id: format!("ProcGroup:{caller}:{proc}"),
+                proc_name: proc,
+                caller: caller.to_string(),
+                steps: group_steps,
+                expanded_proc: true,
+                spine_in: None,
+            });
+            continue;
+        }
         if step.exec_node.is_proc_invocation && step.exec_node.proc.is_some() && !step.expanded {
             let proc = step.exec_node.proc.as_ref().unwrap().to_uppercase();
             segments.push(Segment::ProcGroup {
@@ -880,9 +887,10 @@ fn finalize_proc_groups(ctx: &mut LayoutCtx, segments: &[Segment<'_>]) {
             ctx.add_edge(gid, fs, "CONTAINS", false, Some("group"));
         }
         if let (Some(fs), Some(ls)) = (&first_step, &last_step)
-            && fs != ls {
-                ctx.add_edge(gid, ls, "CONTAINS", false, Some("group"));
-            }
+            && fs != ls
+        {
+            ctx.add_edge(gid, ls, "CONTAINS", false, Some("group"));
+        }
     }
 }
 
@@ -1025,9 +1033,10 @@ fn wire_dataset_lifecycle(job: &JobNode, node_index: &HashMap<String, Value>, ct
                 .contains("members generated")
         });
         if let (Some((_, d)), Some((_, c))) = (define_out, change_out)
-            && d != c {
-                ctx.add_edge(d, c, "populate", false, Some("spine"));
-            }
+            && d != c
+        {
+            ctx.add_edge(d, c, "populate", false, Some("spine"));
+        }
     }
 }
 
@@ -1044,10 +1053,11 @@ fn attach_child_metadata(nodes: &mut [Value], edges: &[Value]) {
     for node in nodes.iter_mut() {
         if let Some(nid) = node["id"].as_str()
             && let Some(kids) = child_map.get(nid)
-                && let Some(obj) = node.as_object_mut() {
-                    obj.insert("childIds".into(), json!(kids));
-                    obj.insert("hasChildren".into(), json!(true));
-                }
+            && let Some(obj) = node.as_object_mut()
+        {
+            obj.insert("childIds".into(), json!(kids));
+            obj.insert("hasChildren".into(), json!(true));
+        }
     }
 }
 
@@ -1062,10 +1072,11 @@ fn group_dd_blocks(dds: &[DDNode]) -> Vec<DdGroup<'_>> {
     let mut groups: Vec<DdGroup<'_>> = Vec::new();
     for dd in dds {
         if dd.name.to_uppercase() == "DD"
-            && let Some(last) = groups.last_mut() {
-                last.concat.push(dd);
-                continue;
-            }
+            && let Some(last) = groups.last_mut()
+        {
+            last.concat.push(dd);
+            continue;
+        }
         groups.push(DdGroup {
             primary: dd,
             concat: Vec::new(),
@@ -1132,32 +1143,33 @@ fn collect_step_io_feeds(step: &StepNode) -> (Vec<Value>, Vec<Value>) {
             }
 
             if let Some(ref instream) = dd.instream
-                && !instream.lines.is_empty() {
-                    let ikey = dd.name.to_uppercase();
-                    if !instream_done.insert(ikey.clone()) {
-                        continue;
-                    }
-                    let mut feed = build_instream_feed(&step.name, dd);
-                    match ikey.as_str() {
-                        "SYSIN" => {
-                            feed["type"] = json!("CONTROL_STREAM");
-                            feed["label"] = json!("SYSIN");
-                            feed["subtitle"] = json!("Replacement Parameters\n(Control Cards)");
-                            feed["h"] = json!(56);
-                            feed["edgeLabel"] = json!("CONTROL");
-                        }
-                        "SYSTSIN" => {
-                            let preview = instream_preview(&instream.lines, 24);
-                            feed["type"] = json!("CONTROL_STREAM");
-                            feed["label"] = json!("SYSTSIN");
-                            feed["subtitle"] = json!(format!("Control Cards\n{preview}"));
-                            feed["h"] = json!(56);
-                            feed["edgeLabel"] = json!("CONTROL");
-                        }
-                        _ => {}
-                    }
-                    inputs.push(feed);
+                && !instream.lines.is_empty()
+            {
+                let ikey = dd.name.to_uppercase();
+                if !instream_done.insert(ikey.clone()) {
+                    continue;
                 }
+                let mut feed = build_instream_feed(&step.name, dd);
+                match ikey.as_str() {
+                    "SYSIN" => {
+                        feed["type"] = json!("CONTROL_STREAM");
+                        feed["label"] = json!("SYSIN");
+                        feed["subtitle"] = json!("Replacement Parameters\n(Control Cards)");
+                        feed["h"] = json!(56);
+                        feed["edgeLabel"] = json!("CONTROL");
+                    }
+                    "SYSTSIN" => {
+                        let preview = instream_preview(&instream.lines, 24);
+                        feed["type"] = json!("CONTROL_STREAM");
+                        feed["label"] = json!("SYSTSIN");
+                        feed["subtitle"] = json!(format!("Control Cards\n{preview}"));
+                        feed["h"] = json!(56);
+                        feed["edgeLabel"] = json!("CONTROL");
+                    }
+                    _ => {}
+                }
+                inputs.push(feed);
+            }
         }
     }
 
@@ -1201,10 +1213,12 @@ fn build_dsn_feed(
     let prefix = if side == "input" { "Input" } else { "Output" };
     let mut edge_label = semantic_edge_label(dd, side);
     if let Some(info) = parse_dsn(dd.dsn.as_deref())
-        && info.is_temp && side == "input" && disp_status(dd.disposition.as_deref()) == Some("OLD")
-        {
-            edge_label = "READS (PASS)".to_string();
-        }
+        && info.is_temp
+        && side == "input"
+        && disp_status(dd.disposition.as_deref()) == Some("OLD")
+    {
+        edge_label = "READS (PASS)".to_string();
+    }
 
     let external_key = dd
         .dsn
@@ -1667,9 +1681,10 @@ fn feed_visual_type(dd: &DDNode, block_type: Option<&str>) -> String {
         return "DeleteOperation".to_string();
     }
     if let Some(ref dsn) = dd.dsn
-        && parse_dsn(Some(dsn)).is_some_and(|i| i.is_gdg) {
-            return "GDG".to_string();
-        }
+        && parse_dsn(Some(dsn)).is_some_and(|i| i.is_gdg)
+    {
+        return "GDG".to_string();
+    }
     if dd.is_sysout {
         return "LogOutput".to_string();
     }

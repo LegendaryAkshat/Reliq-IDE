@@ -1,7 +1,7 @@
 //! Role-based access control stubs (Viewer / Analyst / Admin).
 
-use crate::jwt::TokenClaims;
 use crate::AuthError;
+use crate::jwt::TokenClaims;
 
 /// Coarse roles for enterprise RBAC.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]

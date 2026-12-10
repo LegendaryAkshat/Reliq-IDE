@@ -1147,7 +1147,8 @@ mod path_tests {
 
     #[test]
     fn normalize_request_path_maps_absolute_under_root_to_relative() {
-        let temp_dir = std::env::temp_dir().join(format!("reliq_path_test_{}", uuid::Uuid::new_v4()));
+        let temp_dir =
+            std::env::temp_dir().join(format!("reliq_path_test_{}", uuid::Uuid::new_v4()));
         fs::create_dir_all(temp_dir.join("app/cbl")).unwrap();
         let file = temp_dir.join("app/cbl/HELLO.cbl");
         fs::write(&file, "       IDENTIFICATION DIVISION.\n").unwrap();
@@ -1172,7 +1173,8 @@ mod path_tests {
 
     #[test]
     fn safe_path_resolves_extended_absolute_path() {
-        let temp_dir = std::env::temp_dir().join(format!("reliq_safe_path_{}", uuid::Uuid::new_v4()));
+        let temp_dir =
+            std::env::temp_dir().join(format!("reliq_safe_path_{}", uuid::Uuid::new_v4()));
         fs::create_dir_all(temp_dir.join("app/cbl")).unwrap();
         let file = temp_dir.join("app/cbl/HELLO.cbl");
         fs::write(&file, "       IDENTIFICATION DIVISION.\n").unwrap();

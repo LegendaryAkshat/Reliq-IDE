@@ -151,7 +151,13 @@ impl DocumentAdapter for ConfluenceAdapter {
             hit.title.clone(),
             hit.snippet.clone(),
             "text/plain".into(),
-            Provenance::new_system("confluence_adapter", "confluence", &hit.id, "", "http_fetch"),
+            Provenance::new_system(
+                "confluence_adapter",
+                "confluence",
+                &hit.id,
+                "",
+                "http_fetch",
+            ),
         ))
     }
 

@@ -69,12 +69,13 @@ fn member_from_dsn(dsn: Option<&str>) -> Option<String> {
     let dsn = dsn?;
     let upper = dsn.to_uppercase();
     if let Some(start) = upper.find('(')
-        && let Some(end) = upper.find(')') {
-            let member = &upper[start + 1..end];
-            if !member.is_empty() {
-                return Some(member.to_string());
-            }
+        && let Some(end) = upper.find(')')
+    {
+        let member = &upper[start + 1..end];
+        if !member.is_empty() {
+            return Some(member.to_string());
         }
+    }
     None
 }
 
@@ -82,9 +83,10 @@ fn add_related(related: &mut HashMap<String, Value>, entry: &FileEntry, role: &s
     let key = entry.relative_path.replace('\\', "/");
     if let Some(existing) = related.get_mut(&key) {
         if let Some(ids) = existing.get_mut("node_ids").and_then(|v| v.as_array_mut())
-            && !ids.iter().any(|v| v.as_str() == Some(node_id)) {
-                ids.push(json!(node_id));
-            }
+            && !ids.iter().any(|v| v.as_str() == Some(node_id))
+        {
+            ids.push(json!(node_id));
+        }
         return;
     }
     related.insert(
@@ -126,14 +128,15 @@ pub fn resolve_related_files(
                             }
                         }
                         if let Some(ref psb) = ss.psb
-                            && let Some(entry) = find_indexed_file(index, psb, &["psb"]) {
-                                add_related(
-                                    &mut related,
-                                    &entry,
-                                    "PSB",
-                                    &format!("PSB:{}", psb.to_uppercase()),
-                                );
-                            }
+                            && let Some(entry) = find_indexed_file(index, psb, &["psb"])
+                        {
+                            add_related(
+                                &mut related,
+                                &entry,
+                                "PSB",
+                                &format!("PSB:{}", psb.to_uppercase()),
+                            );
+                        }
                     }
                 }
             }
@@ -144,14 +147,14 @@ pub fn resolve_related_files(
             if let Some(ref pgm) = prog
                 && let Some(entry) =
                     find_indexed_file(index, pgm, &["cbl", "cob", "cobol", "sqb", "asm"])
-                {
-                    add_related(
-                        &mut related,
-                        &entry,
-                        "Program",
-                        &format!("Program:{}", pgm.to_uppercase()),
-                    );
-                }
+            {
+                add_related(
+                    &mut related,
+                    &entry,
+                    "Program",
+                    &format!("Program:{}", pgm.to_uppercase()),
+                );
+            }
 
             let proc = step
                 .original_proc
@@ -161,57 +164,55 @@ pub fn resolve_related_files(
             if let Some(proc_name) = proc {
                 let mut entry = find_indexed_file(index, proc_name, &["prc", "proc"]);
                 if entry.is_none()
-                    && let Some(root) = root {
-                        for pp in find_proc_libraries(root) {
-                            if let Ok(read) = std::fs::read_dir(&pp) {
-                                for fp in read.flatten() {
-                                    let path = fp.path();
-                                    if path.is_file()
-                                        && path
-                                            .file_stem()
-                                            .and_then(|s| s.to_str())
-                                            .is_some_and(|s| s.eq_ignore_ascii_case(proc_name))
-                                    {
-                                        let rel = path
-                                            .strip_prefix(&index.root)
-                                            .unwrap_or(&path)
-                                            .to_string_lossy()
-                                            .replace('\\', "/");
-                                        entry = Some(FileEntry {
-                                            name: path
-                                                .file_name()
-                                                .and_then(|n| n.to_str())
-                                                .unwrap_or("")
-                                                .to_string(),
-                                            relative_path: rel,
-                                            extension: path
-                                                .extension()
-                                                .and_then(|e| e.to_str())
-                                                .unwrap_or("")
-                                                .to_lowercase(),
-                                            size_bytes: path
-                                                .metadata()
-                                                .map(|m| m.len())
-                                                .unwrap_or(0),
-                                            modified_ts: path
-                                                .metadata()
-                                                .and_then(|m| m.modified())
-                                                .map(|t| {
-                                                    t.duration_since(std::time::UNIX_EPOCH)
-                                                        .map(|d| d.as_secs_f64())
-                                                        .unwrap_or(0.0)
-                                                })
-                                                .unwrap_or(0.0),
-                                        });
-                                        break;
-                                    }
+                    && let Some(root) = root
+                {
+                    for pp in find_proc_libraries(root) {
+                        if let Ok(read) = std::fs::read_dir(&pp) {
+                            for fp in read.flatten() {
+                                let path = fp.path();
+                                if path.is_file()
+                                    && path
+                                        .file_stem()
+                                        .and_then(|s| s.to_str())
+                                        .is_some_and(|s| s.eq_ignore_ascii_case(proc_name))
+                                {
+                                    let rel = path
+                                        .strip_prefix(&index.root)
+                                        .unwrap_or(&path)
+                                        .to_string_lossy()
+                                        .replace('\\', "/");
+                                    entry = Some(FileEntry {
+                                        name: path
+                                            .file_name()
+                                            .and_then(|n| n.to_str())
+                                            .unwrap_or("")
+                                            .to_string(),
+                                        relative_path: rel,
+                                        extension: path
+                                            .extension()
+                                            .and_then(|e| e.to_str())
+                                            .unwrap_or("")
+                                            .to_lowercase(),
+                                        size_bytes: path.metadata().map(|m| m.len()).unwrap_or(0),
+                                        modified_ts: path
+                                            .metadata()
+                                            .and_then(|m| m.modified())
+                                            .map(|t| {
+                                                t.duration_since(std::time::UNIX_EPOCH)
+                                                    .map(|d| d.as_secs_f64())
+                                                    .unwrap_or(0.0)
+                                            })
+                                            .unwrap_or(0.0),
+                                    });
+                                    break;
                                 }
                             }
-                            if entry.is_some() {
-                                break;
-                            }
+                        }
+                        if entry.is_some() {
+                            break;
                         }
                     }
+                }
                 if let Some(entry) = entry {
                     add_related(
                         &mut related,
@@ -226,26 +227,27 @@ pub fn resolve_related_files(
                 if let Some(ref dsn) = dd.dsn {
                     if dsn.to_uppercase().contains("CPY")
                         && let Some(member) = member_from_dsn(Some(dsn))
-                            && let Some(entry) = find_indexed_file(index, &member, &["cpy"]) {
-                                add_related(
-                                    &mut related,
-                                    &entry,
-                                    "Copybook",
-                                    &format!("Dataset:{}", dsn.to_uppercase()),
-                                );
-                            }
+                        && let Some(entry) = find_indexed_file(index, &member, &["cpy"])
+                    {
+                        add_related(
+                            &mut related,
+                            &entry,
+                            "Copybook",
+                            &format!("Dataset:{}", dsn.to_uppercase()),
+                        );
+                    }
                     if let Some(member) = member_from_dsn(Some(dsn))
                         && dsn.to_uppercase().contains(".CBL(")
-                            && let Some(entry) =
-                                find_indexed_file(index, &member, &["cbl", "cob", "sqb"])
-                            {
-                                add_related(
-                                    &mut related,
-                                    &entry,
-                                    "Source",
-                                    &format!("Dataset:{}", dsn.to_uppercase()),
-                                );
-                            }
+                        && let Some(entry) =
+                            find_indexed_file(index, &member, &["cbl", "cob", "sqb"])
+                    {
+                        add_related(
+                            &mut related,
+                            &entry,
+                            "Source",
+                            &format!("Dataset:{}", dsn.to_uppercase()),
+                        );
+                    }
                 }
             }
         }

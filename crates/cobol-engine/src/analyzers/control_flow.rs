@@ -122,15 +122,15 @@ pub fn paragraph_blocks_fallthrough(
             .collect();
         if let Some(&max_nc) = non_goto_ctrl.iter().max()
             && max_nc >= last_ctrl
-                && !para
-                    .performs
-                    .iter()
-                    .any(|p| !p.is_goto && p.span.line < last_ctrl)
-                && para.evaluate_statements.is_empty()
-                && para.if_statements.is_empty()
-            {
-                return false;
-            }
+            && !para
+                .performs
+                .iter()
+                .any(|p| !p.is_goto && p.span.line < last_ctrl)
+            && para.evaluate_statements.is_empty()
+            && para.if_statements.is_empty()
+        {
+            return false;
+        }
     }
     true
 }

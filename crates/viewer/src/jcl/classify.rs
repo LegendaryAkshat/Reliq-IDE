@@ -55,36 +55,38 @@ pub fn parse_dsn(dsn: Option<&str>) -> Option<DsnInfo> {
     let mut base = normalized.clone();
 
     if let Some(idx) = normalized.rfind('(')
-        && normalized.ends_with(')') {
-            let inner = &normalized[idx + 1..normalized.len() - 1];
-            let digits_only = inner.trim_start_matches(['+', '-']);
-            if !digits_only.is_empty() && digits_only.chars().all(|c| c.is_ascii_digit()) {
-                is_gdg = true;
-                let generation = inner.to_uppercase();
-                gdg_gen = Some(if generation.starts_with(['+', '-']) {
-                    generation
-                } else if generation == "0" {
-                    "+0".to_string()
-                } else {
-                    format!("+{generation}")
-                });
-                base = normalized[..idx].trim_end_matches('.').to_string();
-            }
+        && normalized.ends_with(')')
+    {
+        let inner = &normalized[idx + 1..normalized.len() - 1];
+        let digits_only = inner.trim_start_matches(['+', '-']);
+        if !digits_only.is_empty() && digits_only.chars().all(|c| c.is_ascii_digit()) {
+            is_gdg = true;
+            let generation = inner.to_uppercase();
+            gdg_gen = Some(if generation.starts_with(['+', '-']) {
+                generation
+            } else if generation == "0" {
+                "+0".to_string()
+            } else {
+                format!("+{generation}")
+            });
+            base = normalized[..idx].trim_end_matches('.').to_string();
         }
+    }
 
     let mut member: Option<String> = None;
     let mut is_pds_member = false;
     if !is_gdg
         && let Some(idx) = base.rfind('(')
-            && base.ends_with(')') {
-                let inner = &base[idx + 1..base.len() - 1];
-                let digits_only = inner.trim_start_matches(['+', '-']);
-                if !digits_only.is_empty() && !digits_only.chars().all(|c| c.is_ascii_digit()) {
-                    member = Some(inner.to_uppercase());
-                    is_pds_member = true;
-                    base = base[..idx].trim_end_matches('.').to_string();
-                }
-            }
+        && base.ends_with(')')
+    {
+        let inner = &base[idx + 1..base.len() - 1];
+        let digits_only = inner.trim_start_matches(['+', '-']);
+        if !digits_only.is_empty() && !digits_only.chars().all(|c| c.is_ascii_digit()) {
+            member = Some(inner.to_uppercase());
+            is_pds_member = true;
+            base = base[..idx].trim_end_matches('.').to_string();
+        }
+    }
 
     Some(DsnInfo {
         raw: raw.to_string(),

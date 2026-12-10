@@ -228,7 +228,10 @@ pub fn emit_cross_job_lineage_edges(store: &mut EstateSnapshot) -> usize {
 }
 
 /// Jobs that EXECUTES a given program.
-pub fn jobs_for_program<'a>(store: &'a EstateSnapshot, program_name: &str) -> Vec<&'a EstateEntity> {
+pub fn jobs_for_program<'a>(
+    store: &'a EstateSnapshot,
+    program_name: &str,
+) -> Vec<&'a EstateEntity> {
     let pid = entity_id("program", program_name);
     let mut jobs = Vec::new();
     let mut seen = std::collections::HashSet::new();

@@ -41,6 +41,9 @@ mod tests {
     fn public_paths_skip_auth() {
         assert!(AuthService::is_public_path("GET", "/health"));
         assert!(AuthService::is_public_path("POST", "/v1/auth/token"));
-        assert!(!AuthService::is_public_path("GET", "/v1/projects/x/workspace"));
+        assert!(!AuthService::is_public_path(
+            "GET",
+            "/v1/projects/x/workspace"
+        ));
     }
 }

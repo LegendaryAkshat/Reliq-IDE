@@ -14,7 +14,12 @@ impl AuthService {
     pub fn new() -> Self {
         let auth_required = std::env::var("RELIQ_AUTH_REQUIRED")
             .ok()
-            .map(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on"))
+            .map(|v| {
+                matches!(
+                    v.trim().to_ascii_lowercase().as_str(),
+                    "1" | "true" | "yes" | "on"
+                )
+            })
             .unwrap_or(false);
         let license = LicenseConfig::from_env();
         let jwt = JwtConfig::from_env().ok();
@@ -59,7 +64,10 @@ impl AuthService {
     }
 
     /// Validate bearer token from `Authorization` header value.
-    pub fn validate_bearer(&self, authorization: Option<&str>) -> Result<TokenClaims, crate::AuthError> {
+    pub fn validate_bearer(
+        &self,
+        authorization: Option<&str>,
+    ) -> Result<TokenClaims, crate::AuthError> {
         if !self.auth_required {
             return Ok(TokenClaims {
                 sub: "anonymous".into(),

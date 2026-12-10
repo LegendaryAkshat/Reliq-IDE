@@ -154,10 +154,7 @@ impl MockRuntime {
             }
         }
         if let Some(obj) = counts.as_object_mut() {
-            obj.insert(
-                "archived".to_string(),
-                json!((jobs.len() * 12 + 100)),
-            );
+            obj.insert("archived".to_string(), json!((jobs.len() * 12 + 100)));
         }
         counts
     }
@@ -172,9 +169,10 @@ impl MockRuntime {
         if let (Some(sf), Some(r)) = (source_file, root) {
             let p = r.join(sf);
             if p.is_file()
-                && let Ok(c) = std::fs::read_to_string(&p) {
-                    jcl_content = c;
-                }
+                && let Ok(c) = std::fs::read_to_string(&p)
+            {
+                jcl_content = c;
+            }
         }
         if jcl_content.is_empty() {
             jcl_content = format!("//{job_name} JOB ...\n//STEP1 EXEC PGM=IEFBR14\n");

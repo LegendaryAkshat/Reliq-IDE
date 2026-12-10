@@ -107,9 +107,10 @@ pub fn perform_lane(
             from.to_string(),
             to.to_string(),
             Some(condition.to_string()),
-        )) {
-            return lane;
-        }
+        ))
+    {
+        return lane;
+    }
     lanes
         .get(&(from.to_string(), to.to_string(), None))
         .copied()
@@ -282,9 +283,10 @@ pub fn collect_block_starts(block_groups: &[Value]) -> HashSet<String> {
     let mut starts = HashSet::new();
     for grp in block_groups {
         if let Some(arr) = grp.get("paragraphs").and_then(|v| v.as_array())
-            && let Some(first) = arr.first().and_then(|v| v.as_str()) {
-                starts.insert(first.to_string());
-            }
+            && let Some(first) = arr.first().and_then(|v| v.as_str())
+        {
+            starts.insert(first.to_string());
+        }
     }
     starts
 }

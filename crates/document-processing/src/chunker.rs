@@ -72,7 +72,7 @@ pub fn chunk_document(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use reliq_knowledge::{SourceType, Provenance};
+    use reliq_knowledge::{Provenance, SourceType};
 
     #[test]
     fn test_chunking_sliding_window() {

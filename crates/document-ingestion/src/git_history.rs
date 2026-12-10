@@ -56,9 +56,10 @@ impl GitHistoryAdapter {
 
     fn extract_pr(&self, text: &str) -> Option<u32> {
         if let Some(cap) = PR_RE.captures(text)
-            && let Some(m) = cap.get(1).or_else(|| cap.get(2)) {
-                return m.as_str().parse().ok();
-            }
+            && let Some(m) = cap.get(1).or_else(|| cap.get(2))
+        {
+            return m.as_str().parse().ok();
+        }
         None
     }
 }

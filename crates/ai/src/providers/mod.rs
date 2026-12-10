@@ -1,9 +1,9 @@
 mod anthropic;
 mod openai_compat;
 
-use std::time::Duration;
 use reqwest::blocking::Client;
 use serde_json::Value;
+use std::time::Duration;
 
 use crate::settings::{AiProvider, AiSettings, load_ai_settings};
 

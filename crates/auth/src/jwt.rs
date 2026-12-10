@@ -84,9 +84,7 @@ mod tests {
             secret: "test-secret-at-least-16-chars".into(),
             ttl_secs: 3600,
         };
-        let token = cfg
-            .issue("user1", "tenant-a", &["chat".into()])
-            .unwrap();
+        let token = cfg.issue("user1", "tenant-a", &["chat".into()]).unwrap();
         let claims = cfg.validate(&token).unwrap();
         assert_eq!(claims.tenant_id, "tenant-a");
         assert!(claims.features.contains(&"chat".into()));

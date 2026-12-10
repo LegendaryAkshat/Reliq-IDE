@@ -99,7 +99,11 @@ pub fn analyze_clones(store: &EstateSnapshot) -> Value {
         }
         let programs: std::collections::HashSet<String> = members
             .iter()
-            .filter_map(|m| m.get("program").and_then(|v| v.as_str()).map(|s| s.to_string()))
+            .filter_map(|m| {
+                m.get("program")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string())
+            })
             .collect();
         if programs.len() < 2 && members.len() < 2 {
             continue;

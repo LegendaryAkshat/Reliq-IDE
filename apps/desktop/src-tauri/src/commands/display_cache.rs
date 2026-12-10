@@ -16,7 +16,9 @@ pub fn display_cache_put(
 #[tauri::command]
 pub fn display_cache_get(project_id: String, cache_key: String) -> Result<Value, String> {
     let store = open_default().map_err(|e| e.to_string())?;
-    store.get(&project_id, &cache_key).map_err(|e| e.to_string())
+    store
+        .get(&project_id, &cache_key)
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -30,7 +32,5 @@ pub fn display_cache_list(
 #[tauri::command]
 pub fn display_cache_clear_project(project_id: String) -> Result<usize, String> {
     let store = open_default().map_err(|e| e.to_string())?;
-    store
-        .delete_project(&project_id)
-        .map_err(|e| e.to_string())
+    store.delete_project(&project_id).map_err(|e| e.to_string())
 }

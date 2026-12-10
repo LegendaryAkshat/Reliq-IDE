@@ -24,9 +24,7 @@ pub struct AuditEvent {
 fn audit_path() -> PathBuf {
     let base = std::env::var("RELIQ_DATA_DIR")
         .map(PathBuf::from)
-        .unwrap_or_else(|_| {
-            dirs_fallback()
-        });
+        .unwrap_or_else(|_| dirs_fallback());
     base.join("audit").join("audit.jsonl")
 }
 

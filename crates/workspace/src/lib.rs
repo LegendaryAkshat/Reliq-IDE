@@ -16,9 +16,7 @@ pub use file_preview::{FilePreviewKind, classify_file_preview};
 
 pub use entry_program::pick_entry_program;
 pub use feedback::{apply_feedback, list_feedback, new_feedback};
-pub use lineage::{
-    dataset_lineage, emit_cross_job_lineage_edges, jobs_for_program, normalize_dsn,
-};
+pub use lineage::{dataset_lineage, emit_cross_job_lineage_edges, jobs_for_program, normalize_dsn};
 pub use neo4j_export::export_estate_cypher_script;
 pub use queries::EstateQueryEngine;
 pub use store::{
@@ -241,12 +239,15 @@ impl EstateSnapshot {
 
     /// Count graph edges whose target has no indexed definition.
     pub fn unresolved_dependency_count(&self) -> usize {
-        self.edges.iter().filter(|edge| {
-            self.entities.get(&edge.to_id).is_none_or(|target| {
-                matches!(target.kind.as_str(), "program" | "copybook" | "procedure")
-                    && target.source_files.is_empty()
+        self.edges
+            .iter()
+            .filter(|edge| {
+                self.entities.get(&edge.to_id).is_none_or(|target| {
+                    matches!(target.kind.as_str(), "program" | "copybook" | "procedure")
+                        && target.source_files.is_empty()
+                })
             })
-        }).count()
+            .count()
     }
 
     /// Rebuild `adjacency_out` / `adjacency_in` from `edges` for O(1) neighbor lookups.

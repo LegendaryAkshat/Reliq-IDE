@@ -1341,7 +1341,9 @@ mod tests {
 
     #[test]
     fn test_connect_live() {
-        if !require_live() { return; }
+        if !require_live() {
+            return;
+        }
         // Force Winsock initialization in this test process.
         let _ = std::net::TcpStream::connect("127.0.0.1:3270");
 

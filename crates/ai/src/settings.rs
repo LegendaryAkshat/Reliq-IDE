@@ -495,10 +495,22 @@ mod tests {
         let cases = [
             (r#"{"provider":"open_ai","api_key":""}"#, AiProvider::OpenAi),
             (r#"{"provider":"openai","api_key":""}"#, AiProvider::OpenAi),
-            (r#"{"provider":"open_router","api_key":""}"#, AiProvider::OpenRouter),
-            (r#"{"provider":"openrouter","api_key":""}"#, AiProvider::OpenRouter),
-            (r#"{"provider":"azure_open_ai","api_key":""}"#, AiProvider::AzureOpenAi),
-            (r#"{"provider":"azure_openai","api_key":""}"#, AiProvider::AzureOpenAi),
+            (
+                r#"{"provider":"open_router","api_key":""}"#,
+                AiProvider::OpenRouter,
+            ),
+            (
+                r#"{"provider":"openrouter","api_key":""}"#,
+                AiProvider::OpenRouter,
+            ),
+            (
+                r#"{"provider":"azure_open_ai","api_key":""}"#,
+                AiProvider::AzureOpenAi,
+            ),
+            (
+                r#"{"provider":"azure_openai","api_key":""}"#,
+                AiProvider::AzureOpenAi,
+            ),
         ];
         for (json_str, expected) in cases {
             let parsed: AiSettings = serde_json::from_str(json_str).expect("deserialize");

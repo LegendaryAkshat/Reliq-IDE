@@ -80,10 +80,9 @@ impl ProcCatalog {
                         .extension()
                         .map(|e| e.to_string_lossy().to_lowercase())
                         .unwrap_or_default();
-                    if exts.contains(&ext)
-                        && self.load_file(&fp).is_some() {
-                            count += 1;
-                        }
+                    if exts.contains(&ext) && self.load_file(&fp).is_some() {
+                        count += 1;
+                    }
                 }
             }
         }

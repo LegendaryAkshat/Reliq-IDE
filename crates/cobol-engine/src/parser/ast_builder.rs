@@ -314,48 +314,54 @@ fn apply_var_clauses(var: &mut VariableNode, clause_text: &str) {
     if var.pic.is_none()
         && let Some(m) = re!(r"(?i)\bPIC(?:TURE)?\s+(?:IS\s+)?([^\s.]+(?:\([^)]+\))?[^\s.]*)")
             .captures(clause_text)
-        {
-            var.pic = Some(m.get(1).unwrap().as_str().to_string());
-        }
+    {
+        var.pic = Some(m.get(1).unwrap().as_str().to_string());
+    }
     if var.value.is_none()
-        && let Some(m) = re!(r"(?i)\bVALUE\s+(?:IS\s+)?(.+?)\.?\s*$").captures(clause_text) {
-            var.value = Some(
-                m.get(1)
-                    .unwrap()
-                    .as_str()
-                    .trim()
-                    .trim_matches(['\'', '"'])
-                    .to_string(),
-            );
-        }
-    if var.redefines.is_none()
-        && let Some(m) = re!(r"(?i)\bREDEFINES\s+([A-Z0-9_-]+)").captures(&upper) {
-            var.redefines = Some(m.get(1).unwrap().as_str().to_uppercase());
-        }
-    if var.occurs.is_none()
-        && let Some(m) = re!(r"(?i)\bOCCURS\s+(\d+)(?:\s+TO\s+(\d+))?\s+TIMES?").captures(&upper) {
-            var.occurs = m.get(1).and_then(|g| g.as_str().parse().ok());
-            var.occurs_max = m.get(2).and_then(|g| g.as_str().parse().ok());
-        }
-    if var.occurs_depending.is_none()
-        && let Some(m) = re!(r"(?i)\bDEPENDING\s+ON\s+([A-Z0-9_-]+)").captures(&upper) {
-            var.occurs_depending = Some(m.get(1).unwrap().as_str().to_uppercase());
-        }
-    if var.indexed_by.is_empty()
-        && let Some(m) = re!(r"(?i)\bINDEXED\s+BY\s+([A-Z0-9_,\s-]+?)\.?\s*$").captures(&upper) {
-            var.indexed_by = m
-                .get(1)
+        && let Some(m) = re!(r"(?i)\bVALUE\s+(?:IS\s+)?(.+?)\.?\s*$").captures(clause_text)
+    {
+        var.value = Some(
+            m.get(1)
                 .unwrap()
                 .as_str()
-                .split(|c: char| c == ',' || c.is_whitespace())
-                .map(|s| s.trim().to_string())
-                .filter(|s| !s.is_empty())
-                .collect();
-        }
+                .trim()
+                .trim_matches(['\'', '"'])
+                .to_string(),
+        );
+    }
+    if var.redefines.is_none()
+        && let Some(m) = re!(r"(?i)\bREDEFINES\s+([A-Z0-9_-]+)").captures(&upper)
+    {
+        var.redefines = Some(m.get(1).unwrap().as_str().to_uppercase());
+    }
+    if var.occurs.is_none()
+        && let Some(m) = re!(r"(?i)\bOCCURS\s+(\d+)(?:\s+TO\s+(\d+))?\s+TIMES?").captures(&upper)
+    {
+        var.occurs = m.get(1).and_then(|g| g.as_str().parse().ok());
+        var.occurs_max = m.get(2).and_then(|g| g.as_str().parse().ok());
+    }
+    if var.occurs_depending.is_none()
+        && let Some(m) = re!(r"(?i)\bDEPENDING\s+ON\s+([A-Z0-9_-]+)").captures(&upper)
+    {
+        var.occurs_depending = Some(m.get(1).unwrap().as_str().to_uppercase());
+    }
+    if var.indexed_by.is_empty()
+        && let Some(m) = re!(r"(?i)\bINDEXED\s+BY\s+([A-Z0-9_,\s-]+?)\.?\s*$").captures(&upper)
+    {
+        var.indexed_by = m
+            .get(1)
+            .unwrap()
+            .as_str()
+            .split(|c: char| c == ',' || c.is_whitespace())
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .collect();
+    }
     if var.usage.is_none()
-        && let Some(m) = re!(r"(?i)\bUSAGE\s+(?:IS\s+)?([A-Z0-9-]+)").captures(&upper) {
-            var.usage = Some(m.get(1).unwrap().as_str().to_uppercase());
-        }
+        && let Some(m) = re!(r"(?i)\bUSAGE\s+(?:IS\s+)?([A-Z0-9-]+)").captures(&upper)
+    {
+        var.usage = Some(m.get(1).unwrap().as_str().to_uppercase());
+    }
 }
 
 fn infer_program_type(program: &ProgramNode) -> Option<String> {
@@ -558,19 +564,22 @@ pub fn build_ast_from_normalized(
         }
 
         if re!(r"(?i)\bEND-IF\b").is_match(&upper)
-            && let Some(&idx) = if_stack.last() {
-                if let Some(para) = current_para.as_mut()
-                    && idx < para.if_statements.len() {
-                        para.if_statements[idx].line_end = span.line;
-                    }
-                if_stack.pop();
+            && let Some(&idx) = if_stack.last()
+        {
+            if let Some(para) = current_para.as_mut()
+                && idx < para.if_statements.len()
+            {
+                para.if_statements[idx].line_end = span.line;
             }
+            if_stack.pop();
+        }
         if re!(r"(?i)\bEND-EVALUATE\b").is_match(&upper) {
             if let Some(&idx) = evaluate_stack.last() {
                 if let Some(para) = current_para.as_mut()
-                    && idx < para.evaluate_statements.len() {
-                        para.evaluate_statements[idx].line_end = span.line;
-                    }
+                    && idx < para.evaluate_statements.len()
+                {
+                    para.evaluate_statements[idx].line_end = span.line;
+                }
                 evaluate_stack.pop();
             }
             current_when = None;
@@ -589,9 +598,10 @@ pub fn build_ast_from_normalized(
                     para.line_end = span.line.saturating_sub(1);
                     paragraphs.push(para);
                     if let Some(sec) = current_section.as_mut()
-                        && let Some(last) = paragraphs.last() {
-                            sec.paragraphs.push(last.clone());
-                        }
+                        && let Some(last) = paragraphs.last()
+                    {
+                        sec.paragraphs.push(last.clone());
+                    }
                 }
                 current_para = Some(ParagraphNode {
                     name: pname,
@@ -607,20 +617,21 @@ pub fn build_ast_from_normalized(
         }
 
         if current_division.as_deref() == Some("PROCEDURE")
-            && let Some(pt_idx) = pending_perform_thru {
-                if let Some(m) = re!(r"(?i)^\s*(?:THRU|THROUGH)\s+([A-Z0-9][A-Z0-9-]*)\s*\.?\s*$")
-                    .captures(text.trim())
+            && let Some(pt_idx) = pending_perform_thru
+        {
+            if let Some(m) = re!(r"(?i)^\s*(?:THRU|THROUGH)\s+([A-Z0-9][A-Z0-9-]*)\s*\.?\s*$")
+                .captures(text.trim())
+            {
+                if let Some(para) = current_para.as_mut()
+                    && pt_idx < para.performs.len()
                 {
-                    if let Some(para) = current_para.as_mut()
-                        && pt_idx < para.performs.len() {
-                            para.performs[pt_idx].thru =
-                                Some(m.get(1).unwrap().as_str().to_uppercase());
-                        }
-                    pending_perform_thru = None;
-                    continue;
+                    para.performs[pt_idx].thru = Some(m.get(1).unwrap().as_str().to_uppercase());
                 }
                 pending_perform_thru = None;
+                continue;
             }
+            pending_perform_thru = None;
+        }
 
         if let Some(cm) = re!(r#"(?i)\bCOPY\s+(?:'([^']+)'|"([^"]+)"|([A-Z0-9_-]+))(?:\s+OF\s+([A-Z0-9_-]+))?(?:\s+REPLACING\s+(.+?))?\.?"#).captures(&upper) {
             let cname = cm
@@ -833,9 +844,10 @@ pub fn build_ast_from_normalized(
                         &mut linkage_section,
                         &mut local_storage,
                         &mut file_section_vars,
-                    ) {
-                        apply_var_clauses(v, text);
-                    }
+                    )
+                {
+                    apply_var_clauses(v, text);
+                }
                 continue;
             }
         }
@@ -918,9 +930,10 @@ pub fn build_ast_from_normalized(
         if !if_stack.is_empty() && re!(r"(?i)^\s*ELSE\b").is_match(text.trim()) {
             if let Some(para) = current_para.as_mut()
                 && let Some(&idx) = if_stack.last()
-                    && idx < para.if_statements.len() {
-                        para.if_statements[idx].has_else = true;
-                    }
+                && idx < para.if_statements.len()
+            {
+                para.if_statements[idx].has_else = true;
+            }
             continue;
         }
 
@@ -946,58 +959,62 @@ pub fn build_ast_from_normalized(
                 current_when = Some(wm.get(1).unwrap().as_str().trim().to_string());
                 if let Some(para) = current_para.as_mut()
                     && let Some(&idx) = evaluate_stack.last()
-                        && idx < para.evaluate_statements.len() {
-                            para.evaluate_statements[idx]
-                                .when_clauses
-                                .push(current_when.clone().unwrap());
-                        }
+                    && idx < para.evaluate_statements.len()
+                {
+                    para.evaluate_statements[idx]
+                        .when_clauses
+                        .push(current_when.clone().unwrap());
+                }
             }
             continue;
         }
 
         if re!(r"(?i)\bON\s+SIZE\s+ERROR\b").is_match(&upper)
-            && let Some(para) = current_para.as_mut() {
-                let ctx = if upper.contains("READ") {
-                    "READ"
-                } else if upper.contains("WRITE") {
-                    "WRITE"
-                } else {
-                    "COMPUTE"
-                };
-                para.error_handlers.push(ErrorHandlerNode {
-                    handler_type: "SIZE_ERROR".to_string(),
-                    context: ctx.to_string(),
-                    span: span.clone(),
-                    handler_paragraph: None,
-                });
-            }
+            && let Some(para) = current_para.as_mut()
+        {
+            let ctx = if upper.contains("READ") {
+                "READ"
+            } else if upper.contains("WRITE") {
+                "WRITE"
+            } else {
+                "COMPUTE"
+            };
+            para.error_handlers.push(ErrorHandlerNode {
+                handler_type: "SIZE_ERROR".to_string(),
+                context: ctx.to_string(),
+                span: span.clone(),
+                handler_paragraph: None,
+            });
+        }
 
         if re!(r"(?i)\bINVALID\s+KEY\b").is_match(&upper)
-            && let Some(para) = current_para.as_mut() {
-                let ctx = para
-                    .io_ops
-                    .last()
-                    .map(|o| o.operation.as_str())
-                    .unwrap_or("IO");
-                para.error_handlers.push(ErrorHandlerNode {
-                    handler_type: "INVALID_KEY".to_string(),
-                    context: ctx.to_string(),
-                    span: span.clone(),
-                    handler_paragraph: None,
-                });
-            }
+            && let Some(para) = current_para.as_mut()
+        {
+            let ctx = para
+                .io_ops
+                .last()
+                .map(|o| o.operation.as_str())
+                .unwrap_or("IO");
+            para.error_handlers.push(ErrorHandlerNode {
+                handler_type: "INVALID_KEY".to_string(),
+                context: ctx.to_string(),
+                span: span.clone(),
+                handler_paragraph: None,
+            });
+        }
 
         if re!(r"(?i)\bAT\s+END\b").is_match(&upper)
             && !re!(r"(?i)\bAT\s+END\s+PERFORM\b").is_match(&upper)
             && !upper.contains("SEARCH")
-            && let Some(para) = current_para.as_mut() {
-                para.error_handlers.push(ErrorHandlerNode {
-                    handler_type: "AT_END".to_string(),
-                    context: "READ".to_string(),
-                    span: span.clone(),
-                    handler_paragraph: None,
-                });
-            }
+            && let Some(para) = current_para.as_mut()
+        {
+            para.error_handlers.push(ErrorHandlerNode {
+                handler_type: "AT_END".to_string(),
+                context: "READ".to_string(),
+                span: span.clone(),
+                handler_paragraph: None,
+            });
+        }
 
         if let Some(iom) =
             re!(r"(?i)\b(OPEN|CLOSE|READ|WRITE|REWRITE|DELETE|START)\s+([A-Z0-9_-]+)")
@@ -1178,16 +1195,16 @@ pub fn build_ast_from_normalized(
         if (current_division.as_deref() == Some("ENVIRONMENT") || upper.contains("FILE-CONTROL"))
             && let Some(sel) =
                 re!(r"(?i)\bSELECT\s+([A-Z0-9_-]+)\s+ASSIGN\s+TO\s+([A-Z0-9_-]+)").captures(&upper)
-            {
-                files.push(FileDefinition {
-                    name: sel.get(1).unwrap().as_str().to_uppercase(),
-                    assign_to: Some(sel.get(2).unwrap().as_str().to_uppercase()),
-                    span: Some(span.clone()),
-                    ..Default::default()
-                });
-                pending_file = Some(files.len() - 1);
-                continue;
-            }
+        {
+            files.push(FileDefinition {
+                name: sel.get(1).unwrap().as_str().to_uppercase(),
+                assign_to: Some(sel.get(2).unwrap().as_str().to_uppercase()),
+                span: Some(span.clone()),
+                ..Default::default()
+            });
+            pending_file = Some(files.len() - 1);
+            continue;
+        }
 
         if current_division.as_deref() == Some("DATA") || pending_file.is_some() {
             if let Some(fd) = re!(r"(?i)\bFD\s+([A-Z0-9_-]+)").captures(&upper) {
@@ -1333,16 +1350,19 @@ pub fn parse_cobol_source(
     }
 
     if let AstRoot::Program(ref prog) = root
-        && prog.paragraphs.is_empty() && prog.copies.is_empty() && prog.files.is_empty() {
-            errors.push(format!(
-                "No COBOL structure detected in {}",
-                if member_name.is_empty() {
-                    source_file
-                } else {
-                    member_name
-                }
-            ));
-        }
+        && prog.paragraphs.is_empty()
+        && prog.copies.is_empty()
+        && prog.files.is_empty()
+    {
+        errors.push(format!(
+            "No COBOL structure detected in {}",
+            if member_name.is_empty() {
+                source_file
+            } else {
+                member_name
+            }
+        ));
+    }
 
     (root, errors)
 }

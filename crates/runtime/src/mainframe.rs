@@ -308,7 +308,14 @@ impl MainframeRuntime for MainframeApiRuntime {
         // the mock, nothing is fabricated — `archived` only counts real
         // archived jobs.
         let mut counts = serde_json::Map::new();
-        for key in ["queued", "running", "output", "completed", "failed", "archived"] {
+        for key in [
+            "queued",
+            "running",
+            "output",
+            "completed",
+            "failed",
+            "archived",
+        ] {
             counts.insert(key.to_string(), json!(0));
         }
         for job in jobs {

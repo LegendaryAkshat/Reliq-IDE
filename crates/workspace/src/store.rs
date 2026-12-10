@@ -14,11 +14,7 @@ pub fn dependencies_of<'a>(store: &'a EstateSnapshot, eid: &str) -> Vec<&'a Depe
         return store
             .adjacency_out
             .get(eid)
-            .map(|idxs| {
-                idxs.iter()
-                    .filter_map(|&i| store.edges.get(i))
-                    .collect()
-            })
+            .map(|idxs| idxs.iter().filter_map(|&i| store.edges.get(i)).collect())
             .unwrap_or_default();
     }
     store.edges.iter().filter(|e| e.from_id == eid).collect()
@@ -29,11 +25,7 @@ pub fn dependents_of<'a>(store: &'a EstateSnapshot, eid: &str) -> Vec<&'a Depend
         return store
             .adjacency_in
             .get(eid)
-            .map(|idxs| {
-                idxs.iter()
-                    .filter_map(|&i| store.edges.get(i))
-                    .collect()
-            })
+            .map(|idxs| idxs.iter().filter_map(|&i| store.edges.get(i)).collect())
             .unwrap_or_default();
     }
     store.edges.iter().filter(|e| e.to_id == eid).collect()

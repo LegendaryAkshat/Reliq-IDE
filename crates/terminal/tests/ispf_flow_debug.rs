@@ -53,7 +53,9 @@ fn require_live() -> bool {
 
 #[test]
 fn ispf_option_x_flow_via_api() {
-    if !require_live() { return; }
+    if !require_live() {
+        return;
+    }
     let _ = handle_terminal_route("disconnect", None);
     handle_terminal_route(
         "connect",

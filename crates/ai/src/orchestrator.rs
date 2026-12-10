@@ -25,8 +25,7 @@ Never invent CALLS, READS, WRITES, EXECUTES, or other relationships that are not
 If evidence is insufficient, reply exactly: No evidence found in the estate graph.\n\
 Be concise and structured. Never ask the user to provide source files.";
 
-const NO_EVIDENCE_ANSWER: &str =
-    "No evidence found in the estate graph.\n\nBuild or refresh the estate index, then ask with a specific program, copybook, table, or job name.";
+const NO_EVIDENCE_ANSWER: &str = "No evidence found in the estate graph.\n\nBuild or refresh the estate index, then ask with a specific program, copybook, table, or job name.";
 
 fn evidence_or_silence(question: &str, rag: &RagContext) -> Option<ChatResponse> {
     if GREETING_RE.is_match(question) || is_overview_query(question) {
@@ -48,10 +47,8 @@ fn evidence_or_silence(question: &str, rag: &RagContext) -> Option<ChatResponse>
 }
 
 static IMPACT_QUERY_RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r"(?i)\b(impact|dependenc(?:y|ies)|depends?|blast\s+radius|affected\s+artifacts?)\b",
-    )
-    .unwrap()
+    Regex::new(r"(?i)\b(impact|dependenc(?:y|ies)|depends?|blast\s+radius|affected\s+artifacts?)\b")
+        .unwrap()
 });
 
 static IMPACT_HISTORY_RE: LazyLock<Regex> =
@@ -157,10 +154,7 @@ fn resolve_impact_target(
 fn format_impact_chat_answer(store: &EstateSnapshot, kind: &str, name: &str) -> ChatResponse {
     const RADIUS: usize = 3;
     let raw = reliq_graph::analyze_impact(store, kind, name, RADIUS);
-    let summary = raw
-        .get("impact_summary")
-        .cloned()
-        .unwrap_or(json!({}));
+    let summary = raw.get("impact_summary").cloned().unwrap_or(json!({}));
     let total = summary
         .get("total")
         .or_else(|| summary.get("total_affected"))
@@ -491,8 +485,7 @@ where
             return stream_from_response(silent);
         }
         let messages = rag_messages(history, &rag);
-        if let Ok((tokens, answer, _)) =
-            providers::stream_chat_with_callback(&messages, emit_token)
+        if let Ok((tokens, answer, _)) = providers::stream_chat_with_callback(&messages, emit_token)
         {
             let answer = sanitize_llm_answer(&answer);
             let verified = verify_answer(&answer, st, &rag.answer_blocks, &rag.hits);

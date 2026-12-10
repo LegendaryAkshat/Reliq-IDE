@@ -15,7 +15,7 @@ use reliq_graph::{
     discover_entry_points, entity_ai_confidence, program_data_flow, search_business_logic,
     technical_summary,
 };
-use reliq_runtime::{create_runtime, MainframeConfig};
+use reliq_runtime::{MainframeConfig, create_runtime};
 use reliq_terminal::handle_terminal_route;
 use reliq_viewer::{build_viewer_response, get_outline_symbols};
 use reliq_workspace::{
@@ -367,12 +367,8 @@ pub fn dispatch(
         ["search_business_logic"] => handle_search(project_id, &service, body),
         ["find_entry_points"] => handle_entry_points(project_id, &service, body),
         ["impact_analysis"] => handle_impact(project_id, &service, body),
-        ["impact", "field"] if method == "POST" => {
-            handle_field_impact(project_id, &service, body)
-        }
-        ["analyze", "dead-code"] if method == "POST" => {
-            handle_dead_code(project_id, &service)
-        }
+        ["impact", "field"] if method == "POST" => handle_field_impact(project_id, &service, body),
+        ["analyze", "dead-code"] if method == "POST" => handle_dead_code(project_id, &service),
         ["analyze", "clones"] if method == "POST" => handle_clones(project_id, &service),
         ["programs", program_name, "jobs"] => {
             handle_program_jobs(project_id, &service, program_name)
@@ -722,13 +718,18 @@ pub fn append_analysis_metadata(
     for (label, detail) in [
         (
             "Analyzed index revision",
-            store.stats.get("analyzed_revision")
+            store
+                .stats
+                .get("analyzed_revision")
                 .and_then(Value::as_str)
                 .unwrap_or("Unavailable for this snapshot")
                 .to_string(),
         ),
         ("Index built at", store.built_at.clone()),
-        ("Unresolved dependencies", store.unresolved_dependency_count().to_string()),
+        (
+            "Unresolved dependencies",
+            store.unresolved_dependency_count().to_string(),
+        ),
     ] {
         sources.push(reliq_ai::ChatSource {
             kind: "analysis_metadata".into(),
@@ -1127,7 +1128,11 @@ fn handle_clones(
     service: &reliq_workspace::WorkspaceService,
 ) -> Result<Value, String> {
     let snap = service.get_estate(project_id).map_err(|e| e.to_string())?;
-    Ok(wrap_ir(project_id, "clone_detection", analyze_clones(&snap)))
+    Ok(wrap_ir(
+        project_id,
+        "clone_detection",
+        analyze_clones(&snap),
+    ))
 }
 
 fn handle_program_jobs(
@@ -1286,13 +1291,7 @@ fn handle_federated_search(
         if let Ok(snap) = service.get_estate(&project_id) {
             let root = service.resolve_project(&project_id).ok();
             let index = ensure_index_cached(&service, &project_id).ok();
-            let payload = search_business_logic(
-                &snap,
-                &q,
-                20,
-                root.as_deref(),
-                index.as_ref(),
-            );
+            let payload = search_business_logic(&snap, &q, 20, root.as_deref(), index.as_ref());
             if let Some(arr) = payload.get("results").and_then(|v| v.as_array()) {
                 results = arr.clone();
             }
@@ -1417,7 +1416,10 @@ fn handle_subgraph(
             .and_then(|q| q.get("projection"))
             .map(|s| s.as_str())
             .unwrap_or("guide");
-        let expand_from = query.as_ref().and_then(|q| q.get("expand_from")).map(|s| s.as_str());
+        let expand_from = query
+            .as_ref()
+            .and_then(|q| q.get("expand_from"))
+            .map(|s| s.as_str());
         let mut entry_ids = std::collections::HashSet::new();
         if let Some(entry) = pick_entry_program(&snap) {
             entry_ids.insert(entry);
@@ -1577,7 +1579,11 @@ fn handle_program_intelligence(
     };
 
     let mut parse_warnings: Vec<String> = Vec::new();
-    if let Some(arr) = ent.properties.get("parse_warnings").and_then(|v| v.as_array()) {
+    if let Some(arr) = ent
+        .properties
+        .get("parse_warnings")
+        .and_then(|v| v.as_array())
+    {
         for v in arr {
             if let Some(s) = v.as_str() {
                 parse_warnings.push(s.to_string());

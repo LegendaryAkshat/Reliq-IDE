@@ -70,9 +70,10 @@ impl DocumentAdapter for LocalFilesAdapter {
             if entry.file_type().is_file() {
                 let path = entry.path();
                 if let Some(ext) = path.extension().and_then(|e| e.to_str())
-                    && self.allowed_extensions.contains(&ext.to_lowercase()) {
-                        files.push(path.to_string_lossy().to_string());
-                    }
+                    && self.allowed_extensions.contains(&ext.to_lowercase())
+                {
+                    files.push(path.to_string_lossy().to_string());
+                }
             }
         }
         Ok(files)

@@ -69,7 +69,11 @@ pub fn analyze_field_impact(
             .get("entities_considered")
             .and_then(|v| v.as_u64())
             .unwrap_or(0) as usize;
-        if impact.get("truncated").and_then(|v| v.as_bool()).unwrap_or(false) {
+        if impact
+            .get("truncated")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false)
+        {
             any_truncated = true;
         }
         if let Some(arr) = impact.get("affected_artifacts").and_then(|v| v.as_array()) {

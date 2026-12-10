@@ -78,11 +78,12 @@ pub fn expand_job_procs(job: &mut JobNode, catalog: &ProcCatalog) {
         let proc_name = step.exec_node.proc.clone().or(step.original_proc.clone());
         if let Some(ref pname) = proc_name
             && step.exec_node.is_proc_invocation
-                && let Some(proc) = catalog.get(pname) {
-                    let expanded = expand_proc_step(&step, proc, Some(job));
-                    new_steps.extend(expanded);
-                    continue;
-                }
+            && let Some(proc) = catalog.get(pname)
+        {
+            let expanded = expand_proc_step(&step, proc, Some(job));
+            new_steps.extend(expanded);
+            continue;
+        }
         let mut s = step;
         resolve_step_symbolics(&mut s, &build_resolution_context(Some(job), None, None));
         new_steps.push(s);

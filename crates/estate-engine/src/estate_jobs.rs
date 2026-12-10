@@ -50,19 +50,21 @@ pub fn load_store_from_disk(root: &Path, index: &IndexResult) -> Option<EstateSn
     let db = CacheDb::new(root);
     let fp = index_fingerprint(index, None);
     if let Some(mut snap) = db.load_estate(Some(&fp))
-        && !snap.entities.is_empty() {
-            snap.rebuild_adjacency();
-            return Some(snap);
-        }
+        && !snap.entities.is_empty()
+    {
+        snap.rebuild_adjacency();
+        return Some(snap);
+    }
     let json_path = reliq_config::project_data_dir(root).join("estate_knowledge.json");
     if json_path.is_file()
         && let Ok(content) = std::fs::read_to_string(&json_path)
-            && let Ok(mut snap) = serde_json::from_str::<EstateSnapshot>(&content)
-                && !snap.entities.is_empty() {
-                    snap.rebuild_adjacency();
-                    db.save_estate(&snap, &fp);
-                    return Some(snap);
-                }
+        && let Ok(mut snap) = serde_json::from_str::<EstateSnapshot>(&content)
+        && !snap.entities.is_empty()
+    {
+        snap.rebuild_adjacency();
+        db.save_estate(&snap, &fp);
+        return Some(snap);
+    }
     None
 }
 
@@ -75,15 +77,16 @@ pub fn start_estate_build(
 ) -> serde_json::Value {
     if let Ok(map) = jobs().lock()
         && let Some(existing) = map.get(project_id)
-            && let Ok(job) = existing.lock()
-                && job.building {
-                    return serde_json::json!({
-                        "status": "already_running",
-                        "building": true,
-                        "progress_pct": job.progress_pct,
-                        "current_file": job.current_file,
-                    });
-                }
+        && let Ok(job) = existing.lock()
+        && job.building
+    {
+        return serde_json::json!({
+            "status": "already_running",
+            "building": true,
+            "progress_pct": job.progress_pct,
+            "current_file": job.current_file,
+        });
+    }
 
     let job = Arc::new(Mutex::new(EstateBuildJob {
         project_id: project_id.to_string(),

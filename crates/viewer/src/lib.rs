@@ -1,5 +1,10 @@
 //! Source viewer — outline symbols, HTML viewer, COBOL/JCL flow graphs.
-#![allow(dead_code, clippy::if_same_then_else, clippy::too_many_arguments, clippy::unnecessary_unwrap)]
+#![allow(
+    dead_code,
+    clippy::if_same_then_else,
+    clippy::too_many_arguments,
+    clippy::unnecessary_unwrap
+)]
 
 mod cobol;
 mod html;

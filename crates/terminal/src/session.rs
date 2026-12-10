@@ -400,11 +400,12 @@ impl TerminalHandler {
                 MainframeFtp::connect(&cfg)?;
 
                 if let Ok(mut guard) = session_lock().lock()
-                    && let Some(session) = guard.as_mut() {
-                        session.config = cfg;
+                    && let Some(session) = guard.as_mut()
+                {
+                    session.config = cfg;
 
-                        session.ftp_ready = true;
-                    }
+                    session.ftp_ready = true;
+                }
 
                 Ok(json!({ "status": "ok" }))
             }

@@ -1,5 +1,12 @@
 //! COBOL static analysis engine — regex-driven parser and property graph builder.
-#![allow(clippy::unnecessary_unwrap, clippy::needless_range_loop, clippy::too_many_arguments, clippy::large_enum_variant, clippy::overly_complex_bool_expr, clippy::derivable_impls)]
+#![allow(
+    clippy::unnecessary_unwrap,
+    clippy::needless_range_loop,
+    clippy::too_many_arguments,
+    clippy::large_enum_variant,
+    clippy::overly_complex_bool_expr,
+    clippy::derivable_impls
+)]
 
 pub mod adapter;
 pub mod analyzers;

@@ -51,7 +51,12 @@ pub fn build_evidence_summary(hits: &[RetrievalHit], blocks: &[AnswerBlock]) -> 
             description: if h.detail.is_empty() {
                 format!("{} ({})", h.label, h.citation)
             } else {
-                format!("{} — {} [{}]", h.label, h.detail.chars().take(200).collect::<String>(), h.citation)
+                format!(
+                    "{} — {} [{}]",
+                    h.label,
+                    h.detail.chars().take(200).collect::<String>(),
+                    h.citation
+                )
             },
             confidence: Confidence::new(h.score.clamp(0.0, 1.0), "rrf", "retrieval hit"),
             provenance: prov,
@@ -70,7 +75,11 @@ pub fn build_evidence_summary(hits: &[RetrievalHit], blocks: &[AnswerBlock]) -> 
             );
             candidates.push(CandidateEvidence {
                 evidence_type: EvidenceType::Program,
-                description: format!("{}: {}", b.program, e.snippet.chars().take(160).collect::<String>()),
+                description: format!(
+                    "{}: {}",
+                    b.program,
+                    e.snippet.chars().take(160).collect::<String>()
+                ),
                 confidence: Confidence::new(b.score.clamp(0.0, 1.0), "answer_block", "citation"),
                 provenance: prov,
                 reference: EvidenceReference::External(e.citation.clone()),

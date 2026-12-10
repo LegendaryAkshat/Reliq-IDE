@@ -64,23 +64,25 @@ pub fn build_graph(job: &JobNode, source_file: &str) -> JCLGraph {
             .or(step.original_proc.as_deref());
 
         if let Some(proc_name) = proc
-            && step.exec_node.is_proc_invocation && !step.expanded {
-                let proc_id = nid("PROC", proc_name);
-                graph.add_node(GraphNode {
-                    id: proc_id.clone(),
-                    label: proc_name.to_string(),
-                    node_type: "PROC".to_string(),
-                    properties: HashMap::new(),
-                    source: None,
-                });
-                graph.add_edge(GraphEdge {
-                    from_id: step_id.clone(),
-                    to_id: proc_id,
-                    relationship: "INVOKES".to_string(),
-                    properties: HashMap::new(),
-                    source: Some(step.span.clone()),
-                });
-            }
+            && step.exec_node.is_proc_invocation
+            && !step.expanded
+        {
+            let proc_id = nid("PROC", proc_name);
+            graph.add_node(GraphNode {
+                id: proc_id.clone(),
+                label: proc_name.to_string(),
+                node_type: "PROC".to_string(),
+                properties: HashMap::new(),
+                source: None,
+            });
+            graph.add_edge(GraphEdge {
+                from_id: step_id.clone(),
+                to_id: proc_id,
+                relationship: "INVOKES".to_string(),
+                properties: HashMap::new(),
+                source: Some(step.span.clone()),
+            });
+        }
 
         if let Some(pgm_name) = pgm {
             let util = detect_utility(step);
@@ -138,44 +140,46 @@ pub fn build_graph(job: &JobNode, source_file: &str) -> JCLGraph {
             });
 
             if let Some(ref dsn) = dd.dsn
-                && !dd.is_sysout && !dd.is_dummy {
-                    let dsn_id = nid("Dataset", dsn);
-                    let mut dsn_props = HashMap::new();
-                    dsn_props.insert("is_temp".to_string(), serde_json::json!(dd.is_temp));
-                    graph.add_node(GraphNode {
-                        id: dsn_id.clone(),
-                        label: dsn.clone(),
-                        node_type: "Dataset".to_string(),
-                        properties: dsn_props,
-                        source: Some(dd.span.clone()),
-                    });
-                    graph.add_edge(GraphEdge {
-                        from_id: dd_id.clone(),
-                        to_id: dsn_id.clone(),
-                        relationship: "FOUND_IN".to_string(),
-                        properties: HashMap::new(),
-                        source: Some(dd.span.clone()),
-                    });
+                && !dd.is_sysout
+                && !dd.is_dummy
+            {
+                let dsn_id = nid("Dataset", dsn);
+                let mut dsn_props = HashMap::new();
+                dsn_props.insert("is_temp".to_string(), serde_json::json!(dd.is_temp));
+                graph.add_node(GraphNode {
+                    id: dsn_id.clone(),
+                    label: dsn.clone(),
+                    node_type: "Dataset".to_string(),
+                    properties: dsn_props,
+                    source: Some(dd.span.clone()),
+                });
+                graph.add_edge(GraphEdge {
+                    from_id: dd_id.clone(),
+                    to_id: dsn_id.clone(),
+                    relationship: "FOUND_IN".to_string(),
+                    properties: HashMap::new(),
+                    source: Some(dd.span.clone()),
+                });
 
-                    let disp_upper = dd.disposition.as_deref().unwrap_or("").to_uppercase();
-                    let rel = if disp_upper.contains("SHR") {
-                        "READS"
-                    } else if ["NEW", "MOD", "PASS", "CATLG"]
-                        .iter()
-                        .any(|x| disp_upper.contains(x))
-                    {
-                        "WRITES"
-                    } else {
-                        "USES"
-                    };
-                    graph.add_edge(GraphEdge {
-                        from_id: step_id.clone(),
-                        to_id: dsn_id,
-                        relationship: rel.to_string(),
-                        properties: HashMap::new(),
-                        source: Some(dd.span.clone()),
-                    });
-                }
+                let disp_upper = dd.disposition.as_deref().unwrap_or("").to_uppercase();
+                let rel = if disp_upper.contains("SHR") {
+                    "READS"
+                } else if ["NEW", "MOD", "PASS", "CATLG"]
+                    .iter()
+                    .any(|x| disp_upper.contains(x))
+                {
+                    "WRITES"
+                } else {
+                    "USES"
+                };
+                graph.add_edge(GraphEdge {
+                    from_id: step_id.clone(),
+                    to_id: dsn_id,
+                    relationship: rel.to_string(),
+                    properties: HashMap::new(),
+                    source: Some(dd.span.clone()),
+                });
+            }
         }
     }
 

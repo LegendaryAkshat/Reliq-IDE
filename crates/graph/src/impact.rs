@@ -99,7 +99,10 @@ pub fn analyze_impact(
         if depth >= radius {
             let pending = dependents_of(store, &cur);
             edges_scanned += pending.len();
-            if pending.iter().any(|e| TRAVERSE_RELS.contains(&e.rel_type.as_str())) {
+            if pending
+                .iter()
+                .any(|e| TRAVERSE_RELS.contains(&e.rel_type.as_str()))
+            {
                 frontier_cut = true;
             }
             continue;

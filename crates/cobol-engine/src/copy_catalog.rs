@@ -71,10 +71,9 @@ impl CopyCatalog {
                     .and_then(|e| e.to_str())
                     .unwrap_or("")
                     .to_lowercase();
-                if ext == "cpy"
-                    && self.load_file(&fp) {
-                        count += 1;
-                    }
+                if ext == "cpy" && self.load_file(&fp) {
+                    count += 1;
+                }
             }
         }
         count
@@ -128,32 +127,33 @@ pub fn collect_copybook_dependencies(
         });
         if transitive
             && let Some(cat) = catalog
-                && let Some(path) = cat.resolve(&key) {
-                    let content = std::fs::read_to_string(path).unwrap_or_default();
-                    let (root, _) = parse_cobol_source(
-                        &content,
-                        path,
-                        &Path::new(path)
-                            .file_stem()
-                            .map(|s| s.to_string_lossy().into_owned())
-                            .unwrap_or_default(),
+            && let Some(path) = cat.resolve(&key)
+        {
+            let content = std::fs::read_to_string(path).unwrap_or_default();
+            let (root, _) = parse_cobol_source(
+                &content,
+                path,
+                &Path::new(path)
+                    .file_stem()
+                    .map(|s| s.to_string_lossy().into_owned())
+                    .unwrap_or_default(),
+                Some(cat),
+                true,
+            );
+            if let crate::models::AstRoot::Copybook(cb) = root {
+                for nested in &cb.copies {
+                    add(
+                        &nested.name,
+                        nested.span.line,
+                        "copy",
+                        seen,
+                        items,
                         Some(cat),
-                        true,
+                        transitive,
                     );
-                    if let crate::models::AstRoot::Copybook(cb) = root {
-                        for nested in &cb.copies {
-                            add(
-                                &nested.name,
-                                nested.span.line,
-                                "copy",
-                                seen,
-                                items,
-                                Some(cat),
-                                transitive,
-                            );
-                        }
-                    }
                 }
+            }
+        }
     }
 
     for copy in &program.copies {
@@ -270,9 +270,10 @@ pub fn collect_copybook_procedure_links(
                 link_kind: link_kind.to_string(),
             };
             if let Some(existing) = best.get(&key)
-                && link_rank(link_kind) <= link_rank(&existing.link_kind) {
-                    return;
-                }
+                && link_rank(link_kind) <= link_rank(&existing.link_kind)
+            {
+                return;
+            }
             best.insert(key, row);
         };
 

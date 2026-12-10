@@ -96,23 +96,24 @@ pub fn normalize_source(
                     && nxt_a.is_empty()
                     && !nxt_b.is_empty()
                     && !DIVISION.is_match(&nxt_code))
-                && nxt_ind == '-' {
-                    i += 1;
-                    cont_lines.push(i + 1);
-                    let (_, _, cont_b, cont_full) = split_areas(nxt);
-                    merged_code = format!(
-                        "{} {}",
-                        merged_code.trim_end(),
-                        if cont_b.is_empty() {
-                            &cont_full
-                        } else {
-                            &cont_b
-                        }
-                    );
-                    merged_raw.push('\n');
-                    merged_raw.push_str(nxt);
-                    continue;
-                }
+                && nxt_ind == '-'
+            {
+                i += 1;
+                cont_lines.push(i + 1);
+                let (_, _, cont_b, cont_full) = split_areas(nxt);
+                merged_code = format!(
+                    "{} {}",
+                    merged_code.trim_end(),
+                    if cont_b.is_empty() {
+                        &cont_full
+                    } else {
+                        &cont_b
+                    }
+                );
+                merged_raw.push('\n');
+                merged_raw.push_str(nxt);
+                continue;
+            }
             break;
         }
 

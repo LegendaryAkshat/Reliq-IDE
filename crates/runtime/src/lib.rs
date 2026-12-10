@@ -47,8 +47,12 @@ pub trait MainframeRuntime: Send + Sync {
     ///
     /// `source_file` / `root` allow the backend to include the submitted JCL
     /// from the local workspace when the runtime cannot supply it directly.
-    fn generate_spool(&self, job_name: &str, source_file: Option<&str>, root: Option<&Path>)
-    -> Value;
+    fn generate_spool(
+        &self,
+        job_name: &str,
+        source_file: Option<&str>,
+        root: Option<&Path>,
+    ) -> Value;
 
     /// Resubmit a job, returning the new job identifier and status.
     fn rerun_job(&self, job_id: &str) -> Value;

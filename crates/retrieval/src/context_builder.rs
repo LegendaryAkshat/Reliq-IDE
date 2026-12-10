@@ -125,7 +125,11 @@ impl ContextBuilder {
                         candidates.push(CandidateEvidence {
                             evidence_type: EvidenceType::Program,
                             description: format!("Fused node {}", node_id.0),
-                            confidence: Confidence::new(fused.score.clamp(0.0, 1.0), "fusion", "fused"),
+                            confidence: Confidence::new(
+                                fused.score.clamp(0.0, 1.0),
+                                "fusion",
+                                "fused",
+                            ),
                             provenance: prov,
                             reference: EvidenceReference::Node(NodeId::new(node_id.0.clone())),
                             authority_kind: AuthorityKind::Code,
@@ -160,9 +164,11 @@ impl ContextBuilder {
             traversal: None,
             snapshot: query.snapshot,
         };
-        let collected = collector.collect(&evidence_query).await.unwrap_or(candidates);
-        let (audited, conflicts, assumptions, unanswered) =
-            EvidenceValidator::audit(collected);
+        let collected = collector
+            .collect(&evidence_query)
+            .await
+            .unwrap_or(candidates);
+        let (audited, conflicts, assumptions, unanswered) = EvidenceValidator::audit(collected);
         let ranked = EvidenceRanker::rank(audited, &RankingPolicy::default());
 
         let evidence_bundle = EvidenceBundle {

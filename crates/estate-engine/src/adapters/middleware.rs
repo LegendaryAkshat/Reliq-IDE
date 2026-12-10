@@ -35,10 +35,7 @@ static CICS_WEB: LazyLock<Regex> = LazyLock::new(|| {
 static URIMAP: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"(?i)URIMAP\s*\(\s*['"]?([A-Z0-9\-_/]+)['"]?\s*\)"#).unwrap());
 static SQL_SELECT_COLS: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r"(?i)EXEC\s+SQL\s+SELECT\s+([A-Z0-9_,\s.]+?)\s+FROM\s+([A-Z0-9_$#.]+)",
-    )
-    .unwrap()
+    Regex::new(r"(?i)EXEC\s+SQL\s+SELECT\s+([A-Z0-9_,\s.]+?)\s+FROM\s+([A-Z0-9_$#.]+)").unwrap()
 });
 
 fn push_entity(art: &mut AdapterArtifacts, kind: &str, name: &str, path: &Path) -> String {
@@ -139,7 +136,12 @@ pub fn analyze_ims_for_estate(path: &Path) -> AdapterArtifacts {
 }
 
 /// MQ queue names from COBOL (or any) text.
-pub fn analyze_mq_in_content(art: &mut AdapterArtifacts, path: &Path, content: &str, from_id: &str) {
+pub fn analyze_mq_in_content(
+    art: &mut AdapterArtifacts,
+    path: &Path,
+    content: &str,
+    from_id: &str,
+) {
     let mut queues = std::collections::HashSet::new();
     for cap in MQ_QUEUE.captures_iter(content) {
         queues.insert(cap[1].to_uppercase());
@@ -263,7 +265,18 @@ pub fn analyze_csd_for_estate(path: &Path) -> AdapterArtifacts {
     for cap in CSD_TRAN.captures_iter(&content) {
         push_entity(&mut art, "cics_transaction", &cap[1].to_uppercase(), &p);
     }
-    analyze_cics_web_in_content(&mut art, &p, &content, &entity_id("config", &p.file_stem().and_then(|s| s.to_str()).unwrap_or("CSD").to_uppercase()));
+    analyze_cics_web_in_content(
+        &mut art,
+        &p,
+        &content,
+        &entity_id(
+            "config",
+            &p.file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("CSD")
+                .to_uppercase(),
+        ),
+    );
     art
 }
 

@@ -87,34 +87,33 @@ pub fn build_viewer_response(
     }
 
     if JCL_EXTS.contains(&ext.as_str()) {
-        if !force_refresh
-            && let Some(hit) = db.get_viewer_cache(&full_path, "jcl") {
-                let layout = hit.layout.unwrap_or(json!({}));
-                if jcl_cache_has_graph(&layout) {
-                    let nodes = value_array(layout.get("nodes"));
-                    let edges = value_array(layout.get("edges"));
-                    let related_map: std::collections::HashMap<String, Value> = hit
-                        .related
-                        .as_object()
-                        .map(|m| m.iter().map(|(k, v)| (k.clone(), v.clone())).collect())
-                        .unwrap_or_default();
-                    let graph = build_jcl_graph_payload(
-                        &nodes,
-                        &edges,
-                        &related_map,
-                        &hit.summary_html,
-                        Some(theme),
-                    );
-                    let html = build_viewer_html(content, name, &ext, theme);
-                    return json!({
-                        "path": rel_path,
-                        "kind": "jcl",
-                        "html": html,
-                        "graph": graph,
-                        "summary_html": hit.summary_html,
-                    });
-                }
+        if !force_refresh && let Some(hit) = db.get_viewer_cache(&full_path, "jcl") {
+            let layout = hit.layout.unwrap_or(json!({}));
+            if jcl_cache_has_graph(&layout) {
+                let nodes = value_array(layout.get("nodes"));
+                let edges = value_array(layout.get("edges"));
+                let related_map: std::collections::HashMap<String, Value> = hit
+                    .related
+                    .as_object()
+                    .map(|m| m.iter().map(|(k, v)| (k.clone(), v.clone())).collect())
+                    .unwrap_or_default();
+                let graph = build_jcl_graph_payload(
+                    &nodes,
+                    &edges,
+                    &related_map,
+                    &hit.summary_html,
+                    Some(theme),
+                );
+                let html = build_viewer_html(content, name, &ext, theme);
+                return json!({
+                    "path": rel_path,
+                    "kind": "jcl",
+                    "html": html,
+                    "graph": graph,
+                    "summary_html": hit.summary_html,
+                });
             }
+        }
 
         let (_result, related, nodes, edges, panels, summary_html) =
             analyze_jcl_viewer(content, &full_path, root, index);
@@ -138,21 +137,20 @@ pub fn build_viewer_response(
     }
 
     if COBOL_EXTS.contains(&ext.as_str()) {
-        if !force_refresh
-            && let Some(hit) = db.get_viewer_cache(&full_path, "cobol") {
-                let layout = hit.layout.unwrap_or(json!({}));
-                if cobol_cache_has_graph(&layout) {
-                    let graph = build_cobol_graph_payload(&layout, theme);
-                    let html = build_viewer_html(content, name, &ext, theme);
-                    return json!({
-                        "path": rel_path,
-                        "kind": "cobol",
-                        "html": html,
-                        "graph": graph,
-                        "summary_html": hit.summary_html,
-                    });
-                }
+        if !force_refresh && let Some(hit) = db.get_viewer_cache(&full_path, "cobol") {
+            let layout = hit.layout.unwrap_or(json!({}));
+            if cobol_cache_has_graph(&layout) {
+                let graph = build_cobol_graph_payload(&layout, theme);
+                let html = build_viewer_html(content, name, &ext, theme);
+                return json!({
+                    "path": rel_path,
+                    "kind": "cobol",
+                    "html": html,
+                    "graph": graph,
+                    "summary_html": hit.summary_html,
+                });
             }
+        }
 
         let (_result, layout, summary_html) = analyze_cobol_viewer(content, &full_path, root);
         db.put_viewer_cache(

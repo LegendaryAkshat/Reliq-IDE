@@ -79,10 +79,9 @@ impl IncludeCatalog {
                         .extension()
                         .map(|e| e.to_string_lossy().to_lowercase())
                         .unwrap_or_default();
-                    if exts.contains(&ext)
-                        && self.load_file(&path) {
-                            count += 1;
-                        }
+                    if exts.contains(&ext) && self.load_file(&path) {
+                        count += 1;
+                    }
                 }
             }
         }

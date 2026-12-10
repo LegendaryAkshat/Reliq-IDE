@@ -1,5 +1,10 @@
 //! JCL static analysis engine.
-#![allow(clippy::manual_strip, clippy::large_enum_variant, clippy::if_same_then_else, clippy::module_inception)]
+#![allow(
+    clippy::manual_strip,
+    clippy::large_enum_variant,
+    clippy::if_same_then_else,
+    clippy::module_inception
+)]
 //! — parser, AST, dependency graph, and estate adapter.
 
 pub mod adapter;

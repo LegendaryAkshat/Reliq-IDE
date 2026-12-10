@@ -48,23 +48,25 @@ fn attach_instream(
     match root {
         Some(AstRoot::Proc(proc)) if inside_proc => {
             if let Some(step) = proc.steps.last_mut()
-                && let Some(dd) = step.exec_node.dds.last_mut() {
-                    dd.instream = Some(InstreamDataNode {
-                        dd_name: dd.name.clone(),
-                        lines,
-                        span,
-                    });
-                }
+                && let Some(dd) = step.exec_node.dds.last_mut()
+            {
+                dd.instream = Some(InstreamDataNode {
+                    dd_name: dd.name.clone(),
+                    lines,
+                    span,
+                });
+            }
         }
         Some(AstRoot::Job(job)) => {
             if let Some(step) = job.steps.last_mut()
-                && let Some(dd) = step.exec_node.dds.last_mut() {
-                    dd.instream = Some(InstreamDataNode {
-                        dd_name: dd.name.clone(),
-                        lines,
-                        span,
-                    });
-                }
+                && let Some(dd) = step.exec_node.dds.last_mut()
+            {
+                dd.instream = Some(InstreamDataNode {
+                    dd_name: dd.name.clone(),
+                    lines,
+                    span,
+                });
+            }
         }
         _ => {}
     }
@@ -371,9 +373,10 @@ pub fn build_ast_from_normalized(
     } else if root.is_none() {
         errors.push("No JOB or PROC statement found".to_string());
     } else if let Some(AstRoot::Proc(proc)) = &root
-        && proc.steps.is_empty() {
-            errors.push("PROC contains no EXEC steps".to_string());
-        }
+        && proc.steps.is_empty()
+    {
+        errors.push("PROC contains no EXEC steps".to_string());
+    }
 
     (root, errors)
 }
