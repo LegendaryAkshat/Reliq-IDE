@@ -22,6 +22,7 @@ export function mountDependencyGraph(stage, canvas, index, select) {
     node.style.top = y + "%";
     if (known) {
       node.type = "button";
+      node.dataset.program = name;
       node.addEventListener("click", () => select(name));
     } else {
       node.setAttribute("aria-label", name + ", unresolved target");

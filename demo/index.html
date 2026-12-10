@@ -19,6 +19,13 @@
       <h1 id="title">Trace a COBOL change.</h1>
       <p>Explore a sample payroll system. Select a program in the dependency graph to see who calls it, what it calls, and which programs might be affected by a change.</p>
     </section>
+    <section class="panel walkthrough" aria-labelledby="walkthrough-title">
+      <div>
+        <h2 id="walkthrough-title">Walk through a tax change</h2>
+        <p id="walkthrough-summary" role="status">Select TAXCALC, review its callers, then export the investigation.</p>
+      </div>
+      <button type="button" class="walkthrough-action" id="walkthrough-toggle">Start walkthrough</button>
+    </section>
     <section class="workspace" aria-label="Sample payroll investigation">
       <nav class="panel files" aria-label="Sample programs">
         <h2>Payroll sample</h2>
@@ -28,6 +35,7 @@
         <section class="graph" aria-labelledby="graph-title">
           <h2 id="graph-title">Dependency graph</h2>
           <p id="graph-help" class="muted">Arrows point from caller to callee. Select a program to trace its impact.</p>
+          <p id="walkthrough-select" class="walkthrough-note" hidden><strong>1. Select TAXCALC</strong> in the graph to see who depends on it.</p>
           <div id="graph-stage" class="graph-stage" role="group" aria-label="Payroll program graph" aria-describedby="graph-help">
             <canvas id="graph-edges" aria-hidden="true"></canvas>
           </div>
@@ -47,7 +55,8 @@
         <details open><summary>COBOL source</summary><pre><code id="source"></code></pre></details>
       </section>
       <aside class="panel impact" aria-labelledby="impact-title">
-        <h2 id="impact-title">Change impact</h2>
+        <h2 id="impact-title" tabindex="-1">Change impact</h2>
+        <p id="walkthrough-impact" class="walkthrough-note" hidden></p>
         <p class="muted">Programs that depend on the selection, directly or through another program.</p>
         <ul id="impacted"></ul>
         <dl>
@@ -55,6 +64,7 @@
           <dt>Index built at</dt><dd id="built"></dd>
           <dt>Analyzed index revision</dt><dd id="revision" class="revision"></dd>
         </dl>
+        <p id="walkthrough-export" class="walkthrough-note" hidden><strong>3. Export the report</strong> to save the callers, index build time, unresolved dependencies, and revision.</p>
         <button class="export" id="export" disabled>Export investigation</button>
         <p id="status" role="status"></p>
       </aside>

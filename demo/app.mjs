@@ -5,7 +5,32 @@ const $ = id => document.getElementById(id);
 const index = indexSample(sample);
 const built = new Date().toISOString();
 let selected = "TAXCALC";
+let walkthrough = "idle";
 const updateGraph = mountDependencyGraph($("graph-stage"), $("graph-edges"), index, render);
+const taxProgram = $("graph-stage").querySelector('button[data-program="TAXCALC"]');
+
+function refreshWalkthrough() {
+  const selecting = walkthrough === "select";
+  const reviewing = walkthrough === "review";
+  $("walkthrough-select").hidden = !selecting;
+  $("walkthrough-impact").hidden = !reviewing;
+  $("walkthrough-export").hidden = !reviewing;
+  $("walkthrough-toggle").textContent = selecting || reviewing ? "End walkthrough"
+    : walkthrough === "done" ? "Restart walkthrough" : "Start walkthrough";
+  $("walkthrough-summary").textContent = {
+    idle: "Select TAXCALC, review its callers, then export the investigation.",
+    select: "Step 1 of 3. Select TAXCALC in the dependency graph.",
+    review: "Steps 2 and 3. Review the affected callers and export the report.",
+    done: "Walkthrough complete. Your TAXCALC report is ready to save.",
+  }[walkthrough];
+  taxProgram.classList.toggle("walkthrough-target", selecting);
+}
+
+$("walkthrough-toggle").addEventListener("click", () => {
+  walkthrough = walkthrough === "select" || walkthrough === "review" ? "idle" : "select";
+  refreshWalkthrough();
+  if (walkthrough === "select") taxProgram.focus();
+});
 
 function programButton(name, label = name) {
   const button = document.createElement("button");
@@ -44,6 +69,17 @@ function render(name) {
   $("source").textContent = sample[name].split("\n")
     .map((line, i) => String(i + 1).padStart(2, " ") + "  " + line.trimStart()).join("\n");
   $("status").textContent = "";
+  if (walkthrough === "select" && name === "TAXCALC") {
+    walkthrough = "review";
+    const upstream = affected.filter(program => !callers.includes(program));
+    $("walkthrough-impact").textContent = "2. Review change impact. Direct callers: " +
+      (callers.join(", ") || "none") + ". Upstream callers: " + (upstream.join(", ") || "none") + ".";
+    refreshWalkthrough();
+    $("impact-title").focus();
+  } else if (walkthrough === "review" && name !== "TAXCALC") {
+    walkthrough = "select";
+    refreshWalkthrough();
+  }
 }
 
 $("programs").replaceChildren(...Object.keys(sample).map(name => programButton(name, name + ".cbl")));
@@ -67,6 +103,10 @@ try {
     link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     $("status").textContent = "Investigation exported.";
+    if (walkthrough === "review" && selected === "TAXCALC") {
+      walkthrough = "done";
+      refreshWalkthrough();
+    }
   });
 } catch {
   $("revision").textContent = "Unavailable";
