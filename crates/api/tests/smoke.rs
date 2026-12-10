@@ -114,6 +114,49 @@ fn estate_build_and_chat_smoke() {
     .expect("chat");
     let answer = chat["answer"].as_str().unwrap_or("");
     assert!(!answer.is_empty(), "chat answer empty: {chat}");
+
+    let status = dispatch(
+        "GET".into(),
+        format!("/v1/projects/{project_id}/estate/status"),
+        None,
+        None,
+    )
+    .expect("estate status");
+    let saved = dispatch(
+        "POST".into(),
+        format!("/v1/projects/{project_id}/investigations"),
+        None,
+        Some(json!({
+            "title": "Estate investigation",
+            "narrative": answer,
+            "sources": chat["sources"],
+        })),
+    )
+    .expect("save investigation");
+    let id = saved["id"].as_str().expect("saved investigation ID");
+    let export = dispatch(
+        "GET".into(),
+        format!("/v1/projects/{project_id}/investigations/{id}/export"),
+        None,
+        None,
+    )
+    .expect("export saved investigation");
+    let markdown = export["markdown"].as_str().expect("Markdown dossier");
+    let revision = markdown
+        .lines()
+        .find_map(|line| line.strip_prefix("- **Analyzed index revision:** "))
+        .expect("analyzed revision");
+    assert_eq!(revision.len(), 32);
+    assert!(revision.bytes().all(|byte| byte.is_ascii_hexdigit()));
+    let built_at = status["indexed_at"]
+        .as_str()
+        .expect("index build timestamp");
+    assert!(markdown.contains(&format!("- **Index built at:** {built_at}")));
+    let unresolved = status["unresolved_dependencies"]
+        .as_u64()
+        .expect("unresolved dependency count");
+    assert!(unresolved > 0, "fixture contains unresolved targets");
+    assert!(markdown.contains(&format!("- **Unresolved dependencies:** {unresolved}")));
 }
 
 #[test]
