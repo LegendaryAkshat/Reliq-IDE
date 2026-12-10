@@ -62,7 +62,7 @@ export function DatasetEstatePanel({
           <StatusChip
             status={(detail?.usage_count ?? 0) > 5 ? "warning" : "healthy"}
             label={`${detail?.usage_count ?? 0} JCL reference${(detail?.usage_count ?? 0) === 1 ? "" : "s"}`}
-            animated={false}
+
           />
         </div>
       </div>

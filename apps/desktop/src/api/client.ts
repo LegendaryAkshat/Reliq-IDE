@@ -1002,7 +1002,7 @@ export const api = {
   buildSemanticIr: (projectId: string) =>
     request<{ ir_count: number }>(`/v1/projects/${projectId}/build_semantic_ir`, { method: "POST" }),
 
-  jobsSubmit: (_programName?: string) =>
+  jobsSubmit: (_programName?: string): Promise<{ job_id: string }> =>
     Promise.reject(
       new Error("Job submit is disabled until a live JES runtime is configured. Use Job Explorer for estate-indexed jobs."),
     ),

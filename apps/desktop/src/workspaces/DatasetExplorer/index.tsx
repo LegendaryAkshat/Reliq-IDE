@@ -170,7 +170,6 @@ export function DatasetExplorerWorkspace() {
               <StatusChip
                 status={previewKind === "binary" ? "warning" : "healthy"}
                 label={previewKindLabel(previewKind)}
-                animated={false}
               />
             )}
           </div>

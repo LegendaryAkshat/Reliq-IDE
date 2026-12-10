@@ -230,10 +230,7 @@ export function DependencyExplorerWorkspace() {
         return;
       }
       try {
-        const chunk = await api.dependencySubgraph(projectId, kind, name, 1, {
-          kindFilter: viewMode === "guide" ? [...GUIDE_VIEW_KINDS] : undefined,
-          maxNodes: viewMode === "guide" ? GUIDE_VIEW_MAX_NODES : undefined,
-        });
+        const chunk = await api.dependencySubgraph(projectId, kind, name, 1);
         if (chunk.error || !chunk.center) {
           showToast(`Could not expand ${name}`, "warning");
           return;

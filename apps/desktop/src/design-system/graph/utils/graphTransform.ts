@@ -18,7 +18,7 @@ export interface GraphPayload {
     child_count?: number;
     hidden_neighbor_count?: number;
   }[];
-  edges: { from: string; to: string; rel_type: string; label: string; source_file?: string; line?: number }[];
+  edges: { from: string; to: string; rel_type: string; label: string; source_file?: string; line?: number | null }[];
   center?: SubgraphResponse["center"];
 }
 

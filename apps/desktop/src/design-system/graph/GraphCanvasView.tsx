@@ -5,7 +5,6 @@ import { ReactFlowProvider } from "@xyflow/react";
 import { cn } from "@/lib/utils";
 import type { SubgraphResponse } from "@/api/client";
 import type { DepthPreset } from "@/stores/graphStore";
-import { useGraphStore } from "@/stores/graphStore";
 
 import { GraphFullscreen } from "./components/GraphFullscreen";
 import { GraphLegend } from "./components/GraphLegend";

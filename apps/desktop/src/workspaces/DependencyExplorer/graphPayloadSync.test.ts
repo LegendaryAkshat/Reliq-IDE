@@ -13,8 +13,8 @@ const sampleSubgraph: SubgraphResponse = {
     dependency_count: 2,
   },
   nodes: [
-    { id: "prog-1", kind: "program", name: "PAYROLL", health: "healthy", dependency_count: 2 },
-    { id: "cpy-1", kind: "copybook", name: "WAGES", health: "healthy", dependency_count: 0 },
+    { id: "prog-1", kind: "program", name: "PAYROLL", health: "healthy", group: "code", dependency_count: 2 },
+    { id: "cpy-1", kind: "copybook", name: "WAGES", health: "healthy", group: "code", dependency_count: 0 },
   ],
   edges: [{ from: "prog-1", to: "cpy-1", rel_type: "USES", label: "Uses" }],
   groups: [],
@@ -34,7 +34,7 @@ describe("graphPayloadSyncKey", () => {
     const before = graphPayloadSyncKey("program", "PAYROLL", 1, "guide", sampleSubgraph);
     const after = graphPayloadSyncKey("program", "PAYROLL", 1, "guide", {
       ...sampleSubgraph,
-      nodes: [...sampleSubgraph.nodes, { id: "cpy-2", kind: "copybook", name: "TAX", health: "healthy", dependency_count: 0 }],
+      nodes: [...sampleSubgraph.nodes, { id: "cpy-2", kind: "copybook", name: "TAX", health: "healthy", group: "code", dependency_count: 0 }],
     });
     expect(before).not.toBe(after);
   });

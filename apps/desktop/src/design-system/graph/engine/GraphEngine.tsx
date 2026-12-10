@@ -34,7 +34,7 @@ import { nodeTypes } from "../nodes/DependencyNode";
 import { buildSwimlaneZones, swimlaneZoneNodeTypes } from "../swimlanes";
 import { payloadToFlow, type GraphPayload } from "../utils/graphTransform";
 import {
-  clusterKindFromId,
+
   isClusterNodeId,
   shouldCluster,
   simplifyGraphPayload,
@@ -369,7 +369,7 @@ function GraphEngineInner(
       if (node.type === "swimlaneZone") return;
       const d = node.data as { kind: string; label: string };
       if (isClusterNodeId(node.id)) {
-        const kind = clusterKindFromId(node.id);
+
         showToast("Expanding grouped nodes…", "info");
         onClusterExpand?.();
         return;
