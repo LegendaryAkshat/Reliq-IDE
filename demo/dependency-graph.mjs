@@ -11,9 +11,9 @@ const positions = {
 
 export function mountDependencyGraph(stage, canvas, index, select) {
   const nodes = new Map();
-  const edges = Object.entries(index.calls).flatMap(([caller, calls]) =>
-    [...new Set(calls.map(call => call.target))].map(target => [caller, target]));
-  for (const [name, [x, y]] of Object.entries(positions)) {
+  let edges = [];
+  stage.classList.toggle("local", index.local);
+  function add(key, name, x, y) {
     const known = Object.hasOwn(index.calls, name);
     const node = document.createElement(known ? "button" : "span");
     node.className = known ? "graph-node" : "graph-node unresolved";
@@ -27,8 +27,39 @@ export function mountDependencyGraph(stage, canvas, index, select) {
     } else {
       node.setAttribute("aria-label", name + ", unresolved target");
     }
-    nodes.set(name, node);
+    nodes.set(key, node);
     stage.append(node);
+  }
+
+  function layout(name) {
+    stage.replaceChildren(canvas);
+    nodes.clear();
+    stage.style.minWidth = "";
+    if (!index.local) {
+      edges = Object.entries(index.calls).flatMap(([caller, calls]) =>
+        [...new Set(calls.map(call => call.target))].map(target => [caller, target]));
+      for (const [id, [x, y]] of Object.entries(positions)) add(id, id, x, y);
+      return;
+    }
+    const above = index.callers(name);
+    const below = [...new Set(index.calls[name].map(call => call.target))];
+    const width = Math.max(above.length, below.length);
+    stage.style.minWidth = Math.min(6, width) * 10 + "rem";
+    edges = [];
+    add(name, name, 50, 50);
+    for (const row of [above, below]) {
+      const incoming = row === above;
+      const visible = row.slice(0, 6);
+      visible.forEach((id, i) => {
+        const key = (incoming ? "<" : ">") + id;
+        add(key, id, (i + .5) * 100 / visible.length, incoming ? 15 : 85);
+        edges.push(incoming ? [key, name] : [name, key]);
+      });
+    }
+    document.getElementById("graph-help").textContent =
+      "Direct callers above, outgoing calls below. Select a neighbor to follow its calls." +
+      (width > 6 ? " Showing six per row. Full lists below." : "");
+    stage.parentElement.scrollLeft = (stage.scrollWidth - stage.parentElement.clientWidth) / 2;
   }
 
   let selection;
@@ -49,8 +80,8 @@ export function mountDependencyGraph(stage, canvas, index, select) {
       const y1 = from.bottom - area.top + 2;
       const x2 = to.left + to.width / 2 - area.left;
       const y2 = to.top - area.top - 4;
-      const unresolved = !Object.hasOwn(index.calls, target);
-      const onImpactPath = impacted.has(caller) && (target === selection || impacted.has(target));
+      const unresolved = !Object.hasOwn(index.calls, nodes.get(target).textContent);
+      const onImpactPath = index.local ? caller.startsWith("<") : impacted.has(caller) && (target === selection || impacted.has(target));
       const color = onImpactPath ? "#f2bf79" : caller === selection ? "#89e3d3" : "#6d829e";
       const middle = (y1 + y2) / 2;
       ctx.strokeStyle = ctx.fillStyle = color;
@@ -68,17 +99,22 @@ export function mountDependencyGraph(stage, canvas, index, select) {
       ctx.fill();
     }
   }
-  new ResizeObserver(draw).observe(stage);
+  const observer = new ResizeObserver(draw);
+  observer.observe(stage);
 
-  return (name, affected) => {
+  function update(name, affected) {
+    if (!selection || (index.local && selection !== name)) layout(name);
     selection = name;
     impacted = new Set(affected);
-    for (const [id, node] of nodes) {
+    for (const node of nodes.values()) {
+      const id = node.textContent;
       if (node.tagName !== "BUTTON") continue;
       node.setAttribute("aria-pressed", String(id === name));
       node.classList.toggle("affected", impacted.has(id));
       node.setAttribute("aria-label", impacted.has(id) ? id + ", affected caller" : id);
     }
     draw();
-  };
+  }
+  update.dispose = () => observer.disconnect();
+  return update;
 }

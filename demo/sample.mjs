@@ -1,3 +1,5 @@
+import { scan } from "./project.mjs";
+
 export const sample = {
   PAYRUN: `       IDENTIFICATION DIVISION.
        PROGRAM-ID. PAYRUN.
@@ -29,15 +31,10 @@ export const sample = {
            GOBACK.`,
 };
 
-export function indexSample(programs) {
-  const calls = Object.fromEntries(Object.entries(programs).map(([name, source]) => [
-    name,
-    source.split("\n").flatMap((line, index) => {
-      if (line[6] === "*" || line[6] === "/") return [];
-      return [...line.matchAll(/\bCALL\s+(?:'([A-Z0-9-]+)'|"([A-Z0-9-]+)")/gi)]
-        .map(match => ({ target: (match[1] ?? match[2]).toUpperCase(), line: index + 1 }));
-    }),
-  ]));
+export function indexProject(programs, filenames) {
+  const calls = Object.fromEntries(Object.entries(programs).map(([name, source]) =>
+    [name, scan(source).calls]));
+  const filename = name => filenames?.[name] ?? name + ".cbl";
   const callers = target => Object.keys(calls).filter(name =>
     calls[name].some(call => call.target === target));
   const impactPaths = target => {
@@ -57,19 +54,20 @@ export function indexSample(programs) {
   };
   const affected = target => [...impactPaths(target).keys()];
   const unresolved = Object.values(calls).flat().filter(call => !Object.hasOwn(programs, call.target)).length;
-  return { calls, callers, affected, impactPaths, unresolved };
+  return { filename, local: !!filenames, calls, callers, affected, impactPaths, unresolved };
 }
 
 export function investigationMarkdown(program, index, built, revision) {
+  const file = name => index.filename(name).replace(/[^\w./ -]/gu, encodeURIComponent);
   const dependencies = index.calls[program].map(({ target, line }) =>
-    "- " + target + " (" + program + ".cbl:" + line + ")" +
+    "- " + target + " (" + file(program) + ":" + line + ")" +
     (Object.hasOwn(index.calls, target) ? "" : " — unresolved"));
   const impacted = [...index.impactPaths(program)].map(([name, path]) =>
     "- " + name + " — " + path.map(edge =>
-      edge.caller + ".cbl:" + edge.line + " calls " + edge.target).join("; "));
+      file(edge.caller) + ":" + edge.line + " calls " + edge.target).join("; "));
   return [
     "# RELIQ investigation: " + program, "",
-    "Sample payroll estate. Analysis covers literal CALL statements in the bundled COBOL source.", "",
+    index.local ? "Local project. Analysis covers literal CALL statements only." : "Sample payroll estate. Analysis covers literal CALL statements in the bundled COBOL source.", "",
     "## Analysis snapshot", "",
     "- **Index built at:** " + built,
     "- **Unresolved dependencies:** " + index.unresolved,

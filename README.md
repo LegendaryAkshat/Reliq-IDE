@@ -4,7 +4,9 @@
 
 RELIQ is an AI-native engineering platform and IDE for IBM Mainframe ecosystems. The desktop app indexes local code estates, builds dependency graphs, and overlays Graph RAG investigation on top of a full developer shell with Monaco editing, terminal emulation, and 17 workspaces.
 
-[Try the browser demo](https://legendaryakshat.github.io/Reliq-IDE/) to explore a sample COBOL payroll system, trace change impact, and export a Markdown investigation. The demo runs in your browser with no installation or account.
+[Try the browser demo](https://legendaryakshat.github.io/Reliq-IDE/) to explore the payroll sample or analyze your own COBOL files or ZIP archive. Trace callers, inspect source lines and export a Markdown investigation. Files stay in browser memory. Reload to clear the project.
+
+The browser analyzer follows literal `CALL` targets in UTF-8 .cbl, .cob, .cobol and .cpy files with one PROGRAM-ID per file. It skips standalone copybooks and does not expand COPY statements or resolve dynamic calls. Select up to 100 sources (5 MiB unpacked, 20 MiB input) using loose files or standard unencrypted ZIPs.
 
 [![Animated TAXCALC walkthrough showing the dependency graph, a click through to highlighted COBOL source, and the Markdown report export](assets/reliq-taxcalc-walkthrough.gif)](https://legendaryakshat.github.io/Reliq-IDE/)
 

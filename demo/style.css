@@ -125,3 +125,13 @@ footer p { max-width: 52rem; }
   .files #programs { display: flex; flex-wrap: wrap; gap: .25rem; }
   .files .program { width: auto; }
 }
+
+.secondary-action { background: transparent; }
+.limits, .intro-copy small, #walkthrough-summary { color: var(--muted); font-size: .9rem; }
+.limits { margin-top: .5rem; max-width: 38rem; }
+#feedback, .panel, .scope { overflow-wrap: anywhere; }
+#feedback:empty { display: none; }
+.intro-copy #feedback { color: #ffdfb3; font-size: .95rem; }
+.graph-scroll { overflow: auto; }
+.local .graph-node { max-width: 9rem; white-space: normal; overflow-wrap: anywhere; }
+#programs, pre, #evidence-paths, #calls { max-height: 26rem; overflow: auto; }
