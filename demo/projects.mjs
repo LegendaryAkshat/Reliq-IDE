@@ -39,6 +39,40 @@ function project(rows) {
 }
 
 export const samples = {
+  batch: {
+    title: "Batch · Reconciliation",
+    focus: "RECON",
+    programs: {
+      "JOB:ENDDAY": "//ENDDAY JOB CLASS=A\n//BALANCE EXEC PGM=RECON",
+      RECON: [
+        "IDENTIFICATION DIVISION.",
+        "PROGRAM-ID. RECON.",
+        "DATA DIVISION.",
+        "WORKING-STORAGE SECTION.",
+        "COPY TOTALS.",
+        "01 WS-CHECK PIC X(8) VALUE 'VERIFY'.",
+        "PROCEDURE DIVISION.",
+        "    IF WS-TOTAL > 0",
+        "        CALL WS-CHECK USING WS-TOTAL",
+        "    END-IF.",
+        "    GOBACK.",
+      ].join("\n"),
+      "COPY:TOTALS": "01 WS-TOTAL PIC 9(8) VALUE 100.\nCOPY LIMITS.",
+      "COPY:LIMITS": "01 WS-LIMIT PIC 9(8) VALUE 500.",
+      VERIFY: [
+        "IDENTIFICATION DIVISION.",
+        "PROGRAM-ID. VERIFY.",
+        "DATA DIVISION.",
+        "LINKAGE SECTION.",
+        "01 AMOUNT-IN PIC 9(8).",
+        "PROCEDURE DIVISION USING AMOUNT-IN.",
+        "    IF AMOUNT-IN > 500",
+        "        CALL 'RECON'",
+        "    END-IF.",
+        "    GOBACK.",
+      ].join("\n"),
+    },
+  },
   payroll: { title: "Payroll", programs: sample, focus: "TAXCALC" },
   banking: { title: "Banking · Merchant settlement", programs: settlement, focus: "FEECALC" },
   insurance: {

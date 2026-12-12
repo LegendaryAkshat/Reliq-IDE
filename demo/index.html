@@ -34,30 +34,39 @@
         <button id="analytics-toggle" aria-controls="analytics" aria-expanded="false">Analytics</button>
         <button id="walkthrough-toggle" title="Load the payroll walkthrough">Start walkthrough</button>
         <button id="import" class="primary">↑ &nbsp; Open project</button>
-        <input hidden multiple type="file" id="files" accept=".cbl,.cob,.cobol,.cpy,.zip" />
+        <input
+          hidden
+          multiple
+          type="file"
+          id="files"
+          accept=".cbl,.cob,.cobol,.cpy,.copy,.jcl,.job,.proc,.zip"
+        />
       </div>
       <p role="status" id="feedback"></p>
       <p id="walkthrough-summary" role="status"></p>
       <section class="stats" aria-label="Project analytics">
-        <div><i>▤</i><span>Programs</span><b id="program-count"></b></div>
-        <div><i>↳</i><span>Literal calls</span><b id="call-count"></b></div>
-        <div><i>!</i><span>Unresolved calls</span><b id="case-unresolved"></b></div>
-        <div><i>⌘</i><span>Most direct callers</span><button id="hotspot"></button></div>
+        <div><i>▤</i><span>Sources</span><b id="program-count"></b></div>
+        <div><i>↳</i><span>Dependencies</span><b id="call-count"></b></div>
+        <div><i>!</i><span>Unresolved sites</span><b id="case-unresolved"></b></div>
+        <div><i>⌘</i><span>Most dependents (direct)</span><button id="hotspot"></button></div>
       </section>
+      <p id="breakdown" class="muted"></p>
       <section class="panel analysis" id="analytics" hidden>
-        <h2>Program analytics</h2>
+        <h2>Dependency analytics</h2>
         <p class="muted">
-          Ranked by affected callers. Select a program to inspect its dependencies. Branch counts
-          estimate source complexity from IF, EVALUATE and SEARCH statements.
+          Estimated cyclomatic complexity counts one base path plus IF, UNTIL and non-default WHEN
+          clauses per COBOL program. Possible cycles include inferred calls.
         </p>
+        <div id="groups"></div>
         <table>
           <thead>
             <tr>
-              <th>Program</th>
+              <th>Source</th>
               <th>Direct callers</th>
-              <th>Calls</th>
+              <th>Dependencies</th>
               <th>Unresolved</th>
-              <th>Branches</th>
+              <th>Complexity</th>
+              <th>Cycle</th>
               <th>Affected callers</th>
             </tr>
           </thead>
@@ -67,11 +76,11 @@
       <div class="workspace">
         <nav class="panel files" aria-label="Programs">
           <h2>Explorer</h2>
-          <input id="search" type="search" placeholder="Find a program…" aria-label="Find a program" />
+          <input id="search" type="search" placeholder="Find a source…" aria-label="Find a source" />
           <h3 id="project-label"></h3>
           <div id="programs"></div>
           <p id="empty" hidden>No matching programs</p>
-          <button id="drop">Drop COBOL files or ZIP here<br /><strong>Browse files</strong></button>
+          <button id="drop">Drop COBOL, JCL files or ZIP here<br /><strong>Browse files</strong></button>
           <p class="scope"></p>
           <details>
             <summary>Skipped files</summary>
@@ -92,6 +101,7 @@
           </div>
           <div class="legend">
             <span>Selected</span><span>Affected caller</span><span>Unresolved</span>
+            <small>↻ Cycle · Dotted line = inferred</small>
           </div>
           <details id="source-details" open>
             <summary>COBOL source</summary>
@@ -102,6 +112,11 @@
           <h2 id="impact-title" tabindex="-1">Change impact</h2>
           <strong id="program"></strong>
           <p id="program-description"></p>
+          <p id="finding"></p>
+          <details open>
+            <summary>Outgoing references</summary>
+            <div id="references"></div>
+          </details>
           <p id="selection-summary" class="sr-only" role="status"></p>
           <p id="walkthrough-impact" class="walkthrough-note" hidden></p>
           <p id="impact-summary" class="impact-summary"></p>
@@ -133,27 +148,30 @@
             <summary>Direct dependencies</summary>
             <h3>Called by</h3>
             <ul id="callers"></ul>
-            <h3>Calls</h3>
+            <h3>Dependencies</h3>
             <ul id="calls"></ul>
           </details>
         </aside>
       </div>
       <footer>
         <p>
-          Drag the graph to pan. Scroll to zoom. Arrows point from caller to callee. Files stay in this
-          tab.
+          Drag the graph to pan. Scroll to zoom. Arrows point from source to dependency. Files stay in
+          this tab.
         </p>
         <details class="limits">
           <summary>Supported files and limits</summary>
-          UTF-8 .cbl, .cob, .cobol or .cpy with one PROGRAM-ID per file. Copybooks without a program are
-          skipped. Up to 100 sources (5 MiB unpacked) and 20 MiB total input. Graphs support 5,000
-          distinct connections. Each file supports 20,000 lines and 2,000 literal calls. ZIPs must be
-          unencrypted and use Deflate or Store.
+          UTF-8 COBOL (.cbl, .cob, .cobol), copybooks (.cpy, .copy) and JCL (.jcl, .job, .proc). One
+          program or job per file. Up to 100 sources (5 MiB unpacked) and 20 MiB total input. Graphs
+          support 5,000 distinct connections. Each file supports 20,000 lines and 2,000 dependencies.
+          ZIPs must be unencrypted and use Deflate or Store.
         </details>
 
-        <p>Analysis follows literal CALL statements. Dynamic calls and COPY expansion are excluded.</p>
+        <p>
+          COPY links use member names. JCL follows EXEC steps. Dynamic CALL targets inferred from literal
+          VALUE or MOVE assignments require review.
+        </p>
       </footer>
     </main>
-    <div id="overlay" hidden>Drop COBOL files or a ZIP to analyze locally</div>
+    <div id="overlay" hidden>Drop COBOL, JCL files or a ZIP to analyze locally</div>
   </body>
 </html>

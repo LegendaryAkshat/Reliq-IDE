@@ -671,3 +671,25 @@ footer p {
     font-size: 12px;
   }
 }
+
+#breakdown {
+  margin: 0 0 14px;
+}
+#finding {
+  color: #6343bd;
+  font-weight: 600;
+  font-size: 13px;
+  margin: 8px 0;
+}
+#references {
+  max-height: 140px;
+  overflow: auto;
+}
+.node.cycle:before {
+  content: "↻";
+  font-weight: bold;
+}
+#groups {
+  color: #9c491d;
+  font-size: 14px;
+}

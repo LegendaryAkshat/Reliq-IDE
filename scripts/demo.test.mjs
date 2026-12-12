@@ -23,7 +23,8 @@ test("local evidence preserves paths, cycles, fixed columns and free-form calls"
     file("data.cpy", "01 ACCOUNT PIC X."),
   ]);
   const index = indexProject(programs, filenames);
-  assert.deepEqual(skipped, ["data.cpy"]);
+  assert.deepEqual(skipped, []);
+  assert.equal(index.filename("COPY:DATA"), "data.cpy");
   assert.deepEqual(index.affected("SUB"), ["MAIN"]);
   assert.equal(index.unresolved, 1);
   assert.match(investigationMarkdown("SUB", index, "time", "hash"), /batch.COB:4 calls SUB/);
@@ -57,4 +58,41 @@ test("analytics ignores strings and comments and counts each caller once", () =>
   const index = indexProject({ A: source, B: "GOBACK." });
   assert.deepEqual(index.callers("B"), ["A"]);
   assert.equal(index.calls.A.length, 2);
+});
+
+test("nested copybook impact reaches a JCL job through a procedure", async () => {
+  const { programs, filenames } = await readProject([
+    file("job.jcl", "//DAILY JOB CLASS=B\n//*SKIP EXEC PGM=BAD\n//A EXEC PROC=POST"),
+    file("POST.proc", "//STEP EXEC PGM=MAIN,\n// PARM='XYZ'"),
+    file("main.cbl", "PROGRAM-ID. MAIN. COPY 'TOTAL.cpy'."),
+    file("total.cpy", "COPY DETAIL."),
+    file("DETAIL.copy", "01 X PIC X."),
+  ]);
+  const idx = indexProject(programs, filenames);
+  assert.deepEqual(idx.affected("COPY:DETAIL"), ["COPY:TOTAL", "MAIN", "PROC:POST", "JOB:DAILY"]);
+  assert.equal(idx.unresolved, 0);
+  assert.match(
+    investigationMarkdown("COPY:DETAIL", idx, "time", "rev"),
+    /job.jcl:3 EXEC A runs PROC:POST/,
+  );
+});
+
+test("dynamic candidates require a prior unambiguous literal", () => {
+  const target = (source) => scan(source).calls[0].target;
+  assert.equal(target("01 DEST PIC X(8) VALUE IS 'sub'. CALL DEST."), "SUB");
+  assert.equal(target("MOVE 'SUB' TO DEST CALL DEST"), "SUB");
+  assert.equal(target("MOVE 'A' TO DEST MOVE 'B' TO DEST CALL DEST"), "?DEST");
+  assert.equal(target("CALL DEST MOVE 'B' TO DEST"), "?DEST");
+  assert.equal(target("MOVE 'A' TO DEST ACCEPT DEST CALL DEST"), "?DEST");
+});
+test("cycles exclude upstream jobs and include recursive programs", () => {
+  const idx = indexProject({ ...samples.batch.programs, SELF: "CALL 'SELF'." });
+  assert.deepEqual(
+    idx.cycles.map((group) => group.sort()),
+    [["RECON", "VERIFY"], ["SELF"]],
+  );
+  assert.equal(idx.details.RECON.complexity, 2);
+  assert.equal(idx.details["JOB:ENDDAY"].complexity, null);
+  assert.match(investigationMarkdown("RECON", idx, "time", "rev"), /may call via WS-CHECK VERIFY/);
+  assert.equal(scan("IF A PERFORM UNTIL B EVALUATE TRUE WHEN C WHEN D WHEN OTHER").complexity, 5);
 });

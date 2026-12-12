@@ -45,7 +45,13 @@ export function mountDependencyGraph(stage, canvas, index, select) {
       { x: b.x - 30, y: b.y - 40 },
       { x: b.x, y: b.y - 22 },
     ];
-    return { v, w, points, missing: !Object.hasOwn(index.calls, w) };
+    return {
+      v,
+      w,
+      points,
+      inferred: index.calls[v].some((edge) => edge.target === w && edge.variable),
+      missing: !Object.hasOwn(index.calls, w),
+    };
   });
   let x,
     y,
@@ -61,12 +67,12 @@ export function mountDependencyGraph(stage, canvas, index, select) {
     ctx.clearRect(0, 0, stage.clientWidth, stage.clientHeight);
     ctx.translate(x, y);
     ctx.scale(scale, scale);
-    for (const { v, w, points, missing } of edges) {
+    for (const { v, w, points, missing, inferred } of edges) {
       const upstream = affected.has(v) && (w === selected || affected.has(w));
       const active = upstream || v === selected;
       ctx.strokeStyle = ctx.fillStyle = upstream ? "#d88b22" : active ? "#6455e9" : "#8b99b5";
       ctx.lineWidth = active ? 2.4 : 1.6;
-      ctx.setLineDash(missing ? [5, 4] : []);
+      ctx.setLineDash(missing ? [5, 4] : inferred ? [2, 3] : []);
       ctx.beginPath();
       for (const point of points) ctx.lineTo(point.x, point.y);
       ctx.stroke();
@@ -97,6 +103,10 @@ export function mountDependencyGraph(stage, canvas, index, select) {
     const pos = graph.node(id);
     node.className = known ? "node" : "node missing";
     node.textContent = node.title = id;
+    if (index.details[id]?.cycle) {
+      node.classList.add("cycle");
+      node.title += " · Possible cycle with " + index.details[id].cycle.join(", ");
+    }
     Object.assign(node.style, {
       left: pos.x - width / 2 + "px",
       top: pos.y - 22 + "px",

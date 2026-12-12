@@ -1,4 +1,4 @@
-import { readProject, scan } from "./project.mjs";
+import { readProject, relation } from "./project.mjs";
 import { samples } from "./projects.mjs";
 import { indexProject, investigationMarkdown } from "./sample.mjs";
 import { mountDependencyGraph } from "./dependency-graph.mjs";
@@ -73,14 +73,14 @@ function list(id, rows, empty) {
 
 function showSource(name, focusLine) {
   const details = $("source-details");
-  details.querySelector("summary").textContent = "COBOL source · " + index.filename(name);
+  details.querySelector("summary").textContent = "Source · " + index.filename(name);
   const lines = programs[name].split("\n").map((line, i) => {
     const row = document.createElement("span");
     row.className = "source-line";
     const number = document.createElement("i");
     number.textContent = String(i + 1).padStart(3, " ");
     row.append(number);
-    const text = index.local ? line : line.slice(7);
+    const text = index.local ? line : line.replace(/^ {7}/, "");
     for (const token of text.split(
       /('.*?'|".*?"|\b(?:CALL|PROGRAM-ID|PROCEDURE|IDENTIFICATION|DIVISION|GOBACK|USING|DISPLAY|COMPUTE|MOVE)\b)/gi,
     )) {
@@ -115,11 +115,12 @@ function evidenceCard(name, path) {
   const title = document.createElement("strong");
   title.textContent = name + (path.length === 1 ? " · direct caller" : " · upstream caller");
   card.append(title);
-  for (const { caller, target, line } of path) {
+  for (const edge of path) {
+    const { caller, target, line } = edge;
     const button = document.createElement("button");
     button.className = "evidence-link";
     button.type = "button";
-    button.textContent = index.filename(caller) + ":" + line + " calls " + target;
+    button.textContent = index.filename(caller) + ":" + line + " " + relation(edge) + " " + target;
     button.addEventListener("click", () => showSource(caller, line));
     card.append(button);
   }
@@ -134,14 +135,39 @@ function render(name) {
   $("program").textContent = name;
   $("program-description").textContent =
     programs === samples.payroll.programs ? descriptions[name] : index.filename(name);
+  const info = index.details[name];
+  $("finding").textContent = [
+    info.complexity !== null ? "Estimated complexity " + info.complexity : "",
+    info.cycle ? "Possible cycle · " + info.cycle.join(", ") : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  $("finding").hidden = !$("finding").textContent;
+  $("references").replaceChildren(
+    ...info.calls.map((edge) => {
+      const link = document.createElement("button");
+      link.className = "evidence-link";
+      link.textContent =
+        "L" +
+        edge.line +
+        " · " +
+        relation(edge) +
+        " " +
+        edge.target +
+        (Object.hasOwn(programs, edge.target) ? "" : " · unresolved");
+      link.onclick = () => showSource(name, edge.line);
+      return link;
+    }),
+  );
+  $("references").parentElement.hidden = !info.calls.length;
   $("impact-summary").textContent = affected.length
     ? affected.length +
-      " program" +
+      (affected.some((id) => id.includes(":")) ? " source" : " program") +
       (affected.length === 1 ? "" : "s") +
       " to review if " +
       name +
       " changes."
-    : "No indexed programs call " + name + ".";
+    : "No indexed sources reference " + name + ".";
   $("selection-summary").textContent =
     name +
     ". Direct callers: " +
@@ -223,7 +249,8 @@ function analytics(names) {
         direct: index.callers(name).length,
         calls: calls.length,
         missing: calls.filter((call) => !Object.hasOwn(programs, call.target)).length,
-        branches: scan(programs[name]).branches,
+        complexity: index.details[name].complexity ?? "—",
+        cycle: index.details[name].cycle ? "Yes" : "—",
         impact: index.affected(name).length,
       };
     })
@@ -234,7 +261,14 @@ function analytics(names) {
       const link = programButton(item.name);
       link.onclick = () => $("graph-stage").scrollIntoView({ block: "center" });
       row.insertCell().append(link);
-      for (const value of [item.direct, item.calls, item.missing, item.branches, item.impact])
+      for (const value of [
+        item.direct,
+        item.calls,
+        item.missing,
+        item.complexity,
+        item.cycle,
+        item.impact,
+      ])
         row.insertCell().textContent = value;
       row.lastChild.style.setProperty("--percent", (100 * item.impact) / names.length + "%");
       return row;
@@ -270,7 +304,9 @@ async function openProject(project) {
   updateGraph = mountDependencyGraph($("graph-stage"), $("graph-edges"), index, render);
   const names = Object.keys(programs);
   $("programs").replaceChildren(
-    ...names.map((name) => programButton(name, index.local ? name : index.filename(name))),
+    ...names.map((name) =>
+      programButton(name, index.local || name.includes(":") ? name : index.filename(name)),
+    ),
   );
   $("search").value = "";
   $("search").oninput();
@@ -278,6 +314,25 @@ async function openProject(project) {
   $("program-count").textContent = names.length;
   $("call-count").textContent = Object.values(index.calls).flat().length;
   $("case-unresolved").textContent = index.unresolved;
+  const edgesList = Object.values(index.calls).flat();
+  const dynamic = edgesList.filter((edge) => edge.variable);
+  $("breakdown").textContent = [
+    names.filter((id) => id.startsWith("COPY:")).length + " copybooks",
+    names.filter((id) => /^(JOB|PROC):/.test(id)).length + " JCL sources",
+    dynamic.length +
+      " dynamic calls (" +
+      dynamic.filter((edge) => !edge.target.startsWith("?")).length +
+      " inferred)",
+    index.cycles.length + " possible cycle groups",
+  ].join(" · ");
+  $("groups").replaceChildren(
+    ...index.cycles.map((group) => {
+      const row = document.createElement("div");
+      row.append("Cycle members ");
+      for (const id of group) row.append(programButton(id));
+      return row;
+    }),
+  );
   analytics(names);
   document.querySelector(".scope").textContent = index.local
     ? "Local project · " + project.skipped.length + " skipped"
@@ -347,7 +402,7 @@ $("export").addEventListener("click", () => {
   const url = URL.createObjectURL(new Blob([markdown], { type: "text/markdown;charset=utf-8" }));
   const link = document.createElement("a");
   link.href = url;
-  link.download = "reliq-investigation-" + selected.toLowerCase() + ".md";
+  link.download = "reliq-investigation-" + selected.toLowerCase().replace(/:/g, "-") + ".md";
   document.body.append(link);
   link.click();
   link.remove();
