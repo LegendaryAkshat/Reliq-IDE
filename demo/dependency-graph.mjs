@@ -1,120 +1,172 @@
-// Fixed layout for the bundled payroll example. Calls and impact come from its index.
-const positions = {
-  PAYRUN: [50, 12],
-  TIMECARD: [17, 37],
-  NETPAY: [50, 37],
-  PAYSLIP: [83, 37],
-  TAXCALC: [32, 62],
-  BENEFIT: [68, 62],
-  TAXTABLE: [32, 87],
-};
-
+// Dagre 0.8.5 is bundled locally so uploaded names never leave the tab.
 export function mountDependencyGraph(stage, canvas, index, select) {
+  const graph = new dagre.graphlib.Graph()
+    .setGraph({ nodesep: 36, ranksep: 50, marginx: 22, marginy: 20 })
+    .setDefaultEdgeLabel(() => ({}));
+  const names = Object.keys(index.calls);
+  const targets = new Set(
+    Object.values(index.calls)
+      .flat()
+      .map((edge) => edge.target),
+  );
+  const ids = [...names, ...[...targets].filter((id) => !Object.hasOwn(index.calls, id))];
+  const width = Math.min(320, Math.max(146, ...names.map((id) => id.length * 9 + 52)));
+  const world = document.createElement("div");
+  world.className = "world";
+  stage.replaceChildren(canvas, world);
   const nodes = new Map();
-  let edges = [];
-  stage.classList.toggle("local", index.local);
-  function add(key, name, x, y) {
-    const known = Object.hasOwn(index.calls, name);
-    const node = document.createElement(known ? "button" : "span");
-    node.className = known ? "graph-node" : "graph-node unresolved";
-    node.textContent = name;
-    node.style.left = x + "%";
-    node.style.top = y + "%";
-    if (known) {
-      node.type = "button";
-      node.dataset.program = name;
-      node.addEventListener("click", () => select(name));
-    } else {
-      node.setAttribute("aria-label", name + ", unresolved target");
-    }
-    nodes.set(key, node);
-    stage.append(node);
+  for (const id of ids) graph.setNode(id, { width, height: 44 });
+  for (const [caller, calls] of Object.entries(index.calls)) {
+    for (const { target } of calls) graph.setEdge(caller, target);
   }
-
-  function layout(name) {
-    stage.replaceChildren(canvas);
-    nodes.clear();
-    stage.style.minWidth = "";
-    if (!index.local) {
-      edges = Object.entries(index.calls).flatMap(([caller, calls]) =>
-        [...new Set(calls.map(call => call.target))].map(target => [caller, target]));
-      for (const [id, [x, y]] of Object.entries(positions)) add(id, id, x, y);
-      return;
-    }
-    const above = index.callers(name);
-    const below = [...new Set(index.calls[name].map(call => call.target))];
-    const width = Math.max(above.length, below.length);
-    stage.style.minWidth = Math.min(6, width) * 10 + "rem";
-    edges = [];
-    add(name, name, 50, 50);
-    for (const row of [above, below]) {
-      const incoming = row === above;
-      const visible = row.slice(0, 6);
-      visible.forEach((id, i) => {
-        const key = (incoming ? "<" : ">") + id;
-        add(key, id, (i + .5) * 100 / visible.length, incoming ? 15 : 85);
-        edges.push(incoming ? [key, name] : [name, key]);
-      });
-    }
-    document.getElementById("graph-help").textContent =
-      "Direct callers above, outgoing calls below. Select a neighbor to follow its calls." +
-      (width > 6 ? " Showing six per row. Full lists below." : "");
-    stage.parentElement.scrollLeft = (stage.scrollWidth - stage.parentElement.clientWidth) / 2;
-  }
-
-  let selection;
-  let impacted = new Set();
+  // Avoid expensive crossing minimization on dense or very wide imports.
+  const compact = graph.edgeCount() > 250 || ids.length > 180;
+  if (compact) {
+    const cols = Math.ceil(Math.sqrt(ids.length));
+    ids.forEach((id, i) =>
+      Object.assign(graph.node(id), {
+        x: ((i % cols) + 0.5) * (width + 54),
+        y: (Math.floor(i / cols) + 0.5) * 120,
+      }),
+    );
+    Object.assign(graph.graph(), {
+      width: cols * (width + 54),
+      height: Math.ceil(ids.length / cols) * 120,
+    });
+  } else dagre.layout(graph);
+  const bounds = graph.graph();
+  const edges = graph.edges().map((edge) => {
+    const { v, w } = edge;
+    const a = graph.node(v),
+      b = graph.node(w);
+    const points = graph.edge(edge).points ?? [
+      { x: a.x, y: a.y + 22 },
+      { x: a.x + 30, y: a.y + 40 },
+      { x: b.x - 30, y: b.y - 40 },
+      { x: b.x, y: b.y - 22 },
+    ];
+    return { v, w, points, missing: !Object.hasOwn(index.calls, w) };
+  });
+  let x,
+    y,
+    scale,
+    minimum,
+    selected,
+    affected = new Set();
+  const ctx = canvas.getContext("2d");
   function draw() {
-    const area = stage.getBoundingClientRect();
-    const ratio = window.devicePixelRatio || 1;
-    canvas.width = Math.round(area.width * ratio);
-    canvas.height = Math.round(area.height * ratio);
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    ctx.scale(ratio, ratio);
-    for (const [caller, target] of edges) {
-      const from = nodes.get(caller)?.getBoundingClientRect();
-      const to = nodes.get(target)?.getBoundingClientRect();
-      if (!from || !to) continue;
-      const x1 = from.left + from.width / 2 - area.left;
-      const y1 = from.bottom - area.top + 2;
-      const x2 = to.left + to.width / 2 - area.left;
-      const y2 = to.top - area.top - 4;
-      const unresolved = !Object.hasOwn(index.calls, nodes.get(target).textContent);
-      const onImpactPath = index.local ? caller.startsWith("<") : impacted.has(caller) && (target === selection || impacted.has(target));
-      const color = onImpactPath ? "#f2bf79" : caller === selection ? "#89e3d3" : "#6d829e";
-      const middle = (y1 + y2) / 2;
-      ctx.strokeStyle = ctx.fillStyle = color;
-      ctx.lineWidth = onImpactPath || caller === selection ? 2 : 1.25;
-      ctx.setLineDash(unresolved ? [4, 4] : []);
+    world.style.transform = "translate(" + x + "px," + y + "px) scale(" + scale + ")";
+    const ratio = devicePixelRatio || 1;
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    ctx.clearRect(0, 0, stage.clientWidth, stage.clientHeight);
+    ctx.translate(x, y);
+    ctx.scale(scale, scale);
+    for (const { v, w, points, missing } of edges) {
+      const upstream = affected.has(v) && (w === selected || affected.has(w));
+      const active = upstream || v === selected;
+      ctx.strokeStyle = ctx.fillStyle = upstream ? "#d88b22" : active ? "#6455e9" : "#8b99b5";
+      ctx.lineWidth = active ? 2.4 : 1.6;
+      ctx.setLineDash(missing ? [5, 4] : []);
       ctx.beginPath();
-      ctx.moveTo(x1, y1);
-      ctx.bezierCurveTo(x1, middle, x2, middle, x2, y2 - 5);
+      for (const point of points) ctx.lineTo(point.x, point.y);
       ctx.stroke();
+      const end = points.at(-1),
+        prev = points.at(-2);
+      ctx.save();
+      ctx.translate(end.x, end.y);
+      ctx.rotate(Math.atan2(end.y - prev.y, end.x - prev.x));
       ctx.beginPath();
-      ctx.moveTo(x2, y2);
-      ctx.lineTo(x2 - 4, y2 - 7);
-      ctx.lineTo(x2 + 4, y2 - 7);
-      ctx.closePath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(-9, -4);
+      ctx.lineTo(-9, 4);
       ctx.fill();
+      ctx.restore();
     }
+    document.getElementById("zoom").textContent = Math.round(scale * 100) + "%";
   }
-  const observer = new ResizeObserver(draw);
+  function center(id) {
+    const node = graph.node(id);
+    scale = Math.max(scale, Math.min(1, (stage.clientWidth - 24) / width));
+    x = stage.clientWidth / 2 - node.x * scale;
+    y = stage.clientHeight / 2 - node.y * scale;
+    draw();
+  }
+  for (const id of ids) {
+    const known = Object.hasOwn(index.calls, id);
+    const node = document.createElement(known ? "button" : "span");
+    const pos = graph.node(id);
+    node.className = known ? "node" : "node missing";
+    node.textContent = node.title = id;
+    Object.assign(node.style, {
+      left: pos.x - width / 2 + "px",
+      top: pos.y - 22 + "px",
+      width: width + "px",
+    });
+    if (known) {
+      node.dataset.program = id;
+      node.onclick = () => select(id);
+      node.onfocus = () => {
+        if (node.matches(":focus-visible")) center(id);
+      };
+    }
+    nodes.set(id, node);
+    world.append(node);
+  }
+  function fit() {
+    const w = stage.clientWidth,
+      h = stage.clientHeight;
+    if (!w || !h) return;
+    const ratio = devicePixelRatio || 1;
+    canvas.width = w * ratio;
+    canvas.height = h * ratio;
+    scale = minimum = Math.min(1.25, w / bounds.width, h / bounds.height);
+    x = (w - bounds.width * scale) / 2;
+    y = (h - bounds.height * scale) / 2;
+    draw();
+  }
+  function zoom(factor, cx = stage.clientWidth / 2, cy = stage.clientHeight / 2) {
+    const next = Math.max(minimum / 2, Math.min(3, scale * factor));
+    x = cx + ((x - cx) * next) / scale;
+    y = cy + ((y - cy) * next) / scale;
+    scale = next;
+    draw();
+  }
+  document.getElementById("plus").onclick = () => zoom(1.25);
+  document.getElementById("minus").onclick = () => zoom(0.8);
+  document.getElementById("fit").onclick = fit;
+  stage.onwheel = (event) => {
+    event.preventDefault();
+    const box = stage.getBoundingClientRect();
+    zoom(event.deltaY < 0 ? 1.15 : 1 / 1.15, event.clientX - box.left, event.clientY - box.top);
+  };
+  let drag;
+  stage.onpointerdown = (event) => {
+    if (event.target.closest("button")) return;
+    stage.setPointerCapture(event.pointerId);
+    drag = [event.clientX - x, event.clientY - y];
+  };
+  stage.onpointermove = (event) => {
+    if (!drag) return;
+    x = event.clientX - drag[0];
+    y = event.clientY - drag[1];
+    draw();
+  };
+  stage.onlostpointercapture = () => (drag = null);
+  const observer = new ResizeObserver(fit);
   observer.observe(stage);
-
-  function update(name, affected) {
-    if (!selection || (index.local && selection !== name)) layout(name);
-    selection = name;
-    impacted = new Set(affected);
-    for (const node of nodes.values()) {
-      const id = node.textContent;
-      if (node.tagName !== "BUTTON") continue;
+  fit();
+  function update(name, callers) {
+    selected = name;
+    affected = new Set(callers);
+    for (const [id, node] of nodes) {
+      if (!node.dataset.program) continue;
       node.setAttribute("aria-pressed", String(id === name));
-      node.classList.toggle("affected", impacted.has(id));
-      node.setAttribute("aria-label", impacted.has(id) ? id + ", affected caller" : id);
+      node.classList.toggle("affected", affected.has(id));
     }
     draw();
   }
+  update.center = center;
+  update.fit = fit;
   update.dispose = () => observer.disconnect();
   return update;
 }

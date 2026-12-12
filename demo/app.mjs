@@ -1,8 +1,9 @@
-import { readProject } from "./project.mjs";
-import { indexProject, investigationMarkdown, sample } from "./sample.mjs";
+import { readProject, scan } from "./project.mjs";
+import { samples } from "./projects.mjs";
+import { indexProject, investigationMarkdown } from "./sample.mjs";
 import { mountDependencyGraph } from "./dependency-graph.mjs";
 
-const $ = id => document.getElementById(id);
+const $ = (id) => document.getElementById(id);
 let index, programs, built, revision, selected, updateGraph, taxProgram;
 let walkthrough = "idle";
 const descriptions = {
@@ -19,10 +20,14 @@ function refreshWalkthrough() {
   $("walkthrough-select").hidden = !selecting;
   $("walkthrough-impact").hidden = !reviewing;
   $("walkthrough-export").hidden = !reviewing;
-  $("walkthrough-toggle").textContent = selecting || reviewing ? "End walkthrough"
-    : walkthrough === "done" ? "Restart walkthrough" : "Start walkthrough";
+  $("walkthrough-toggle").textContent =
+    selecting || reviewing
+      ? "End walkthrough"
+      : walkthrough === "done"
+        ? "Restart walkthrough"
+        : "Start walkthrough";
   $("walkthrough-summary").textContent = {
-    idle: "Select TAXCALC, review its callers, then export the investigation.",
+    idle: "",
     select: "Step 1 of 3. Select TAXCALC in the dependency graph.",
     review: "Steps 2 and 3. Review the affected callers and export the report.",
     done: "Walkthrough complete. Your TAXCALC report is ready to save.",
@@ -31,10 +36,15 @@ function refreshWalkthrough() {
 }
 
 $("walkthrough-toggle").addEventListener("click", () => {
-  if (index.local) openProject({ programs: sample });
+  if (programs !== samples.payroll.programs) openProject(samples.payroll);
   walkthrough = walkthrough === "select" || walkthrough === "review" ? "idle" : "select";
   refreshWalkthrough();
-  if (walkthrough === "select") taxProgram.focus();
+  if (walkthrough === "select") {
+    render("PAYRUN");
+    updateGraph.fit();
+    taxProgram.focus({ preventScroll: true });
+    $("graph-stage").scrollIntoView({ block: "center" });
+  }
 });
 
 function programButton(name, label = name) {
@@ -44,16 +54,21 @@ function programButton(name, label = name) {
   button.className = "program";
   button.textContent = label;
   button.setAttribute("aria-pressed", String(name === selected));
-  button.addEventListener("click", () => render(name));
+  button.addEventListener("click", () => {
+    render(name);
+    updateGraph.center(name);
+  });
   return button;
 }
 
 function list(id, rows, empty) {
-  $(id).replaceChildren(...(rows.length ? rows : [empty]).map(row => {
-    const li = document.createElement("li");
-    li.append(row);
-    return li;
-  }));
+  $(id).replaceChildren(
+    ...(rows.length ? rows : [empty]).map((row) => {
+      const li = document.createElement("li");
+      li.append(row);
+      return li;
+    }),
+  );
 }
 
 function showSource(name, focusLine) {
@@ -62,7 +77,25 @@ function showSource(name, focusLine) {
   const lines = programs[name].split("\n").map((line, i) => {
     const row = document.createElement("span");
     row.className = "source-line";
-    row.textContent = String(i + 1).padStart(2, " ") + "  " + (index.local ? line : line.slice(7));
+    const number = document.createElement("i");
+    number.textContent = String(i + 1).padStart(3, " ");
+    row.append(number);
+    const text = index.local ? line : line.slice(7);
+    for (const token of text.split(
+      /('.*?'|".*?"|\b(?:CALL|PROGRAM-ID|PROCEDURE|IDENTIFICATION|DIVISION|GOBACK|USING|DISPLAY|COMPUTE|MOVE)\b)/gi,
+    )) {
+      if (!token) continue;
+      if (
+        /^(?:['"]|CALL$|PROGRAM-ID$|PROCEDURE$|IDENTIFICATION$|DIVISION$|GOBACK$|USING$|DISPLAY$|COMPUTE$|MOVE$)/i.test(
+          token,
+        )
+      ) {
+        const mark = document.createElement("span");
+        mark.className = /^['"]/.test(token) ? "literal" : "keyword";
+        mark.textContent = token;
+        row.append(mark);
+      } else row.append(token);
+    }
     if (i + 1 === focusLine) {
       row.classList.add("source-highlight");
       row.tabIndex = -1;
@@ -99,28 +132,59 @@ function render(name) {
   const affected = index.affected(name);
   updateGraph(name, affected);
   $("program").textContent = name;
-  $("program-description").textContent = index.local ? index.filename(name) : descriptions[name];
+  $("program-description").textContent =
+    programs === samples.payroll.programs ? descriptions[name] : index.filename(name);
   $("impact-summary").textContent = affected.length
-    ? affected.length + " program" + (affected.length === 1 ? "" : "s") + " to review if " + name + " changes."
+    ? affected.length +
+      " program" +
+      (affected.length === 1 ? "" : "s") +
+      " to review if " +
+      name +
+      " changes."
     : "No indexed programs call " + name + ".";
-  $("selection-summary").textContent = name + ". Direct callers: " +
-    (callers.join(", ") || "none") + ". Affected programs: " + (affected.join(", ") || "none") + ".";
-  for (const button of $("programs").children) {
+  $("selection-summary").textContent =
+    name +
+    ". Direct callers: " +
+    (callers.join(", ") || "none") +
+    ". Affected programs: " +
+    (affected.join(", ") || "none") +
+    ".";
+  for (const button of document.querySelectorAll("#programs button, #metrics button")) {
     button.setAttribute("aria-pressed", String(button.dataset.id === name));
   }
-  list("callers", callers.map(caller => programButton(caller)), "No direct callers");
-  list("calls", index.calls[name].map(call => Object.hasOwn(programs, call.target)
-    ? programButton(call.target)
-    : call.target + " · unresolved"), "No outgoing calls");
-  list("impacted", affected.map(caller => programButton(caller)), "No dependent programs");
-  list("evidence-paths", [...index.impactPaths(name)].map(([caller, path]) => evidenceCard(caller, path)), "No caller paths in this project.");
+  list(
+    "callers",
+    callers.map((caller) => programButton(caller)),
+    "No direct callers",
+  );
+  list(
+    "calls",
+    index.calls[name].map((call) =>
+      Object.hasOwn(programs, call.target) ? programButton(call.target) : call.target + " · unresolved",
+    ),
+    "No outgoing calls",
+  );
+  list(
+    "impacted",
+    affected.map((caller) => programButton(caller)),
+    "No dependent programs",
+  );
+  list(
+    "evidence-paths",
+    [...index.impactPaths(name)].map(([caller, path]) => evidenceCard(caller, path)),
+    "No caller paths in this project.",
+  );
   showSource(name);
   $("status").textContent = "";
   if (walkthrough === "select" && name === "TAXCALC") {
     walkthrough = "review";
-    const upstream = affected.filter(program => !callers.includes(program));
-    $("walkthrough-impact").textContent = "2. Review change impact. Direct callers: " +
-      (callers.join(", ") || "none") + ". Upstream callers: " + (upstream.join(", ") || "none") + ".";
+    const upstream = affected.filter((program) => !callers.includes(program));
+    $("walkthrough-impact").textContent =
+      "2. Review change impact. Direct callers: " +
+      (callers.join(", ") || "none") +
+      ". Upstream callers: " +
+      (upstream.join(", ") || "none") +
+      ".";
     refreshWalkthrough();
     $("impact-title").focus();
   } else if (walkthrough === "review" && name !== "TAXCALC") {
@@ -129,40 +193,108 @@ function render(name) {
   }
 }
 
-const example = indexProject(sample);
-$("program-count").textContent = Object.keys(sample).length;
-$("call-count").textContent = Object.values(example.calls).flat().length;
-$("case-unresolved").textContent = example.unresolved;
+for (const [key, project] of Object.entries(samples)) {
+  $("sample").add(new Option(project.title, key));
+}
+const localOption = new Option("Local project", "local");
+localOption.disabled = true;
+$("sample").add(localOption);
+$("search").oninput = () => {
+  const query = $("search").value.toUpperCase();
+  const buttons = [...$("programs").children];
+  for (const button of buttons) button.hidden = !button.dataset.id.includes(query);
+  $("empty").hidden = buttons.some((button) => !button.hidden);
+};
+$("search").onkeydown = (event) => {
+  if (event.key === "Enter") $("programs").querySelector("button:not([hidden])")?.click();
+};
+
+$("analytics-toggle").onclick = () => {
+  $("analytics").hidden = !$("analytics").hidden;
+  $("analytics-toggle").setAttribute("aria-expanded", String(!$("analytics").hidden));
+};
+
+function analytics(names) {
+  const rows = names
+    .map((name) => {
+      const calls = index.calls[name];
+      return {
+        name,
+        direct: index.callers(name).length,
+        calls: calls.length,
+        missing: calls.filter((call) => !Object.hasOwn(programs, call.target)).length,
+        branches: scan(programs[name]).branches,
+        impact: index.affected(name).length,
+      };
+    })
+    .sort((a, b) => b.impact - a.impact || b.direct - a.direct);
+  $("metrics").replaceChildren(
+    ...rows.map((item) => {
+      const row = document.createElement("tr");
+      const link = programButton(item.name);
+      link.onclick = () => $("graph-stage").scrollIntoView({ block: "center" });
+      row.insertCell().append(link);
+      for (const value of [item.direct, item.calls, item.missing, item.branches, item.impact])
+        row.insertCell().textContent = value;
+      row.lastChild.style.setProperty("--percent", (100 * item.impact) / names.length + "%");
+      return row;
+    }),
+  );
+  const { name, direct } = rows.reduce((a, b) => (a.direct >= b.direct ? a : b));
+  $("hotspot").textContent = direct ? name + " · " + direct : "None";
+  $("hotspot").disabled = !direct;
+  $("hotspot").onclick = () => {
+    render(name);
+    updateGraph.center(name);
+  };
+}
 
 async function openProject(project) {
+  const current = indexProject(project.programs, project.filenames);
+  const edges = Object.values(current.calls).reduce(
+    (sum, calls) => sum + new Set(calls.map((call) => call.target)).size,
+    0,
+  );
+  if (edges > 5000) throw Error("This graph exceeds 5,000 distinct connections. Open a smaller subset.");
   programs = project.programs;
-  const current = project.filenames ? indexProject(programs, project.filenames) : example;
+  current.title = project.title ?? "Local project";
+  $("sample").value = Object.keys(samples).find((key) => samples[key] === project) ?? "local";
   index = current;
   built = new Date().toISOString();
   walkthrough = "idle";
   $("feedback").textContent = "";
   $("export").disabled = true;
   $("revision").textContent = "Computing…";
-  $("graph-help").textContent = "Arrows point from caller to callee. Select a program to trace its impact.";
+
   updateGraph?.dispose();
   updateGraph = mountDependencyGraph($("graph-stage"), $("graph-edges"), index, render);
   const names = Object.keys(programs);
-  $("programs").replaceChildren(...names.map(name => programButton(name, index.local ? name : index.filename(name))));
-  $("project-label").textContent = index.local ? "LOCAL PROJECT" : "PAYROLL CODEBASE";
+  $("programs").replaceChildren(
+    ...names.map((name) => programButton(name, index.local ? name : index.filename(name))),
+  );
+  $("search").value = "";
+  $("search").oninput();
+  $("project-label").textContent = index.local ? "Local files" : "Sample files";
+  $("program-count").textContent = names.length;
+  $("call-count").textContent = Object.values(index.calls).flat().length;
+  $("case-unresolved").textContent = index.unresolved;
+  analytics(names);
   document.querySelector(".scope").textContent = index.local
-    ? names.length + " programs · " + Object.values(index.calls).flat().length + " literal calls · " +
-      index.unresolved + " unresolved · " + project.skipped.length + " files skipped (no PROGRAM-ID)"
-    : "Sample data · Runs in your browser";
+    ? "Local project · " + project.skipped.length + " skipped"
+    : "Sample project";
+  $("skipped").textContent = project.skipped?.length
+    ? "No PROGRAM-ID in " + project.skipped.join(", ")
+    : "No skipped files.";
   $("unresolved").textContent = index.unresolved;
   $("built").textContent = new Date(built).toLocaleString();
-  render(index.local ? names[0] : "TAXCALC");
+  render(project.focus ?? names[0]);
   taxProgram = $("graph-stage").querySelector('button[data-program="TAXCALC"]');
   refreshWalkthrough();
   try {
-    const data = JSON.stringify(index.local ? [programs, project.filenames] : sample);
+    const data = JSON.stringify(index.local ? [programs, project.filenames] : programs);
     const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(data));
     if (current !== index) return;
-    revision = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+    revision = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
     $("revision").textContent = revision;
     $("export").disabled = false;
   } catch {
@@ -172,29 +304,44 @@ async function openProject(project) {
   }
 }
 
-$("sample").onclick = () => {
-  openProject({ programs: sample });
-  $("explorer").scrollIntoView();
-};
-$("import").onclick = () => $("files").click();
-$("files").onchange = async event => {
+$("sample").onchange = () => openProject(samples[$("sample").value]);
+$("drop").onclick = $("import").onclick = () => $("files").click();
+$("files").onchange = (event) => {
   const files = Array.from(event.target.files);
   event.target.value = "";
+  loadFiles(files);
+};
+document.addEventListener("dragover", (event) => {
+  if (!event.dataTransfer.types.includes("Files")) return;
+  event.preventDefault();
+  $("overlay").hidden = false;
+});
+document.addEventListener("dragleave", (event) => {
+  if (!event.relatedTarget) $("overlay").hidden = true;
+});
+document.addEventListener("drop", (event) => {
+  event.preventDefault();
+  $("overlay").hidden = true;
+  loadFiles(Array.from(event.dataTransfer.files));
+});
+
+async function loadFiles(files) {
+  if ($("import").disabled) return;
   if (!files.length) return;
   $("feedback").textContent = "Reading files locally…";
-  const actions = [$("sample"), $("import"), $("walkthrough-toggle")];
-  actions.forEach(button => button.disabled = true);
+  const actions = [$("sample"), $("drop"), $("import"), $("walkthrough-toggle")];
+  actions.forEach((button) => (button.disabled = true));
   try {
     await openProject(await readProject(files));
     $("explorer").scrollIntoView();
   } catch (error) {
     $("feedback").textContent = error.message;
   } finally {
-    actions.forEach(button => button.disabled = false);
+    actions.forEach((button) => (button.disabled = false));
   }
-};
+}
 
-openProject({ programs: sample });
+openProject(samples.payroll);
 $("export").addEventListener("click", () => {
   const markdown = investigationMarkdown(selected, index, built, revision);
   const url = URL.createObjectURL(new Blob([markdown], { type: "text/markdown;charset=utf-8" }));

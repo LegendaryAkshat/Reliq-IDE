@@ -1,121 +1,159 @@
 <!doctype html>
 <html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="description" content="Explore your own COBOL codebase or a payroll sample, trace its dependencies, and export a RELIQ impact investigation.">
-  <title>RELIQ | COBOL Impact Explorer</title>
-  <link rel="stylesheet" href="./style.css">
-  <script type="module" src="./app.mjs"></script>
-</head>
-<body>
-  <header class="bar">
-    <a class="brand" href="./" aria-label="RELIQ demo home"><span class="mark" aria-hidden="true">R</span> RELIQ</a>
-    <nav class="top-links" aria-label="Demo navigation">
-      <a href="#explorer">Explorer</a>
-      <a href="https://github.com/LegendaryAkshat/Reliq-IDE">GitHub</a>
-    </nav>
-  </header>
-  <main>
-    <section class="intro" aria-labelledby="title">
-      <div class="intro-copy">
-        <p class="eyebrow">RELIQ / MAINFRAME CHANGE ANALYSIS</p>
-        <h1 id="title">Which programs <em>depend on yours?</em></h1>
-        <p>Trace callers, inspect the source behind each dependency and export a change impact report. Try payroll or open your own project.</p>
-        <div class="intro-actions">
-          <button type="button" class="walkthrough-action" id="sample">Explore sample project</button>
-          <button class="secondary-action" id="import">Analyze your own project</button>
-          <input hidden multiple type="file" id="files" accept=".cbl,.cob,.cobol,.cpy,.zip">
-        </div>
-        <small>Choose COBOL files or a ZIP. Files stay in this tab. Reload to clear.</small>
-        <details class="limits"><summary>Supported files and limits</summary>
-          UTF-8 .cbl, .cob, .cobol or .cpy with one PROGRAM-ID per file. Copybooks without a program are skipped.
-          Up to 100 sources (5 MiB unpacked) and 20 MiB total input. Each file supports 20,000 lines and 2,000 literal calls. ZIPs must be unencrypted and use Deflate or Store.
-        </details>
-        <p id="feedback" role="status"></p>
-
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      name="description"
+      content="Explore your own COBOL codebase or a payroll sample, trace its dependencies, and export a RELIQ impact investigation."
+    />
+    <title>RELIQ | COBOL Impact Explorer</title>
+    <link rel="stylesheet" href="./style.css" />
+    <script defer src="./vendor/dagre.min.js"></script>
+    <script type="module" src="./app.mjs"></script>
+  </head>
+  <body>
+    <header class="bar">
+      <a class="brand" href="./"
+        ><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+          <rect width="32" height="32" rx="9" fill="#7665ff" />
+          <path d="M8 24V8h10a5 5 0 0 1 0 10h-4l9 7" stroke="white" stroke-width="3" fill="none" /></svg
+        >RELIQ</a
+      >
+      <span class="subtitle">COBOL Impact Explorer</span>
+      <span class="spacer"></span><span class="private">Local analysis</span>
+      <a href="https://github.com/LegendaryAkshat/Reliq-IDE">GitHub ↗</a>
+    </header>
+    <main id="explorer">
+      <div class="toolbar">
+        <label
+          >Project
+          <select id="sample" aria-label="Choose sample project"></select
+        ></label>
+        <span class="spacer"></span>
+        <button id="analytics-toggle" aria-controls="analytics" aria-expanded="false">Analytics</button>
+        <button id="walkthrough-toggle" title="Load the payroll walkthrough">Start walkthrough</button>
+        <button id="import" class="primary">↑ &nbsp; Open project</button>
+        <input hidden multiple type="file" id="files" accept=".cbl,.cob,.cobol,.cpy,.zip" />
       </div>
-      <aside class="case-study" aria-labelledby="case-title">
-        <p class="eyebrow">SAMPLE PAYROLL ESTATE</p>
-        <h2 id="case-title">Change the tax calculation</h2>
-        <p>A new withholding rule is going into <code>TAXCALC</code>. Which other programs need review?</p>
-        <ol class="case-path" aria-label="Example call chain">
-          <li><code>PAYRUN</code><span>Payroll batch</span></li>
-          <li><code>NETPAY</code><span>Net pay calculation</span></li>
-          <li><code>TAXCALC</code><span>Proposed change</span></li>
-        </ol>
-        <dl class="case-stats">
-          <div><dd id="program-count"></dd><dt>Programs</dt></div>
-          <div><dd id="call-count"></dd><dt>Literal calls</dt></div>
-          <div><dd id="case-unresolved"></dd><dt>Unresolved</dt></div>
-        </dl>
-        <button id="walkthrough-toggle" class="secondary-action">Start walkthrough</button>
-        <p id="walkthrough-summary" role="status">Select TAXCALC, review its callers, then export the investigation.</p>
-      </aside>
-    </section>
-    <section id="explorer" aria-labelledby="explorer-title">
-      <header class="workspace-header">
-        <div><p class="eyebrow" id="project-label">PAYROLL CODEBASE</p><h2 id="explorer-title">Investigation workspace</h2></div>
-        <span class="scope">Sample data · Runs in your browser</span>
-      </header>
-      <div class="workspace">
-      <nav class="panel files" aria-label="Programs">
-        <h3>COBOL programs</h3>
-        <div id="programs"></div>
-      </nav>
-      <section class="panel trace" aria-labelledby="program">
-        <section class="graph" aria-labelledby="graph-title">
-          <h2 id="graph-title">Dependency graph</h2>
-          <p id="graph-help" class="muted">Arrows point from caller to callee. Select a program to trace its impact.</p>
-          <p id="walkthrough-select" class="walkthrough-note" hidden><strong>1. Select TAXCALC</strong> in the graph to see who depends on it.</p>
-          <div class="graph-scroll"><div id="graph-stage" class="graph-stage" role="group" aria-label="Program graph" aria-describedby="graph-help">
-            <canvas id="graph-edges" aria-hidden="true"></canvas>
-          </div></div>
-          <ul class="graph-legend" aria-label="Graph legend">
-            <li><span class="legend-selected"></span> Selected</li>
-            <li><span class="legend-impact"></span> Affected caller</li>
-            <li><span class="legend-unresolved"></span> Unresolved target</li>
-          </ul>
-        </section>
-        <p class="eyebrow">SELECTED PROGRAM</p>
-        <h2 id="program"></h2>
-        <p id="program-description" class="muted"></p>
-        <p id="selection-summary" class="sr-only" role="status"></p>
-        <div class="dependencies">
-          <section><h3>Called by</h3><ul id="callers"></ul></section>
-          <section><h3>Calls</h3><ul id="calls"></ul></section>
-        </div>
-        <details id="source-details" open><summary>COBOL source</summary><pre><code id="source"></code></pre></details>
+      <p role="status" id="feedback"></p>
+      <p id="walkthrough-summary" role="status"></p>
+      <section class="stats" aria-label="Project analytics">
+        <div><i>▤</i><span>Programs</span><b id="program-count"></b></div>
+        <div><i>↳</i><span>Literal calls</span><b id="call-count"></b></div>
+        <div><i>!</i><span>Unresolved calls</span><b id="case-unresolved"></b></div>
+        <div><i>⌘</i><span>Most direct callers</span><button id="hotspot"></button></div>
       </section>
-      <aside class="panel impact" aria-labelledby="impact-title">
-        <h2 id="impact-title" tabindex="-1">Change impact</h2>
-        <p id="walkthrough-impact" class="walkthrough-note" hidden></p>
-        <p id="impact-summary" class="impact-summary"></p>
-        <ul id="impacted"></ul>
-        <details open class="evidence">
-          <summary>Evidence paths</summary>
-          <p class="muted">Open a call site to see the source line behind the connection.</p>
-          <ul id="evidence-paths"></ul>
-        </details>
-        <details class="snapshot">
-          <summary>Index snapshot</summary>
-          <dl>
-          <dt>Unresolved dependencies</dt><dd id="unresolved"></dd>
-          <dt>Index built at</dt><dd id="built"></dd>
-          <dt>Analyzed index revision</dt><dd id="revision" class="revision"></dd>
-          </dl>
-        </details>
-        <p id="walkthrough-export" class="walkthrough-note" hidden><strong>3. Export the report</strong> to save the callers, index build time, unresolved dependencies, and revision.</p>
-        <button class="export" id="export" disabled>Export investigation</button>
-        <p id="status" role="status"></p>
-      </aside>
+      <section class="panel analysis" id="analytics" hidden>
+        <h2>Program analytics</h2>
+        <p class="muted">
+          Ranked by affected callers. Select a program to inspect its dependencies. Branch counts
+          estimate source complexity from IF, EVALUATE and SEARCH statements.
+        </p>
+        <table>
+          <thead>
+            <tr>
+              <th>Program</th>
+              <th>Direct callers</th>
+              <th>Calls</th>
+              <th>Unresolved</th>
+              <th>Branches</th>
+              <th>Affected callers</th>
+            </tr>
+          </thead>
+          <tbody id="metrics"></tbody>
+        </table>
+      </section>
+      <div class="workspace">
+        <nav class="panel files" aria-label="Programs">
+          <h2>Explorer</h2>
+          <input id="search" type="search" placeholder="Find a program…" aria-label="Find a program" />
+          <h3 id="project-label"></h3>
+          <div id="programs"></div>
+          <p id="empty" hidden>No matching programs</p>
+          <button id="drop">Drop COBOL files or ZIP here<br /><strong>Browse files</strong></button>
+          <p class="scope"></p>
+          <details>
+            <summary>Skipped files</summary>
+            <p id="skipped"></p>
+          </details>
+        </nav>
+        <section class="panel trace">
+          <div class="graphbar">
+            <h1>Dependency graph</h1>
+            <div class="tools">
+              <button id="minus" aria-label="Zoom out">−</button><output id="zoom"></output
+              ><button id="plus" aria-label="Zoom in">+</button><button id="fit">Fit</button>
+            </div>
+          </div>
+          <p id="walkthrough-select" hidden>Select TAXCALC in the graph.</p>
+          <div id="graph-stage" role="group" aria-label="Program graph">
+            <canvas id="graph-edges" aria-hidden="true"></canvas>
+          </div>
+          <div class="legend">
+            <span>Selected</span><span>Affected caller</span><span>Unresolved</span>
+          </div>
+          <details id="source-details" open>
+            <summary>COBOL source</summary>
+            <pre><code id="source"></code></pre>
+          </details>
+        </section>
+        <aside class="panel impact">
+          <h2 id="impact-title" tabindex="-1">Change impact</h2>
+          <strong id="program"></strong>
+          <p id="program-description"></p>
+          <p id="selection-summary" class="sr-only" role="status"></p>
+          <p id="walkthrough-impact" class="walkthrough-note" hidden></p>
+          <p id="impact-summary" class="impact-summary"></p>
+          <ul id="impacted"></ul>
+          <details open class="evidence">
+            <summary>Evidence paths</summary>
+            <p class="muted">Open a call site to see the source line behind the connection.</p>
+            <ul id="evidence-paths"></ul>
+          </details>
+          <details class="snapshot">
+            <summary>Index snapshot</summary>
+            <dl>
+              <dt>Unresolved dependencies</dt>
+              <dd id="unresolved"></dd>
+              <dt>Index built at</dt>
+              <dd id="built"></dd>
+              <dt>Analyzed index revision</dt>
+              <dd id="revision" class="revision"></dd>
+            </dl>
+          </details>
+          <p id="walkthrough-export" class="walkthrough-note" hidden>
+            <strong>3. Export the report</strong> to save the callers, index build time, unresolved
+            dependencies, and revision.
+          </p>
+          <button class="export" id="export" disabled>Export investigation</button>
+          <p id="status" role="status"></p>
+
+          <details>
+            <summary>Direct dependencies</summary>
+            <h3>Called by</h3>
+            <ul id="callers"></ul>
+            <h3>Calls</h3>
+            <ul id="calls"></ul>
+          </details>
+        </aside>
       </div>
-    </section>
-    <footer>
-      <strong>About this demo</strong>
-      <p>RELIQ builds the graph from literal COBOL <code>CALL</code> statements in the selected project. Affected callers are candidates for review. Unresolved targets are calls whose source is missing from the index. Dynamic calls and COPY expansion are outside this analysis.</p>
-      <a href="https://github.com/LegendaryAkshat/Reliq-IDE">Explore the desktop project on GitHub</a>
-    </footer>
-  </main>
-</body>
+      <footer>
+        <p>
+          Drag the graph to pan. Scroll to zoom. Arrows point from caller to callee. Files stay in this
+          tab.
+        </p>
+        <details class="limits">
+          <summary>Supported files and limits</summary>
+          UTF-8 .cbl, .cob, .cobol or .cpy with one PROGRAM-ID per file. Copybooks without a program are
+          skipped. Up to 100 sources (5 MiB unpacked) and 20 MiB total input. Graphs support 5,000
+          distinct connections. Each file supports 20,000 lines and 2,000 literal calls. ZIPs must be
+          unencrypted and use Deflate or Store.
+        </details>
+
+        <p>Analysis follows literal CALL statements. Dynamic calls and COPY expansion are excluded.</p>
+      </footer>
+    </main>
+    <div id="overlay" hidden>Drop COBOL files or a ZIP to analyze locally</div>
+  </body>
 </html>
